@@ -6,6 +6,8 @@
 #include "Resource/CPResourceType.h"
 #include "CPResourceDefinition.generated.h"
 
+class UCPHarvestProfile;
+
 UCLASS()
 class CREATEPOTION_API UCPResourceDefinition : public UDataAsset
 {
@@ -27,6 +29,10 @@ public:
 	// 채집 데이터
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Harvest")
 	FCPHarvestData HarvestData;
+	
+	// 채집 방식
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Harvest")
+	TObjectPtr<UCPHarvestProfile> HarvestProfile;
 	
 	// 리스폰 시간
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Respawn",

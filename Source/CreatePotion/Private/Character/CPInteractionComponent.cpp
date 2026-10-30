@@ -13,7 +13,16 @@
 
 #include "EnhancedInputSubsystems.h"	// IMC 바인딩
 #include "EnhancedInputComponent.h"		// IA 바인딩
+#include "Character/CPHealthComponent.h"
+#include "Character/CPPlayerController.h"
 #include "Components/CPInteractableComponent.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Interaction/CPInteractionInputProcessor.h"
+#include "Interaction/CPInteractionSession.h"
+#include "Resource/Component/CPHarvestComponent.h"
+#include "Resource/Harvest/CPHarvestProfile.h"
+#include "UI/Widgets/Common/Interaction/CPHarvestMinigameWidget.h"
 
 // 에디터에서 콘솔창에 cp.Debug.Interaction를 입력해서 Debug On/Off 가능
 // cp.Debug.Interaction 1 --> Debug On
@@ -29,7 +38,8 @@ static TAutoConsoleVariable<bool> CVarDebugInteraction(
 
 UCPInteractionComponent::UCPInteractionComponent()
 {
-	PrimaryComponentTick.bCanEverTick = false;
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bStartWithTickEnabled = false;
 
 	InteractionObjectTypes.Add(UEngineTypes::ConvertToObjectType(ECC_WorldStatic));
 	InteractionObjectTypes.Add(UEngineTypes::ConvertToObjectType(ECC_WorldDynamic));
@@ -74,6 +84,14 @@ void UCPInteractionComponent::BeginPlay()
 
 void UCPInteractionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (IsCustomSessionActive())
+	{
+		FCPInteractionResult Result;
+		Result.Outcome = ECPInteractionOutcome::Cancelled;
+		Result.Reason = ECPInteractionEndReason::Interrupted;
+		FinishCustomSession(Result, false);
+	}
+	
 	if (GetWorld())
 	{
 		GetWorld()->GetTimerManager().ClearTimer(TraceTimerHandle);
@@ -87,7 +105,7 @@ void UCPInteractionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 bool UCPInteractionComponent::IsTimedInteractionAligning() const
 {
-	return InteractingTarget.IsValid() && bTimedInteractionAligning;
+	return InteractingTarget.IsValid() && (bTimedInteractionAligning || SessionPhase == ECPInteractionPhase::Preparing);
 }
 
 FRotator UCPInteractionComponent::GetTimedInteractionFacingRotation() const
@@ -102,6 +120,7 @@ float UCPInteractionComponent::GetInteractionFacingRotationSpeed() const
 
 void UCPInteractionComponent::PerformTrace()
 {
+	if (IsCustomSessionActive()) return;
 	if (bInteractionBlocked) return;
 	if (!IsValid(Camera) || !IsValid(GetOwner()))
     {
@@ -262,24 +281,45 @@ void UCPInteractionComponent::PerformTrace()
 void UCPInteractionComponent::SetInteractionBlocked(bool bBlocked)
 {
 	bInteractionBlocked = bBlocked;
-	if (bBlocked)
-	{
-		if (InteractingTarget.IsValid()) CancelTimedInteraction();
-		UpdateCurrentTarget(nullptr);
-	}
+	if (!bBlocked) return;
+	
+	if (IsCustomSessionActive())
+		CancelCustomSession(ECPInteractionEndReason::Interrupted);
+	
+	else if (InteractingTarget.IsValid()) CancelTimedInteraction();
+	
+	UpdateCurrentTarget(nullptr);
 }
 
 void UCPInteractionComponent::TryInteract()
 {
-	if (bInteractionBlocked) return;
 	// 시간형 상호작용 실행중엔 상호작용 Try 하지 않음
-	if (InteractingTarget.IsValid() || !CurrentTarget.IsValid()) return;
+	if (bInteractionBlocked || IsCustomSessionActive()
+		|| InteractingTarget.IsValid() || !CurrentTarget.IsValid()) return;
 
 	AActor* Target = CurrentTarget.Get();
 	AActor* Interactor = GetOwner();
 	
 	UCPInteractableComponent* InteractableComp = Target->FindComponentByClass<UCPInteractableComponent>();
 	if (!InteractableComp || !InteractableComp->CanInteract()) return;
+	
+	// 채집 세션이 있는지 판단. 있다면 해당 세션 상호작용으로
+	if (InteractableComp->UseInteractionSession())
+	{
+		APawn* Pawn = Cast<APawn>(GetOwner());
+		
+		ACPPlayerController* PC = Pawn ? Cast<ACPPlayerController>(Pawn->GetController()) : nullptr;
+		TSharedPtr<FCPInteractionInputProcessor> Input = PC ? PC->GetInteractionInputProcessor() : nullptr;
+		UEnhancedInputLocalPlayerSubsystem* Subsystem = PC && PC->GetLocalPlayer()
+			? PC->GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>() : nullptr;
+		FKey Key;
+		
+		if (Input.IsValid() && Subsystem && InteractAction
+			&& Input->PickInteractionKey(Subsystem->QueryKeysMappedToAction(InteractAction), Key))
+			TryStartCustomSessionFromKey(Key);
+		
+		return;
+	}
 	
 	// 시간형 상호작용인지 검사
 	const float Duration = InteractableComp->GetInteractionDuration();
@@ -362,6 +402,8 @@ void UCPInteractionComponent::UpdateTimedInteraction()
 
 void UCPInteractionComponent::CompleteTimedInteraction()
 {
+	if (IsCustomSessionActive()) return;
+	
 	UWorld* World = GetWorld();
 	if (!World) return;
 
@@ -404,6 +446,8 @@ void UCPInteractionComponent::CompleteTimedInteraction()
 
 void UCPInteractionComponent::BeginTimedInteraction()
 {
+	if (IsCustomSessionActive()) return;
+	
 	if (!bTimedInteractionAligning)
 	{
 		return;
@@ -696,6 +740,13 @@ bool UCPInteractionComponent::HasInteractorMoved() const
 
 void UCPInteractionComponent::CancelTimedInteraction()
 {
+	if (IsCustomSessionActive())
+	{
+		CancelCustomSession(ECPInteractionEndReason::Interrupted);
+		
+		return;
+	}
+	
 	UWorld* World = GetWorld();
 
 	if (IsValid(World))
@@ -794,6 +845,8 @@ void UCPInteractionComponent::ValidateTimedInteractionAlignment()
 
 bool UCPInteractionComponent::FinishTimedInteractionAlignment()
 {
+	if (IsCustomSessionActive()) return false;
+	
 	if (!bTimedInteractionAligning)
 	{
 		return false;
@@ -839,44 +892,376 @@ bool UCPInteractionComponent::FinishTimedInteractionAlignment()
 #pragma region IMC
 void UCPInteractionComponent::TryBindInputMappingContext()
 {
+	UWorld* World = GetWorld();
+	if (!World) return;
 	if (!InteractionMappingContext || !InteractAction)
 	{
 		// IMC, IA가 할당 안 되어 있으면 시도할 필요조차 없으니 타이머 즉시 종료
-		GetWorld()->GetTimerManager().ClearTimer(IMCBindingTimerHandle);
+		World->GetTimerManager().ClearTimer(IMCBindingTimerHandle);
 		return;
 	}
 
-	APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	APawn* MyPawn = Cast<APawn>(GetOwner());
-
-	if (PC && PC->InputComponent)
+	APawn* Pawn = Cast<APawn>(GetOwner());
+	APlayerController* PC = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr;
+	UEnhancedInputComponent* Input = Pawn ? Cast<UEnhancedInputComponent>(Pawn->InputComponent) : nullptr;
+	UEnhancedInputLocalPlayerSubsystem* Subsystem = PC && PC->GetLocalPlayer()
+		? PC->GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>() : nullptr;
+	
+	if (PC && PC->IsLocalPlayerController() && Input && Subsystem)
 	{
-		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
-		{
-			// 플레이어 인터렉션용 IMC를 추가, priority = 1, 값이 높을 수록 우선
-			Subsystem->AddMappingContext(InteractionMappingContext, 1);
-			// UE_LOG(LogTemp, Warning, TEXT("[Interaction] IMC 바인딩 성공"));
-		}
-
-		if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(MyPawn->InputComponent))
-		{
-			// Started(누른 순간)에 TryInteract 함수 실행
-			EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Started, this, &UCPInteractionComponent::TryInteract);
-			GetWorld()->GetTimerManager().ClearTimer(IMCBindingTimerHandle);	// 바인딩 성공시 타이머 즉시 종료
-			// UE_LOG(LogTemp, Warning, TEXT("[Interaction] IA 바인딩 성공"));
-		}
+		// 플레이어 인터렉션용 IMC를 추가, priority = 1, 값이 높을 수록 우선
+		Subsystem->AddMappingContext(InteractionMappingContext, 1);
+		// Started(누른 순간)에 TryInteract 함수 실행
+		Input->BindAction(InteractAction, ETriggerEvent::Started, this, &UCPInteractionComponent::TryInteract);
+		World->GetTimerManager().ClearTimer(IMCBindingTimerHandle);
+		
+		return;
 	}
-	else
+	
+	// 50회(약 5초)가 지나도 안 되면 포기
+	if (++BindRetryCount >= 50)
 	{
-		// 실패 시 시도한 횟수 카운트 증가
-		BindRetryCount++;
-
-		// 50회(약 5초)가 지나도 안 되면 포기
-		if (BindRetryCount >= 50)
-		{
-			GetWorld()->GetTimerManager().ClearTimer(IMCBindingTimerHandle);
-			UE_LOG(LogTemp, Warning, TEXT("[Interaction] 입력 바인딩 실패"));
-		}
+		World->GetTimerManager().ClearTimer(IMCBindingTimerHandle);
+		UE_LOG(LogTemp, Error, TEXT("Could not bind interaction input for %s"), *GetNameSafe(GetOwner()));
 	}
 }
 #pragma endregion
+
+bool UCPInteractionComponent::TryStartCustomSessionFromKey(FKey Key)
+{
+    if (bInteractionBlocked || IsCustomSessionActive() || InteractingTarget.IsValid()
+        || !Key.IsValid() || Key.IsAnalog() || Key.IsGamepadKey() || Key == EKeys::Escape) return false;
+	
+    APawn* Pawn = Cast<APawn>(GetOwner());
+    ACPPlayerController* PC = Pawn ? Cast<ACPPlayerController>(Pawn->GetController()) : nullptr;
+    UWorld* World = GetWorld();
+    UEnhancedInputLocalPlayerSubsystem* Subsystem = PC && PC->GetLocalPlayer()
+        ? PC->GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>() : nullptr;
+	
+    if (!Subsystem || !InteractAction
+        || !Subsystem->QueryKeysMappedToAction(InteractAction).Contains(Key)) return false;
+
+    // 종료 직후 trace 주기를 기다리지 않고 새 입력의 현재 대상을 선택한다.
+    PerformTrace();
+    AActor* Target = CurrentTarget.Get();
+    UCPInteractableComponent* Comp = Target
+        ? Target->FindComponentByClass<UCPInteractableComponent>() : nullptr;
+	
+    if (!Comp || !Comp->UseInteractionSession()) return false;
+
+    // 여기부터 이 입력은 커스텀 채집 시작용이다. 실패해도 기존 액션으로 흘리지 않는다.
+    UCPHarvestComponent* Harvest = Cast<UCPHarvestComponent>(Comp);
+    TSharedPtr<FCPInteractionInputProcessor> Input = PC->GetInteractionInputProcessor();
+    const UCPHarvestProfile* Profile = Harvest ? Harvest->GetHarvestProfile() : nullptr;
+	
+    if (!World || World->IsPaused() || !Harvest || !Harvest->CanInteract() || !Profile
+        || !Input.IsValid() || !Input->IsViewportFocused()) return true;
+	
+    if (const UCPHealthComponent* Health = Pawn->FindComponentByClass<UCPHealthComponent>())
+        if (Health->IsDead()) return true;
+
+    ActiveSession = Harvest->CreateInteractionSession(this, Pawn);
+	
+    if (!ActiveSession) return true;
+	
+    if (!Input->BeginCapture(this, Key))
+    {
+        ActiveSession = nullptr;
+        return true;
+    }
+	
+    SessionPhase = ECPInteractionPhase::Preparing;
+    SessionController = PC;
+    SessionHarvest = Harvest;
+    SessionInteractionKey = Key;
+    SessionResourceRevision = Harvest->GetResourceRevision();
+    SessionPreparationDuration = Profile->PreparationDuration;
+    SessionPreparationStartedAt = World->GetTimeSeconds();
+    LastSessionUpdateAt = SessionPreparationStartedAt;
+    InteractingTarget = Target;
+    InteractionStartLocation = GetOwner()->GetActorLocation();
+    bTimedInteractionAligning = false;
+    World->GetTimerManager().ClearTimer(InteractionTimerHandle);
+    World->GetTimerManager().ClearTimer(InteractionAlignmentTimerHandle);
+    PC->SetIgnoreMoveInput(true);
+    bSessionOwnsMoveLock = true;
+    bSavedControllerYaw = Pawn->bUseControllerRotationYaw;
+    Pawn->bUseControllerRotationYaw = false;
+    bSessionOwnsRotationSettings = true;
+    Pawn->ConsumeMovementInputVector();
+	
+    if (ACharacter* Character = Cast<ACharacter>(Pawn))
+    {
+        UCharacterMovementComponent* Movement = Character->GetCharacterMovement();
+        bSavedOrientToMovement = Movement->bOrientRotationToMovement;
+        bSavedControllerDesiredRotation = Movement->bUseControllerDesiredRotation;
+        Movement->bOrientRotationToMovement = false;
+        Movement->bUseControllerDesiredRotation = false;
+        Movement->StopMovementImmediately();
+    }
+	
+    PC->FlushPressedKeys();
+    if (SessionPhase != ECPInteractionPhase::Preparing) return true;
+	
+    HarvestWidget = CreateWidget<UCPHarvestMinigameWidget>(PC, UCPHarvestMinigameWidget::StaticClass());
+	
+    if (!HarvestWidget)
+    {
+        CancelCustomSession(ECPInteractionEndReason::Interrupted);
+        return true;
+    }
+	
+    HarvestWidget->AddToViewport(500);
+    SetComponentTickEnabled(true);
+    UpdateCustomWidget();
+    OnInteractionAlignmentStarted.Broadcast();
+	
+    return true;
+}
+
+bool UCPInteractionComponent::IsCustomTargetValid() const
+{
+    const APawn* Pawn = Cast<APawn>(GetOwner());
+    const ACPPlayerController* PC = SessionController.Get();
+    const UCPHarvestComponent* Harvest = SessionHarvest.Get();
+	
+    if (!IsValid(Pawn) || !PC || PC->GetPawn() != Pawn || bInteractionBlocked
+        || !InteractingTarget.IsValid() || !Harvest
+        || Harvest->GetOwner() != InteractingTarget.Get()
+        || Harvest->GetResourceRevision() != SessionResourceRevision
+        || !Harvest->CanInteract()) return false;
+	
+    if (const UCPHealthComponent* Health = Pawn->FindComponentByClass<UCPHealthComponent>())
+        if (Health->IsDead()) return false;
+	
+    return true;
+}
+
+void UCPInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickType,
+    FActorComponentTickFunction* ThisTickFunction)
+{
+    Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	
+    if (!IsCustomSessionActive() || SessionPhase == ECPInteractionPhase::Resolving) return;
+	
+    ACPPlayerController* PC = SessionController.Get();
+    TSharedPtr<FCPInteractionInputProcessor> Input = PC ? PC->GetInteractionInputProcessor() : nullptr;
+    UWorld* World = GetWorld();
+	
+    if (!IsCustomTargetValid() || !World || !Input.IsValid()
+        || !Input->IsViewportFocused() || World->IsPaused())
+    {
+        CancelCustomSession(ECPInteractionEndReason::TargetLost);
+        return;
+    }
+	
+    if (SessionPhase == ECPInteractionPhase::Preparing)
+    {
+        const float Elapsed = static_cast<float>(World->GetTimeSeconds() - SessionPreparationStartedAt);
+        const FRotator Desired = MakeInteractionFacingRotation(InteractingTarget.Get());
+    	
+        if (Elapsed >= InteractionFacingReleaseDuration)
+            GetOwner()->SetActorRotation(FMath::RInterpConstantTo(GetOwner()->GetActorRotation(),
+                Desired, DeltaTime, InteractionFacingRotationSpeed));
+    	
+        const float ActualYaw = GetOwner()->GetActorRotation().Yaw;
+        const float RemainingYaw = FMath::Abs(FMath::FindDeltaAngleDegrees(ActualYaw, Desired.Yaw));
+        const bool bAligned = Elapsed >= InteractionFacingReleaseDuration
+            && RemainingYaw <= InteractionFacingTolerance;
+    	
+        if (!bAligned && Elapsed >= InteractionAlignmentTimeout)
+        {
+            UE_LOG(LogTemp, Warning,
+                TEXT("Harvest alignment timeout: target=%s actualYaw=%.2f desiredYaw=%.2f gap=%.2f speed=%.2f tolerance=%.2f release=%.2f timeout=%.2f elapsed=%.2f"),
+                *GetNameSafe(InteractingTarget.Get()), ActualYaw, Desired.Yaw, RemainingYaw,
+                InteractionFacingRotationSpeed, InteractionFacingTolerance,
+                InteractionFacingReleaseDuration, InteractionAlignmentTimeout, Elapsed);
+            CancelCustomSession(ECPInteractionEndReason::Interrupted);
+            return;
+        }
+    	
+        if (bAligned && Elapsed >= SessionPreparationDuration
+            && !Input->HasOtherHeldKeys(SessionInteractionKey))
+        {
+            GetOwner()->SetActorRotation(Desired);
+            InteractionStartLocation = GetOwner()->GetActorLocation();
+            LastSessionUpdateAt = World->GetTimeSeconds();
+            SessionPhase = ECPInteractionPhase::Running;
+            ActiveSession->Begin(Input->IsHeld(SessionInteractionKey));
+            UE_LOG(LogTemp, Log, TEXT("Harvest running: target=%s method=%d"),
+                *GetNameSafe(InteractingTarget.Get()), static_cast<int32>(ActiveSession->GetView().Method));
+            OnInteractionStarted.Broadcast();
+            // 성공 전에는 줍기 몽타주를 시작하지 않는다.
+        }
+    }
+	
+    else if (SessionPhase == ECPInteractionPhase::Running)
+    {
+        if (HasInteractorMoved())
+        {
+            UE_LOG(LogTemp, Warning, TEXT("Harvest interrupted: interactor moved during Running."));
+            CancelCustomSession(ECPInteractionEndReason::Interrupted);
+        	
+            return;
+        }
+    	
+        UpdateCustomSessionToNow();
+    }
+	
+    UpdateCustomWidget();
+}
+
+void UCPInteractionComponent::UpdateCustomSessionToNow()
+{
+    if (SessionPhase != ECPInteractionPhase::Running || !ActiveSession || !GetWorld()) return;
+	
+    const double Now = GetWorld()->GetTimeSeconds();
+    const float Delta = static_cast<float>(FMath::Max(0.0, Now - LastSessionUpdateAt));
+    LastSessionUpdateAt = Now;
+    ActiveSession->Advance(Delta);
+	
+    if (ActiveSession->IsFinished())
+    {
+        const FCPInteractionResult Result = ActiveSession->GetResult();
+        FinishCustomSession(Result);
+    }
+}
+
+void UCPInteractionComponent::RouteCustomSessionInput(const FCPInteractionInput& Input)
+{
+    if (SessionPhase == ECPInteractionPhase::Preparing)
+    {
+        UpdateCustomWidget();
+        return;
+    }
+	
+    if (SessionPhase != ECPInteractionPhase::Running || !ActiveSession) return;
+	
+    if (!IsCustomTargetValid() || !GetWorld() || GetWorld()->IsPaused() || HasInteractorMoved())
+    {
+        CancelCustomSession(ECPInteractionEndReason::TargetLost);
+        return;
+    }
+	
+    UpdateCustomSessionToNow();
+	
+    if (SessionPhase != ECPInteractionPhase::Running || !ActiveSession) return;
+	
+    ActiveSession->HandleInput(Input);
+	
+    if (ActiveSession->IsFinished())
+    {
+        const FCPInteractionResult Result = ActiveSession->GetResult();
+        FinishCustomSession(Result);
+    }
+	
+    else UpdateCustomWidget();
+}
+
+FCPHarvestSessionView UCPInteractionComponent::GetHarvestSessionView() const
+{
+    FCPHarvestSessionView View = ActiveSession ? ActiveSession->GetView() : FCPHarvestSessionView();
+    View.Phase = SessionPhase;
+	
+    if (SessionPhase == ECPInteractionPhase::Preparing && GetWorld())
+    {
+        View.PreparationRemaining = FMath::Max(0.f, SessionPreparationDuration
+            - static_cast<float>(GetWorld()->GetTimeSeconds() - SessionPreparationStartedAt));
+        const ACPPlayerController* PC = SessionController.Get();
+        TSharedPtr<FCPInteractionInputProcessor> Input = PC ? PC->GetInteractionInputProcessor() : nullptr;
+        View.bWaitingForOtherKeys = Input.IsValid() && Input->HasOtherHeldKeys(SessionInteractionKey);
+    }
+	
+    return View;
+}
+
+void UCPInteractionComponent::UpdateCustomWidget()
+{
+    if (HarvestWidget) HarvestWidget->UpdateView(GetHarvestSessionView());
+}
+
+void UCPInteractionComponent::CancelCustomSession(ECPInteractionEndReason Reason)
+{
+    if (SessionPhase != ECPInteractionPhase::Preparing && SessionPhase != ECPInteractionPhase::Running) return;
+	
+    FCPInteractionResult Result;
+    Result.Outcome = ECPInteractionOutcome::Cancelled;
+    Result.Reason = Reason;
+    FinishCustomSession(Result);
+}
+
+void UCPInteractionComponent::FinishCustomSession(FCPInteractionResult Result, bool bNotify)
+{
+    if (!IsCustomSessionActive() || SessionPhase == ECPInteractionPhase::Resolving) return;
+	
+    const bool bTargetValid = IsCustomTargetValid();
+    SessionPhase = ECPInteractionPhase::Resolving;
+    SetComponentTickEnabled(false);
+    UCPHarvestComponent* Harvest = SessionHarvest.Get();
+    ACPPlayerController* PC = SessionController.Get();
+	
+    if (Harvest) Harvest->StopHarvestPresentation(GetOwner());
+	
+    if (Result.Outcome == ECPInteractionOutcome::Success)
+    {
+        if (!bTargetValid || !Harvest || !Harvest->TryInteract(GetOwner()))
+        {
+            Result.Outcome = ECPInteractionOutcome::Failure;
+            Result.Reason = ECPInteractionEndReason::CommitFailed;
+        }
+    }
+	
+    if (PC)
+    {
+        if (TSharedPtr<FCPInteractionInputProcessor> Input = PC->GetInteractionInputProcessor())
+            Input->EndCapture();
+    	
+        if (bSessionOwnsMoveLock) PC->SetIgnoreMoveInput(false);
+    }
+	
+    bSessionOwnsMoveLock = false;
+	
+    if (bSessionOwnsRotationSettings)
+    {
+        if (APawn* Pawn = Cast<APawn>(GetOwner()))
+        {
+            Pawn->bUseControllerRotationYaw = bSavedControllerYaw;
+            if (ACharacter* Character = Cast<ACharacter>(Pawn))
+            {
+                UCharacterMovementComponent* Movement = Character->GetCharacterMovement();
+                Movement->bOrientRotationToMovement = bSavedOrientToMovement;
+                Movement->bUseControllerDesiredRotation = bSavedControllerDesiredRotation;
+            }
+        }
+    }
+    bSessionOwnsRotationSettings = false;
+	
+    if (HarvestWidget) HarvestWidget->RemoveFromParent();
+	
+    HarvestWidget = nullptr;
+    ActiveSession = nullptr;
+    SessionHarvest.Reset();
+    SessionController.Reset();
+    SessionInteractionKey = FKey();
+    InteractingTarget.Reset();
+    bTimedInteractionAligning = false;
+    InteractionDuration = 0.f;
+    InteractionElapsedTime = 0.f;
+    InteractionStartLocation = FVector::ZeroVector;
+	
+    if (bNotify)
+    {
+        UpdateCurrentTarget(nullptr);
+        UE_LOG(LogTemp, Log, TEXT("Harvest finished: outcome=%d reason=%d"),
+            static_cast<int32>(Result.Outcome), static_cast<int32>(Result.Reason));
+        OnInteractionProgressChanged.Broadcast(0.f);
+    	
+        if (Result.Outcome == ECPInteractionOutcome::Success) OnInteractionCompleted.Broadcast();
+    	
+        else OnInteractionCancelled.Broadcast();
+    	
+        OnHarvestSessionFinished.Broadcast(Result);
+    }
+	
+    SessionPhase = ECPInteractionPhase::Idle;
+}

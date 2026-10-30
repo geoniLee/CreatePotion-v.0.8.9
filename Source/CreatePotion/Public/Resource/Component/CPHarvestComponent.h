@@ -5,38 +5,45 @@
 #include "Resource/CPResourceType.h"
 #include "CPHarvestComponent.generated.h"
 
-
 class UCPResourceDefinition;
-struct FCPResourceNodeKey;
-class UCPForageableItemData;
+class UCPHarvestProfile;
 
-// 채집물 / 농작물용 수확 컴포넌트
-UCLASS( ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )
+UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
 class CREATEPOTION_API UCPHarvestComponent : public UCPInteractableComponent
 {
 	GENERATED_BODY()
-
-public:	
-	// Life Cycle
+	
+public:
 	UCPHarvestComponent();
-
-	void Initialize(const FCPResourceNodeKey& InNodeKey, UCPResourceDefinition* InDefinition, int32 InHarvestMultiplier);
+	
+	void Initialize(const FCPResourceNodeKey& InNodeKey, UCPResourceDefinition* InDefinition,
+		int32 InHarvestMultiplier);
 	
 	virtual void BeginFocus(AActor* Interactor) override;
 	virtual bool CanInteract() const override;
 	virtual void BeginTimeInteraction(AActor* Interactor) override;
 	virtual bool TryInteract(AActor* Interactor) override;
+	virtual UCPInteractionSession* CreateInteractionSession(UObject* SessionOwner, AActor* Interactor) override;
+	virtual bool UseInteractionSession() const override;
+	
+	const UCPHarvestProfile* GetHarvestProfile() const;
+	uint32 GetResourceRevision() const { return ResourceRevision; }
+	void StopHarvestPresentation(AActor* Interactor);
 	
 private:
-	UPROPERTY(Transient)
-	TObjectPtr<UCPResourceDefinition> ResourceDefinition;
+	void PlayHarvestPresentation(AActor* Interactor);
 	
+	UPROPERTY(Transient) TObjectPtr<UCPResourceDefinition> ResourceDefinition;
 	FCPResourceNodeKey NodeKey;
-	int32 HarvestMultiplier = 1;
 	
-	UPROPERTY(EditDefaultsOnly, Category = "Resource|Animation")
+	int32 HarvestMultiplier = 1;
+	uint32 ResourceRevision = 0;
+	bool bHarvestCommitted = false;
+	bool bCommitInProgress = false;
+	
+	UPROPERTY(EditDefaultsOnly, Category="Resource|Animation")
 	TObjectPtr<UAnimMontage> HarvestMontage;
 	
-	UPROPERTY(EditDefaultsOnly, Category = "Resource|Sound")
+	UPROPERTY(EditDefaultsOnly, Category="Resource|Sound")
 	TObjectPtr<USoundBase> HarvestSound;
 };
