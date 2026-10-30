@@ -12,20 +12,17 @@ class CREATEPOTION_API UCPSaveSubsystem : public UGameInstanceSubsystem
 	
 public:
 	UFUNCTION(BlueprintCallable, Category = "Save")
-	void SaveGame();
+	bool SaveGame(int32 SlotIndex);
 	
 	UFUNCTION(BlueprintCallable, Category = "Save")	
-	UCPSaveGame* LoadGame();
+	UCPSaveGame* LoadGame(int32 SlotIndex);
 	
 	UFUNCTION(BlueprintCallable, Category = "Save")
 	void ResetGameSession();
 	
 	void ApplyLoadPlayerTransform(APawn* InPawn);
 	
-private:
-	// 세이브 슬롯
-	FString SlotName = TEXT("Slot1");
-	
+private:	
 	bool bHasLoadedTransform = false;
 	
 	FVector LoadedLocation = FVector::ZeroVector;
