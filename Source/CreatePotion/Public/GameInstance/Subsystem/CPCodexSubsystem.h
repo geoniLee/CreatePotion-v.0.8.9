@@ -132,6 +132,6 @@ protected:
 	TMap<TObjectPtr<UCPNPCDataAsset>, FCPNPCCodexEntry> NPCCodexEntries;
 	
 private:
-	inline static constexpr int32 RequiredCount[] = {1, 3, 6, 10};
+	inline static constexpr int32 RequiredCount[] = {1, 5, 10, 20};
 	static constexpr int32 MaxLevel = 4;
 };

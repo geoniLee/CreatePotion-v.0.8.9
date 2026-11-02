@@ -5,10 +5,14 @@
 #include "Kismet/GameplayStatics.h"
 #include "Resource/System/CPResourceStateSubsystem.h"
 
-void UCPSaveSubsystem::SaveGame()
+bool UCPSaveSubsystem::SaveGame(int32 SlotIndex)
 {
+	if (SlotIndex < 0 || SlotIndex > 2) return false;
+	
+	const FString SlotName = FString::Printf(TEXT("Slot%d"), SlotIndex);
+	
 	UCPSaveGame* SaveData = Cast<UCPSaveGame>(UGameplayStatics::CreateSaveGameObject(UCPSaveGame::StaticClass()));
-	if (!SaveData) return;
+	if (!SaveData) return false;
 	
 	UGameInstance* GI = GetGameInstance();
 
@@ -47,11 +51,15 @@ void UCPSaveSubsystem::SaveGame()
 		SaveData->PlayerRotation = PlayerPawn->GetActorRotation();
 	}
 	
-	UGameplayStatics::SaveGameToSlot(SaveData, SlotName, 0);
+	return UGameplayStatics::SaveGameToSlot(SaveData, SlotName, 0);
 }
 
-UCPSaveGame* UCPSaveSubsystem::LoadGame()
-{
+UCPSaveGame* UCPSaveSubsystem::LoadGame(int32 SlotIndex)
+{	
+	if (SlotIndex < 0 || SlotIndex > 2) return nullptr;
+	
+	const FString SlotName = FString::Printf(TEXT("Slot%d"), SlotIndex);
+	
 	UCPSaveGame* SaveData = Cast<UCPSaveGame>(UGameplayStatics::LoadGameFromSlot(SlotName, 0));
 	if (!SaveData) return nullptr;
 	
@@ -90,7 +98,6 @@ UCPSaveGame* UCPSaveSubsystem::LoadGame()
 	bHasLoadedTransform = true;
 	
 	return SaveData;
-	// UGameplayStatics::OpenLevel(GetWorld(), SaveData->LevelName);
 }
 
 void UCPSaveSubsystem::ResetGameSession()

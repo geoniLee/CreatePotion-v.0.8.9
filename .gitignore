@@ -34,6 +34,9 @@ Config/DefaultEditorPerProjectUserSettings.ini
 # Local Codex / agent files
 **/AGENTS.md
 **/codex-local/
+/.mcp.json
+/.ai/
+/.aiassistant/
 
 # JetBrains Rider Settings
 *.DotSettings
