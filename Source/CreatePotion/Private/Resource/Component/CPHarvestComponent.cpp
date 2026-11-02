@@ -19,11 +19,14 @@
 UCPHarvestComponent::UCPHarvestComponent() {}
 
 void UCPHarvestComponent::Initialize(const FCPResourceNodeKey& InNodeKey,
-    UCPResourceDefinition* InDefinition, int32 InHarvestMultiplier)
+    UCPResourceDefinition* InDefinition, int32 InHarvestMultiplier,
+    UCPHarvestProfile* InRuntimeProfile, bool bInVineProtected)
 {
     ++ResourceRevision;
     NodeKey = InNodeKey;
     ResourceDefinition = InDefinition;
+    RuntimeHarvestProfile = InRuntimeProfile;
+    bVineProtected = bInVineProtected;
     HarvestMultiplier = FMath::Max(1, InHarvestMultiplier);
     bHarvestCommitted = false;
     TargetName = NAME_None;
@@ -41,7 +44,8 @@ void UCPHarvestComponent::Initialize(const FCPResourceNodeKey& InNodeKey,
 
 void UCPHarvestComponent::BeginFocus(AActor* Interactor)
 {
-    if (CanInteract()) InteractionPrompt = FText::FromString(TEXT("채집하기"));
+    if (CanInteract() && IsValid(ResourceDefinition->HarvestData.HarvestedItem))
+        InteractionPrompt = FText::FromString(TEXT("채집하기"));
     
     Super::BeginFocus(Interactor);
 }
@@ -54,7 +58,18 @@ bool UCPHarvestComponent::CanInteract() const
     const int64 Count = static_cast<int64>(ResourceDefinition->HarvestData.HarvestAmount)
         * HarvestMultiplier;
     
-    return Count > 0 && Count <= MAX_int32;
+    if (Count <= 0 || Count > MAX_int32) return false;
+    if (bVineProtected)
+    {
+        UWorld* World = GetWorld();
+        UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
+        UCPResourceStateSubsystem* StateSubsystem = GI ? GI->GetSubsystem<UCPResourceStateSubsystem>() : nullptr;
+        const FCPResourceNodeState* State = StateSubsystem ? StateSubsystem->FindState(NodeKey) : nullptr;
+        
+        if (!State || !State->bVineCleared) return false;
+    }
+    
+    return true;
 }
 
 void UCPHarvestComponent::BeginTimeInteraction(AActor* Interactor)
@@ -138,7 +153,7 @@ bool UCPHarvestComponent::TryInteract(AActor* Interactor)
 
 const UCPHarvestProfile* UCPHarvestComponent::GetHarvestProfile() const
 {
-    return IsValid(ResourceDefinition) ? ResourceDefinition->HarvestProfile.Get() : nullptr;
+    return RuntimeHarvestProfile.Get();
 }
 bool UCPHarvestComponent::UseInteractionSession() const
 {

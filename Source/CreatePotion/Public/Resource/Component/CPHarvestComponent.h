@@ -17,7 +17,8 @@ public:
 	UCPHarvestComponent();
 	
 	void Initialize(const FCPResourceNodeKey& InNodeKey, UCPResourceDefinition* InDefinition,
-		int32 InHarvestMultiplier);
+		int32 InHarvestMultiplier, UCPHarvestProfile* InRuntimeProfile = nullptr,
+		bool bInVineProtected = false);
 	
 	virtual void BeginFocus(AActor* Interactor) override;
 	virtual bool CanInteract() const override;
@@ -37,10 +38,14 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UCPResourceDefinition> ResourceDefinition;
 	FCPResourceNodeKey NodeKey;
 	
+	UPROPERTY(Transient)
+	TObjectPtr<UCPHarvestProfile> RuntimeHarvestProfile;
+	
 	int32 HarvestMultiplier = 1;
 	uint32 ResourceRevision = 0;
 	bool bHarvestCommitted = false;
 	bool bCommitInProgress = false;
+	bool bVineProtected = false;
 	
 	UPROPERTY(EditDefaultsOnly, Category="Resource|Animation")
 	TObjectPtr<UAnimMontage> HarvestMontage;

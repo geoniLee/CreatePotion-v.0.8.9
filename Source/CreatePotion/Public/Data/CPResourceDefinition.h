@@ -6,6 +6,7 @@
 #include "Resource/CPResourceType.h"
 #include "CPResourceDefinition.generated.h"
 
+class UNiagaraSystem;
 class UCPHarvestProfile;
 
 UCLASS()
@@ -18,21 +19,17 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Presentation")
 	TSoftObjectPtr<UStaticMesh> Mesh;
 	
-	// Idle VFX
-	//UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Presentation")
-	//TSoftObjectPtr<UNiagaraSystem> IdleVFX;
+	// 특수 채집물 이펙트
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Presentation|Special")
+	TObjectPtr<UNiagaraSystem> SpecialIdleFX;
 	
-	// Harvest VFX
-	//UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Presentation")
-	//TSoftObjectPtr<UNiagaraSystem> HarvestVFX;
+	// 특수 채집물 채집 방식
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Harvest|Special")
+	TArray<TObjectPtr<UCPHarvestProfile>> SpecialHarvestProfiles;
 	
 	// 채집 데이터
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Harvest")
 	FCPHarvestData HarvestData;
-	
-	// 채집 방식
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Harvest")
-	TObjectPtr<UCPHarvestProfile> HarvestProfile;
 	
 	// 리스폰 시간
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Respawn",
