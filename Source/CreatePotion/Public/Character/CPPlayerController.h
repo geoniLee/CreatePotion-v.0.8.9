@@ -29,6 +29,8 @@ class UCPThrowKeyGuideWidget;
 //디버깅용 포션생성 함수용
 class UCPForageableItemData;
 
+class FCPInteractionInputProcessor;
+
 UCLASS()
 class CREATEPOTION_API ACPPlayerController : public APlayerController
 {
@@ -247,6 +249,18 @@ public:
 	
 	UFUNCTION(BlueprintCallable, Category = "KeyGuide|UI")
 	void HandleHeldPropChanged(ACPThrowablePropBase* HeldProp);
+#pragma endregion
+	
+#pragma region InputProcessor
+public:
+	TSharedPtr<FCPInteractionInputProcessor> GetInteractionInputProcessor() const
+	{
+		return InteractionInputProcessor;
+	}
+	
+private:
+	TSharedPtr<FCPInteractionInputProcessor> InteractionInputProcessor;
+	
 #pragma endregion
 	
 //디버깅용 포션생성
