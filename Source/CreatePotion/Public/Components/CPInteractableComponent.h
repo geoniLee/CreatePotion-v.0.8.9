@@ -6,6 +6,7 @@
 #include "Components/SceneComponent.h"
 #include "CPInteractableComponent.generated.h"
 
+class UCPInteractionSession;
 enum class ECPInteractionDisplayState : uint8;
 class UUserWidget;
 class UWidgetComponent;
@@ -53,6 +54,12 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Interaction")
 	virtual float GetInteractionDuration() const { return InteractionDuration; }
+	
+	// 채집 상호작용 분기를 위한 새로운 세션 생성
+	virtual UCPInteractionSession* CreateInteractionSession(UObject* SessionOwner, AActor* Interactor) { return nullptr; };
+	
+	// 미니 게임이 적용된 채집인지 판별
+	virtual bool UseInteractionSession() const { return false; }
 	
 private:
 	void UpdateWidgetLocation(AActor* Interactor);
