@@ -122,7 +122,9 @@ void UCPHarvestMinigameWidget::UpdateView(const FCPHarvestSessionView& View)
     else if (bSustain)
         Message = FString::Printf(TEXT("누르면 상승 / 놓으면 하강   연속 유지 %.0f%%"), View.Progress * 100.f);
     
-    else if (bSequence) Message = TEXT("[ ] 안의 키부터 순서대로 입력 / 오입력 또는 Esc는 실패");
+    else if (bSequence)
+        Message = FString::Printf(TEXT("남은 시간 %.1f초 / [ ]부터 순서대로 입력 / 오입력 또는 Esc는 실패"),
+        View.TimeRemaining);
     
     else Message = TEXT("상호작용 키를 놓은 뒤 다시 눌러 판정 / 다른 입력은 실패");
     

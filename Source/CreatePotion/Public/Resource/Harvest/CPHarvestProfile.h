@@ -24,8 +24,11 @@ struct FCPHarvestSequenceSettings
 {
     GENERATED_BODY()
     
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin="1", ClampMax="256"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin="1", ClampMax="10"))
     int32 Length = 5;
+    
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin="0.01", Units="s"))
+    float TimeLimit = 5.f;
 };
 
 USTRUCT(BlueprintType)

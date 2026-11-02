@@ -15,7 +15,7 @@ enum class ECPInteractionOutcome : uint8 { Success, Failure, Cancelled };
 UENUM(BlueprintType)
 enum class ECPInteractionEndReason : uint8
 {
-	None, TimingMiss, WrongInput, Escape, TargetLost, Interrupted, CommitFailed
+	None, TimingMiss, WrongInput, Escape, TargetLost, Interrupted, CommitFailed, TimeExpired
 };
 
 enum class ECPInteractionInputType : uint8 { Pressed, Released, Wheel };
@@ -74,4 +74,7 @@ struct FCPHarvestSessionView
 	
 	UPROPERTY(BlueprintReadOnly)
 	int32 CurrentIndex = 0;
+	
+	UPROPERTY(BlueprintReadOnly)
+	float TimeRemaining = 0.f;
 };

@@ -32,8 +32,8 @@ bool UCPHarvestProfile::IsValidProfile(FString& OutError) const
 		return true;
 		
 	case ECPHarvestMethod::Sequence:
-		if (Sequence.Length < 1 || Sequence.Length > 256)
-			return Fail(TEXT("Sequence Length must be 1..256."));
+		if (Sequence.Length < 1 || Sequence.Length > 5 || !Positive(Sequence.TimeLimit))
+			return Fail(TEXT("Sequence Length must be 1..5 and TimeLimit must be finite and > 0."));
 		return true;
 		
 	case ECPHarvestMethod::Sustain:

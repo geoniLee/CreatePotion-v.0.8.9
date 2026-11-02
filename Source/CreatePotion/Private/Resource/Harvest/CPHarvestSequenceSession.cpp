@@ -8,6 +8,8 @@ void UCPHarvestSequenceSession::Initialize(const FCPHarvestSequenceSettings& InS
     FRandomStream Random(static_cast<int32>(FGuid::NewGuid().A));
     Sequence.Reset();
     CurrentIndex = 0;
+    TimeLimit = InSettings.TimeLimit;
+    Elapsed = 0.0;
     
     for (int32 Index = 0; Index < InSettings.Length; ++Index)
         Sequence.Add(Allowed[Random.RandRange(0, UE_ARRAY_COUNT(Allowed) - 1)]);
@@ -19,6 +21,16 @@ void UCPHarvestSequenceSession::Begin(bool bInteractionKeyHeld)
     
     Super::Begin(bInteractionKeyHeld);
     bWaitingForInteractionRelease = bInteractionKeyHeld;
+}
+
+void UCPHarvestSequenceSession::Advance(float DeltaSeconds)
+{
+    if (!HasBegun() || IsFinished()) return;
+    
+    Elapsed += FMath::Max(0.f, DeltaSeconds);
+    
+    if (Elapsed >= static_cast<double>(TimeLimit))
+        Finish(ECPInteractionOutcome::Failure, ECPInteractionEndReason::TimeExpired);
 }
 
 void UCPHarvestSequenceSession::HandleInput(const FCPInteractionInput& Input)
@@ -65,6 +77,7 @@ FCPHarvestSessionView UCPHarvestSequenceSession::GetView() const
     View.Method = ECPHarvestMethod::Sequence;
     View.Keys = Sequence;
     View.CurrentIndex = CurrentIndex;
+    View.TimeRemaining = static_cast<float>(FMath::Max(0.0, static_cast<double>(TimeLimit) - Elapsed));
     
     return View;
 }
