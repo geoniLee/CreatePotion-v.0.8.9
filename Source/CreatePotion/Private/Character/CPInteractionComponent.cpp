@@ -84,7 +84,13 @@ void UCPInteractionComponent::BeginPlay()
 
 void UCPInteractionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (IsCustomSessionActive())
+	if (SessionPhase == ECPInteractionPhase::Resolving)
+	{
+		StopResolvingHarvestMontage();
+		CompleteCustomSession(false);
+	}
+	
+	else if (IsCustomSessionActive())
 	{
 		FCPInteractionResult Result;
 		Result.Outcome = ECPInteractionOutcome::Cancelled;
@@ -1042,7 +1048,14 @@ void UCPInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickType
 {
     Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	
-    if (!IsCustomSessionActive() || SessionPhase == ECPInteractionPhase::Resolving) return;
+    if (!IsCustomSessionActive()) return;
+	
+	if (SessionPhase == ECPInteractionPhase::Resolving)
+	{
+		UpdateResolvingHarvestMontage();
+		
+		return;
+	}
 	
     ACPPlayerController* PC = SessionController.Get();
     TSharedPtr<FCPInteractionInputProcessor> Input = PC ? PC->GetInteractionInputProcessor() : nullptr;
@@ -1182,23 +1195,39 @@ void UCPInteractionComponent::UpdateCustomWidget()
 
 void UCPInteractionComponent::CancelCustomSession(ECPInteractionEndReason Reason)
 {
-    if (SessionPhase != ECPInteractionPhase::Preparing && SessionPhase != ECPInteractionPhase::Running) return;
+	if (SessionPhase == ECPInteractionPhase::Resolving)
+	{
+		if (bWaitingForHarvestMontage)
+		{
+			StopResolvingHarvestMontage();
+			// 보상은 이미 확정되었으므로 결과를 실패로 바꾸거나 다시 지급하지 않는다.
+			CompleteCustomSession(true);
+		}
+		
+		return;
+	}
 	
-    FCPInteractionResult Result;
-    Result.Outcome = ECPInteractionOutcome::Cancelled;
-    Result.Reason = Reason;
-    FinishCustomSession(Result);
+	if (SessionPhase != ECPInteractionPhase::Preparing && SessionPhase != ECPInteractionPhase::Running) return;
+	
+	FCPInteractionResult Result;
+	Result.Outcome = ECPInteractionOutcome::Cancelled;
+	Result.Reason = Reason;
+	FinishCustomSession(Result);
 }
 
 void UCPInteractionComponent::FinishCustomSession(FCPInteractionResult Result, bool bNotify)
 {
-    if (!IsCustomSessionActive() || SessionPhase == ECPInteractionPhase::Resolving) return;
+     if (!IsCustomSessionActive() || SessionPhase == ECPInteractionPhase::Resolving) return;
 	
     const bool bTargetValid = IsCustomTargetValid();
     SessionPhase = ECPInteractionPhase::Resolving;
-    SetComponentTickEnabled(false);
+    bWaitingForHarvestMontage = false;
+    ResolvingResult = Result;
+    ResolvingAnimInstance.Reset();
+    ResolvingMontage.Reset();
+    ResolvingMontageInstanceId = INDEX_NONE;
     UCPHarvestComponent* Harvest = SessionHarvest.Get();
-    ACPPlayerController* PC = SessionController.Get();
+    UAnimMontage* Montage = Harvest ? Harvest->GetHarvestMontage() : nullptr;
 	
     if (Harvest) Harvest->StopHarvestPresentation(GetOwner());
 	
@@ -1206,10 +1235,57 @@ void UCPInteractionComponent::FinishCustomSession(FCPInteractionResult Result, b
     {
         if (!bTargetValid || !Harvest || !Harvest->TryInteract(GetOwner()))
         {
-            Result.Outcome = ECPInteractionOutcome::Failure;
-            Result.Reason = ECPInteractionEndReason::CommitFailed;
+            ResolvingResult.Outcome = ECPInteractionOutcome::Failure;
+            ResolvingResult.Reason = ECPInteractionEndReason::CommitFailed;
         }
     }
+	
+    // 지급 중 레벨 이동 등의 콜백이 이미 정리했으면 다시 정리/통지하지 않는다.
+    if (SessionPhase != ECPInteractionPhase::Resolving) return;
+	
+    if (HarvestWidget) HarvestWidget->RemoveFromParent();
+	
+    HarvestWidget = nullptr;
+    UpdateCurrentTarget(nullptr);
+
+    if (ResolvingResult.Outcome == ECPInteractionOutcome::Success && IsValid(Montage))
+    {
+        USkeletalMeshComponent* Mesh = GetOwner()->FindComponentByClass<USkeletalMeshComponent>();
+        UAnimInstance* Anim = Mesh ? Mesh->GetAnimInstance() : nullptr;
+        FAnimMontageInstance* Instance = Anim ? Anim->GetActiveInstanceForMontage(Montage) : nullptr;
+    	
+        if (Instance && Instance->IsValid())
+        {
+            ResolvingAnimInstance = Anim;
+            ResolvingMontage = Montage;
+            ResolvingMontageInstanceId = Instance->GetInstanceID();
+        	
+            if (bNotify && !bInteractionBlocked && SessionController.IsValid()
+                && SessionController->GetPawn() == GetOwner())
+            {
+                bWaitingForHarvestMontage = true;
+                SetComponentTickEnabled(true);
+            	
+                return;
+            }
+        	
+            StopResolvingHarvestMontage();
+        }
+    }
+	
+    // 몽타주 미설정/재생 실패 또는 실패 판정은 즉시 복원한다.
+    CompleteCustomSession(bNotify);
+}
+
+void UCPInteractionComponent::CompleteCustomSession(bool bNotify)
+{
+	if (SessionPhase != ECPInteractionPhase::Resolving || bCompletingSession) return;
+	
+    TGuardValue<bool> CompletingGuard(bCompletingSession, true);
+    bWaitingForHarvestMontage = false;
+    SetComponentTickEnabled(false);
+    const FCPInteractionResult Result = ResolvingResult;
+    ACPPlayerController* PC = SessionController.Get();
 	
     if (PC)
     {
@@ -1220,7 +1296,6 @@ void UCPInteractionComponent::FinishCustomSession(FCPInteractionResult Result, b
     }
 	
     bSessionOwnsMoveLock = false;
-	
     if (bSessionOwnsRotationSettings)
     {
         if (APawn* Pawn = Cast<APawn>(GetOwner()))
@@ -1234,12 +1309,16 @@ void UCPInteractionComponent::FinishCustomSession(FCPInteractionResult Result, b
             }
         }
     }
+	
     bSessionOwnsRotationSettings = false;
 	
     if (HarvestWidget) HarvestWidget->RemoveFromParent();
 	
     HarvestWidget = nullptr;
     ActiveSession = nullptr;
+    ResolvingAnimInstance.Reset();
+    ResolvingMontage.Reset();
+    ResolvingMontageInstanceId = INDEX_NONE;
     SessionHarvest.Reset();
     SessionController.Reset();
     SessionInteractionKey = FKey();
@@ -1264,4 +1343,42 @@ void UCPInteractionComponent::FinishCustomSession(FCPInteractionResult Result, b
     }
 	
     SessionPhase = ECPInteractionPhase::Idle;
+}
+
+void UCPInteractionComponent::UpdateResolvingHarvestMontage()
+{
+	if (SessionPhase != ECPInteractionPhase::Resolving || !bWaitingForHarvestMontage) return;
+	
+	ACPPlayerController* PC = SessionController.Get();
+	UWorld* World = GetWorld();
+	TSharedPtr<FCPInteractionInputProcessor> Input = PC ? PC->GetInteractionInputProcessor() : nullptr;
+	const UCPHealthComponent* Health = IsValid(GetOwner())
+		? GetOwner()->FindComponentByClass<UCPHealthComponent>() : nullptr;
+	
+	if (!IsValid(GetOwner()) || !PC || PC->GetPawn() != GetOwner() || !World
+		|| !Input.IsValid() || !Input->IsViewportFocused() || World->IsPaused()
+		|| bInteractionBlocked || (Health && Health->IsDead()))
+	{
+		StopResolvingHarvestMontage();
+		CompleteCustomSession(true);
+		
+		return;
+	}
+	
+	UAnimInstance* Anim = ResolvingAnimInstance.Get();
+	USkeletalMeshComponent* Mesh = GetOwner()->FindComponentByClass<USkeletalMeshComponent>();
+	FAnimMontageInstance* Instance = Anim ? Anim->GetMontageInstanceForID(ResolvingMontageInstanceId) : nullptr;
+	
+	if (!Mesh || Mesh->GetAnimInstance() != Anim || !Instance || !Instance->IsValid())
+		CompleteCustomSession(true);
+}
+
+void UCPInteractionComponent::StopResolvingHarvestMontage()
+{
+	UAnimInstance* Anim = ResolvingAnimInstance.Get();
+	UAnimMontage* Montage = ResolvingMontage.Get();
+	FAnimMontageInstance* Active = Anim && Montage ? Anim->GetActiveInstanceForMontage(Montage) : nullptr;
+	
+	if (Active && Active->GetInstanceID() == ResolvingMontageInstanceId)
+		Anim->Montage_Stop(0.f, Montage);
 }

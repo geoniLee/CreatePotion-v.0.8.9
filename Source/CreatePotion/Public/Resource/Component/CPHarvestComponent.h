@@ -29,6 +29,7 @@ public:
 	const UCPHarvestProfile* GetHarvestProfile() const;
 	uint32 GetResourceRevision() const { return ResourceRevision; }
 	void StopHarvestPresentation(AActor* Interactor);
+	UAnimMontage* GetHarvestMontage() const { return HarvestMontage.Get(); }
 	
 private:
 	void PlayHarvestPresentation(AActor* Interactor);

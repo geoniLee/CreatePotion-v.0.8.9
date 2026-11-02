@@ -17,6 +17,8 @@ class UmeshComponent;
 class UInputAction;
 class UInputMappingContext;
 class UMaterialInterface;
+class UAnimInstance;
+class UAnimMontage;
 
 UENUM(BlueprintType)
 enum class ECPInteractionDisplayState : uint8
@@ -181,6 +183,9 @@ private:
 	void UpdateCustomSessionToNow();
 	void UpdateCustomWidget();
 	void FinishCustomSession(FCPInteractionResult Result, bool bNotify = true);
+	void CompleteCustomSession(bool bNotify);
+	void UpdateResolvingHarvestMontage();
+	void StopResolvingHarvestMontage();
 	
 private:
 	
@@ -253,9 +258,11 @@ private:
 	TObjectPtr<UCPHarvestMinigameWidget> HarvestWidget;
 	
 	TWeakObjectPtr<ACPPlayerController> SessionController;
-	
 	TWeakObjectPtr<UCPHarvestComponent> SessionHarvest;
+	TWeakObjectPtr<UAnimInstance> ResolvingAnimInstance;
+	TWeakObjectPtr<UAnimMontage> ResolvingMontage;
 	
+	FCPInteractionResult ResolvingResult;
 	FKey SessionInteractionKey;
 	uint32 SessionResourceRevision = 0;
 	double SessionPreparationStartedAt = 0.0;
@@ -266,6 +273,9 @@ private:
 	bool bSavedControllerYaw = false;
 	bool bSavedOrientToMovement = false;
 	bool bSavedControllerDesiredRotation = false;
+	int32 ResolvingMontageInstanceId = INDEX_NONE;
+	bool bWaitingForHarvestMontage = false;
+	bool bCompletingSession = false;
 
 #pragma region InputMappingContext
 public:
