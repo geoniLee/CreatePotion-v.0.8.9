@@ -34,6 +34,7 @@ Config/DefaultEditorPerProjectUserSettings.ini
 # Local Codex / agent files
 **/AGENTS.md
 **/codex-local/
+/CLAUDE.local.md
 /.mcp.json
 /.ai/
 /.aiassistant/
@@ -42,3 +43,4 @@ Config/DefaultEditorPerProjectUserSettings.ini
 *.DotSettings
 *.DotSettings.user
 Plugins/Developer/RiderLink/
+
