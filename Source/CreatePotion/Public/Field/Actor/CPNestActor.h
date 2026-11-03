@@ -17,7 +17,7 @@ class CREATEPOTION_API ACPNestActor : public ACPBaseFieldActor
 public:
 	ACPNestActor();
 	
-	virtual bool PotionReaction(const FGameplayTag& EventTag, AActor* InstigatorActor = nullptr) override;
+	virtual bool ExecutePotionReaction(const FGameplayTag& EventTag, AActor* InstigatorActor = nullptr) override;
 	
 protected:
 	// 드랍 아이템 DA
@@ -31,4 +31,7 @@ protected:
 	// 나무 위 끼임 방지용 드랍 위치 컴포넌트
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Drop")
 	TObjectPtr<USceneComponent> DropPoint;
+	
+private:
+	bool bDropCommitted = false;
 };
