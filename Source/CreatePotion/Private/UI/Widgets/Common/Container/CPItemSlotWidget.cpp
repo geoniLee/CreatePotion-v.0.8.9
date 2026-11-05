@@ -112,6 +112,12 @@ void UCPItemSlotWidget::ClearSlot()
 	{
 		StackText->SetVisibility(ESlateVisibility::Collapsed);
 	}
+
+	// 빈 칸에는 액체 이미지도 표시하지 않음
+	if (LiquidImage)
+	{
+		LiquidImage->SetVisibility(ESlateVisibility::Collapsed);
+	}
 }
 
 void UCPItemSlotWidget::SetSlotHighlighted(bool bInHighlighted)

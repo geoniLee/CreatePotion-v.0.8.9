@@ -56,9 +56,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Lab|Interaction")
 	void ReturnSlotItemsToInventory(UCPItemContainerComponent* SlotContainer, UCPItemContainerComponent* Inventory);
 
+	// 슬롯 재료로 만들어질 포션을 미리 계산 (가마솥 상태는 변경하지 않음). 결과 없으면 false
+	UFUNCTION(BlueprintCallable, Category = "Lab|Interaction")
+	bool GetExpectedPotionFromSlots(UCPItemContainerComponent* SlotContainer, FCPItemInstance& OutPotion, int32& OutCount);
+
 private:
 	// 현재 가마솥이 해당 재료를 받을 수 있는지 검사
 	bool CanAcceptProp(const ACPAlchemyProp* Prop) const;
+
+	// 슬롯 순서(GridIndex)대로 재료 투입 (CreatePotionFromSlots / 미리보기 공용)
+	void AddIngredientsFromSlots(const UCPItemContainerComponent* SlotContainer);
 
 	// 재료 1개를 투입하고 태그 조합 처리 (HandleIngredientOverlap과 동일한 태그 로직)
 	void AddIngredientInstance(const FCPItemInstance& Ingredient);

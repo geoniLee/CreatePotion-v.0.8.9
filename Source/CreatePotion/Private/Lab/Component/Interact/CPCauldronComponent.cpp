@@ -198,14 +198,7 @@ bool UCPCauldronComponent::CreatePotionFromSlots(UCPItemContainerComponent* Slot
 	IngredientTags.Reset();
 	CombinedTags.Reset();
 
-	// 태그 조합은 투입 순서에 영향을 받으므로 슬롯 순서(GridIndex)대로 투입
-	TArray<FContainerItem> SortedItems = SlotContainer->ContainerItems;
-	SortedItems.Sort([](const FContainerItem& A, const FContainerItem& B){ return A.GridIndex < B.GridIndex; });
-	for (const FContainerItem& Item : SortedItems){
-		for (int32 Count = 0; Count < Item.Stacked; ++Count){
-			AddIngredientInstance(Item.Instance);
-		}
-	}
+	AddIngredientsFromSlots(SlotContainer);
 
 	if (!CreatePotion()){
 		// 실패 시 슬롯 재료는 유지 (재료 손실 방지)
@@ -232,6 +225,57 @@ void UCPCauldronComponent::ReturnSlotItemsToInventory(UCPItemContainerComponent*
 		const int32 Moved = Item.Stacked - Leftover;
 		if (Moved > 0){
 			SlotContainer->RemoveItemFromContainer(Item.GridIndex, Moved);
+		}
+	}
+}
+
+bool UCPCauldronComponent::GetExpectedPotionFromSlots(UCPItemContainerComponent* SlotContainer, FCPItemInstance& OutPotion, int32& OutCount)
+{
+	OutPotion = FCPItemInstance();
+	OutCount = 0;
+	if (!SlotContainer || SlotContainer->ContainerItems.IsEmpty()) return false;
+
+	ACPLabGameMode* LabGameMode = Cast<ACPLabGameMode>(UGameplayStatics::GetGameMode(this));
+	UCPForageableItemData* PotionData = LabGameMode ? LabGameMode->GetPotionItemData() : nullptr;
+	if (!PotionData) return false;
+
+	// 기존 상태 백업 후 CreatePotionFromSlots와 동일한 순서로 시뮬레이션
+	const TArray<FCPItemInstance> SavedInstances = IngredientInstances;
+	const TArray<FGameplayTag> SavedTags = IngredientTags;
+	const TArray<FGameplayTag> SavedCombined = CombinedTags;
+	IngredientInstances.Reset();
+	IngredientTags.Reset();
+	CombinedTags.Reset();
+
+	AddIngredientsFromSlots(SlotContainer);
+
+	OutCount = IngredientInstances.Num();
+	TArray<FGameplayTag> ResultTags = IngredientTags;
+
+	// 상태 복원
+	IngredientInstances = SavedInstances;
+	IngredientTags = SavedTags;
+	CombinedTags = SavedCombined;
+
+	if (OutCount <= 0) return false;
+
+	// LabGameMode::CreatePotion과 동일한 사전 순 정렬
+	ResultTags.Sort([](const FGameplayTag& A, const FGameplayTag& B){ return A.ToString() < B.ToString(); });
+	OutPotion.SourceItemData = PotionData;
+	OutPotion.CurrentEffects = ResultTags;
+	return true;
+}
+
+void UCPCauldronComponent::AddIngredientsFromSlots(const UCPItemContainerComponent* SlotContainer)
+{
+	if (!SlotContainer) return;
+
+	// 태그 조합은 투입 순서에 영향을 받으므로 슬롯 순서(GridIndex)대로 투입
+	TArray<FContainerItem> SortedItems = SlotContainer->ContainerItems;
+	SortedItems.Sort([](const FContainerItem& A, const FContainerItem& B){ return A.GridIndex < B.GridIndex; });
+	for (const FContainerItem& Item : SortedItems){
+		for (int32 Count = 0; Count < Item.Stacked; ++Count){
+			AddIngredientInstance(Item.Instance);
 		}
 	}
 }

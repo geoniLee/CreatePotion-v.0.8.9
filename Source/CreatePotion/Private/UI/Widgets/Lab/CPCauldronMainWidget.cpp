@@ -8,6 +8,7 @@
 #include "Components/CPItemContainerComponent.h"
 #include "Character/CPPlayerController.h"
 #include "Lab/Component/Interact/CPCauldronComponent.h"
+#include "UI/Widgets/Common/Container/CPItemSlotWidget.h"
 
 void UCPCauldronMainWidget::NativeConstruct()
 {
@@ -33,6 +34,33 @@ void UCPCauldronMainWidget::BindContainer(UCPItemContainerComponent* InContainer
 
 	AActor* OwnerActor = InContainer ? InContainer->GetOwner() : nullptr;
 	CauldronComponent = OwnerActor ? OwnerActor->FindComponentByClass<UCPCauldronComponent>() : nullptr;
+
+	// Super::BindContainer의 UpdateUI는 CauldronComponent 캐싱 전에 호출되므로 여기서 한 번 더 갱신
+	RefreshExpectedResult();
+}
+
+void UCPCauldronMainWidget::UpdateUI()
+{
+	Super::UpdateUI();
+	RefreshExpectedResult();
+}
+
+void UCPCauldronMainWidget::RefreshExpectedResult()
+{
+	if (!ExpectedResultSlot) return;
+
+	FCPItemInstance ExpectedPotion;
+	int32 ExpectedCount = 0;
+	if (CauldronComponent && TargetContainer
+		&& CauldronComponent->GetExpectedPotionFromSlots(TargetContainer, ExpectedPotion, ExpectedCount)){
+		FContainerItem PreviewItem;
+		PreviewItem.Instance = ExpectedPotion;
+		PreviewItem.Stacked = ExpectedCount;
+		PreviewItem.GridIndex = -1;
+		ExpectedResultSlot->UpdateSlot(PreviewItem);
+	}else{
+		ExpectedResultSlot->ClearSlot();
+	}
 }
 
 void UCPCauldronMainWidget::OnCreatePotionButtonClicked()

@@ -7,6 +7,7 @@
 #include "CPCauldronMainWidget.generated.h"
 
 class UButton;
+class UCPItemSlotWidget;
 class UCPCauldronComponent;
 
 // 포션 제작 시도 결과 (C++ AddDynamic / BP Bind Event 모두 사용 가능)
@@ -24,6 +25,13 @@ class CREATEPOTION_API UCPCauldronMainWidget : public UCPContainerMainWidget
 public:
 	// 슬롯 컨테이너 바인딩 + 같은 액터의 가마솥 컴포넌트 캐싱
 	virtual void BindContainer(UCPItemContainerComponent* InContainer) override;
+
+	// 슬롯 변경 시 예상 결과도 갱신
+	virtual void UpdateUI() override;
+
+	// 예상 결과 슬롯 갱신 (결과가 없으면 슬롯을 숨긴다)
+	UFUNCTION(BlueprintCallable, Category = "Lab|Cauldron")
+	void RefreshExpectedResult();
 
 	// 포션 제작 버튼 클릭 이벤트. C++ 기본 구현은 CreatePotionFromSlots 호출.
 	// BP에서 오버라이드 가능 (Parent 호출 시 기본 제작 로직 유지)
@@ -46,6 +54,10 @@ private:
 protected:
 	UPROPERTY(meta = (BindWidgetOptional))
 	UButton* CreatePotionButton;
+
+	// 예상 결과 표시 슬롯 (WBP에서 WBP_ItemSlot을 이 이름으로 배치)
+	UPROPERTY(meta = (BindWidgetOptional))
+	UCPItemSlotWidget* ExpectedResultSlot;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Lab|Cauldron")
 	UCPCauldronComponent* CauldronComponent;
