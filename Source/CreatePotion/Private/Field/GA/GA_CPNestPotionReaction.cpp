@@ -33,7 +33,7 @@ void UGA_CPNestPotionReaction::ActivateAbility(const FGameplayAbilitySpecHandle 
 		return;
 	}
 	
-	Nest->PotionReaction(TriggerEventData->EventTag);
+	Nest->ExecutePotionReaction(TriggerEventData->EventTag, const_cast<AActor*>(TriggerEventData->Instigator.Get()));
 	
 	EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
 }

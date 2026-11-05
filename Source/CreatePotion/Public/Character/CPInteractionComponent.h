@@ -49,7 +49,11 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	
-	void TryInteract();
+    bool IsAnyInteractionActive() const
+    {
+        return IsCustomSessionActive() || InteractingTarget.IsValid();
+    }
+    void TryInteract();
 	// 차단 시 진행 중인 시간형 상호작용 취소 및 선택 대상 해제
 	void SetInteractionBlocked(bool bBlocked);
 	bool IsInteractionBlocked() const { return bInteractionBlocked; }
@@ -148,6 +152,9 @@ public:
 	// 캐릭터가 목표 방향까지 회전한 뒤 호출
 	UFUNCTION(BlueprintCallable, Category = "Interaction|Timed")
 	bool FinishTimedInteractionAlignment();
+	
+	// 지정한 대상까지의 거리와 카메라·캐릭터 시야가 도구 사용에 적합한지 검사(도구 상호작용)
+	bool CanReachToolTarget(const AActor* Target, float ToolReach) const;
 	
 private:
 	void PerformTrace(); // 타이머로 주기 실행

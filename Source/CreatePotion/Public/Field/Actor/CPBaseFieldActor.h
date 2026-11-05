@@ -41,7 +41,7 @@ public:
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 	
 	UFUNCTION(BlueprintCallable)
-	virtual bool PotionReaction(const FGameplayTag& EventTag, AActor* InstigatorActor = nullptr);
+	bool PotionReaction(const FGameplayTag& EventTag, AActor* InstigatorActor = nullptr);
 	
 	UFUNCTION(BlueprintCallable)
 	void PlayStartSound();
@@ -51,6 +51,8 @@ public:
 	
 	UFUNCTION(BlueprintCallable)
 	void StopLoopSound();
+	
+	virtual bool ExecutePotionReaction(const FGameplayTag& EventTag, AActor* InstigatorActor = nullptr);
 
 protected:
 	virtual void BeginPlay() override;

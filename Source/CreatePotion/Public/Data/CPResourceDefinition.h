@@ -1,9 +1,9 @@
 #pragma once
 
 #include "CoreMinimal.h"
-//#include "NiagaraSystem.h"
 #include "Engine/DataAsset.h"
 #include "Resource/CPResourceType.h"
+#include "Resource/Harvest/CPToolHarvestTypes.h"
 #include "CPResourceDefinition.generated.h"
 
 class UNiagaraSystem;
@@ -15,6 +15,18 @@ class CREATEPOTION_API UCPResourceDefinition : public UDataAsset
 	GENERATED_BODY()
 	
 public:
+	// 채집 방식
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Harvest|Tool")
+	ECPResourceHarvestRoute HarvestRoute = ECPResourceHarvestRoute::Existing;
+	
+	// 요구 도구
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Harvest|Tool")
+	ECPHarvestTool RequiredTool = ECPHarvestTool::Axe;
+	
+	// 채집물 체력(필요하다면)
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Harvest|Tool", meta=(ClampMin="1"))
+	float ResourceMaxHealth = 100.f;
+	
 	// 채집물 메시
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Presentation")
 	TSoftObjectPtr<UStaticMesh> Mesh;

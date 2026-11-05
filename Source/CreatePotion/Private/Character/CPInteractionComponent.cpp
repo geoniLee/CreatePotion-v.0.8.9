@@ -1,7 +1,8 @@
+
 // CPInteractionComponent.cpp
 
-
 #include "Character/CPInteractionComponent.h"
+#include "Character/CPToolHarvestComponent.h"
 #include "Camera/CameraComponent.h"
 #include "GameCore/Interface/CPHighlightable.h"
 #include "HAL/IConsoleManager.h"
@@ -299,6 +300,9 @@ void UCPInteractionComponent::SetInteractionBlocked(bool bBlocked)
 
 void UCPInteractionComponent::TryInteract()
 {
+    if (const UCPToolHarvestComponent* Tool = GetOwner()->FindComponentByClass<UCPToolHarvestComponent>())
+        if (Tool->IsSwinging()) return;
+
 	// 시간형 상호작용 실행중엔 상호작용 Try 하지 않음
 	if (bInteractionBlocked || IsCustomSessionActive()
 		|| InteractingTarget.IsValid() || !CurrentTarget.IsValid()) return;
@@ -895,6 +899,31 @@ bool UCPInteractionComponent::FinishTimedInteractionAlignment()
 	return true;
 }
 
+bool UCPInteractionComponent::CanReachToolTarget(const AActor* Target, float ToolReach) const
+{
+	if (!IsValid(GetOwner()) || !IsValid(Target) || Target->IsHidden()
+	|| !Target->GetActorEnableCollision() || !FMath::IsFinite(ToolReach) || ToolReach <= 0.f
+	|| !FMath::IsFinite(TraceDistance) || TraceDistance <= 0.f
+	|| !FMath::IsFinite(TraceHeightOffset)) return false;
+
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	const APlayerController* PC = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr;
+	if (!PC) return false;
+
+	const FVector TargetLocation = GetInteractionFocusLocation(Target);
+	const FVector Start = GetOwner()->GetActorLocation() + FVector(0.f, 0.f, TraceHeightOffset);
+	const float Reach = FMath::Min(ToolReach, TraceDistance);
+	if (TargetLocation.ContainsNaN() || Start.ContainsNaN()
+		|| FVector::DistSquared(Start, TargetLocation) > FMath::Square(Reach)) return false;
+
+	FVector ViewLocation;
+	FRotator ViewRotation;
+	PC->GetPlayerViewPoint(ViewLocation, ViewRotation);
+	
+	return HasLineOfSightToTarget(Target, ViewLocation, TargetLocation)
+		&& HasLineOfSightToTarget(Target, Start, TargetLocation);
+}
+
 #pragma region IMC
 void UCPInteractionComponent::TryBindInputMappingContext()
 {
@@ -946,6 +975,9 @@ bool UCPInteractionComponent::TryStartCustomSessionFromKey(FKey Key)
 	
     if (!Subsystem || !InteractAction
         || !Subsystem->QueryKeysMappedToAction(InteractAction).Contains(Key)) return false;
+    if (const UCPToolHarvestComponent* Tool = GetOwner()->FindComponentByClass<UCPToolHarvestComponent>())
+        if (Tool->IsSwinging()) return true;
+
 
     // 종료 직후 trace 주기를 기다리지 않고 새 입력의 현재 대상을 선택한다.
     PerformTrace();
