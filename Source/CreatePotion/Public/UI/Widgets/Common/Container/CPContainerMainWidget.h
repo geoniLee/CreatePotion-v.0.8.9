@@ -41,7 +41,7 @@ protected:
 	virtual void HandleCloseRequested();
 
 private:
-	UFUNCTION()
+	UFUNCTION(BlueprintCallable)
 	void OnCloseButtonClicked();
 
 protected:

@@ -173,7 +173,7 @@ public:
 	UCPContainerContextBase* CurrentContextHandler;
 
 	// 캐싱할 Inventory Component
-	UPROPERTY()
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Container|UI")
 	UCPInventoryComponent* CachedInventoryComponent = nullptr;
 	
 	UPROPERTY(EditAnywhere, Category = "Container|UI")

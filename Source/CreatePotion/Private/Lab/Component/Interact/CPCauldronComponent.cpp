@@ -4,6 +4,9 @@
 #include "Lab/Component/Interact/CPCauldronComponent.h"
 
 #include "Blueprint/UserWidget.h"
+#include "Character/CPPlayerController.h"
+#include "Components/CPLabContainerComponent.h"
+#include "Components/CPItemContainerComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/WidgetComponent.h"
@@ -11,11 +14,13 @@
 #include "Data/CPTagDefinitionTypes.h"
 #include "Engine/DataTable.h"
 #include "Engine/Engine.h"
+#include "GameFramework/Pawn.h"
 #include "GameInstance/Subsystem/CPCodexSubsystem.h"
 #include "GameMode/CPLabGameMode.h"
 #include "Kismet/GameplayStatics.h"
 #include "Lab/Actor/CPAlchemyProp.h"
 #include "Settings/CPDTSettings.h"
+#include "TimerManager.h"
 #include "UI/Widgets/Lab/CPCauldronWidget.h"
 
 UCPCauldronComponent::UCPCauldronComponent(): 
@@ -82,13 +87,25 @@ bool UCPCauldronComponent::TryInteract(AActor* Interactor)
 {
 	if (!Super::TryInteract(Interactor)) return false;
 	if (!IsValid(Interactor) || !BoundIngredientTrigger) return false;
-	
+
+	// 슬롯 UI 방식: 같은 액터의 LabContainer로 가마솥 UI 토글 (CPShopNPC::OpenShopUI와 같은 패턴)
+	if (bUseSlotUI){
+		const APawn* InteractorPawn = Cast<APawn>(Interactor);
+		ACPPlayerController* PC = InteractorPawn ? Cast<ACPPlayerController>(InteractorPawn->GetController()) : nullptr;
+		UCPLabContainerComponent* SlotContainer = GetOwner() ? GetOwner()->FindComponentByClass<UCPLabContainerComponent>() : nullptr;
+		if (PC && SlotContainer){
+			PC->ToggleExternalContainerUI(SlotContainer);
+		}
+	}
+
 	OnCauldronInteracted.Broadcast();
 	return true;
 }
 
 bool UCPCauldronComponent::CanInteract() const
 {
+	// 슬롯 UI 방식에서는 빈 가마솥도 F키로 UI를 열 수 있어야 한다
+	if (bUseSlotUI) return true;
 	return IngredientInstances.Num() > 0;
 }
 
@@ -133,8 +150,24 @@ bool UCPCauldronComponent::CreatePotion()
 	const FTransform SpawnTransform = MakePotionTransform();
 	
 	// 매 포션마다 무작위 방향 적용
-	for (int32 idx = 0; idx < PotionCount; ++idx){
-		if (!LabGameMode->CreatePotion(EffectTags, SpawnTransform, MakeSpawnImpulse())) return false;
+	UWorld* SpawnWorld = GetWorld();
+	if (PotionSpawnDelay > 0.f && SpawnWorld){
+		// 이펙트가 먼저 재생된 뒤 포션이 나오도록 지연 생성
+		FTimerHandle SpawnTimerHandle;
+		SpawnWorld->GetTimerManager().SetTimer(SpawnTimerHandle,
+			FTimerDelegate::CreateWeakLambda(this, [this, EffectTags, SpawnTransform, PotionCount]()
+			{
+				ACPLabGameMode* DelayedGameMode = Cast<ACPLabGameMode>(UGameplayStatics::GetGameMode(this));
+				if (!DelayedGameMode) return;
+				for (int32 idx = 0; idx < PotionCount; ++idx){
+					if (!DelayedGameMode->CreatePotion(EffectTags, SpawnTransform, MakeSpawnImpulse())) return;
+				}
+			}),
+			PotionSpawnDelay, false);
+	}else{
+		for (int32 idx = 0; idx < PotionCount; ++idx){
+			if (!LabGameMode->CreatePotion(EffectTags, SpawnTransform, MakeSpawnImpulse())) return false;
+		}
 	}
 	
 	UWorld* World = GetWorld();
@@ -155,6 +188,76 @@ bool UCPCauldronComponent::CreatePotion()
 	RefreshUI();
 	OnEffectsChanged.Broadcast();
 	return true;
+}
+
+bool UCPCauldronComponent::CreatePotionFromSlots(UCPItemContainerComponent* SlotContainer)
+{
+	if (!SlotContainer || SlotContainer->ContainerItems.IsEmpty()) return false;
+
+	IngredientInstances.Reset();
+	IngredientTags.Reset();
+	CombinedTags.Reset();
+
+	// 태그 조합은 투입 순서에 영향을 받으므로 슬롯 순서(GridIndex)대로 투입
+	TArray<FContainerItem> SortedItems = SlotContainer->ContainerItems;
+	SortedItems.Sort([](const FContainerItem& A, const FContainerItem& B){ return A.GridIndex < B.GridIndex; });
+	for (const FContainerItem& Item : SortedItems){
+		for (int32 Count = 0; Count < Item.Stacked; ++Count){
+			AddIngredientInstance(Item.Instance);
+		}
+	}
+
+	if (!CreatePotion()){
+		// 실패 시 슬롯 재료는 유지 (재료 손실 방지)
+		IngredientInstances.Reset();
+		IngredientTags.Reset();
+		CombinedTags.Reset();
+		return false;
+	}
+
+	SlotContainer->ContainerItems.Reset();
+	SlotContainer->OnContainerUpdated.Broadcast();
+	OnCauldronPotionCreated.Broadcast();
+	return true;
+}
+
+void UCPCauldronComponent::ReturnSlotItemsToInventory(UCPItemContainerComponent* SlotContainer, UCPItemContainerComponent* Inventory)
+{
+	if (!SlotContainer || !Inventory) return;
+
+	// RemoveItemFromContainer가 배열을 수정하므로 복사본으로 순회
+	const TArray<FContainerItem> ItemsCopy = SlotContainer->ContainerItems;
+	for (const FContainerItem& Item : ItemsCopy){
+		const int32 Leftover = Inventory->TryGetItemFromInstance(Item.Instance, Item.Stacked);
+		const int32 Moved = Item.Stacked - Leftover;
+		if (Moved > 0){
+			SlotContainer->RemoveItemFromContainer(Item.GridIndex, Moved);
+		}
+	}
+}
+
+void UCPCauldronComponent::AddIngredientInstance(const FCPItemInstance& Ingredient)
+{
+	if (!Ingredient.IsValid()) return;
+
+	IngredientInstances.Add(Ingredient);
+	if (Ingredient.SourceItemData && !Ingredient.SourceItemData->TagAxes.IsEmpty()){
+		const FGameplayTag IngredientTag = Ingredient.SourceItemData->TagAxes[0];
+		static const FGameplayTag ResetTag = FGameplayTag::RequestGameplayTag(TEXT("Potion.Effect.Reset"));
+
+		if (IngredientTag.IsValid()){
+			if (IngredientTag == ResetTag){
+				IngredientTags.Reset();
+			}else{
+				IngredientTags.Remove(ResetTag);
+			}
+
+			if (!IngredientTags.Contains(IngredientTag)){
+				IngredientTags.Add(IngredientTag);
+				ResolveTagCombinations(IngredientTags.Num() - 1);
+			}
+		}
+	}
 }
 
 bool UCPCauldronComponent::CanAcceptProp(const ACPAlchemyProp* Prop) const
@@ -264,6 +367,8 @@ void UCPCauldronComponent::HandleIngredientOverlap(
 	bool bFromSweep,
 	const FHitResult& SweepResult)
 {
+	// 슬롯 UI 방식에서는 투척 재료를 받지 않는다
+	if (bUseSlotUI) return;
 	ACPAlchemyProp* IngredientProp = Cast<ACPAlchemyProp>(OtherActor);
 	if (!CanAcceptProp(IngredientProp)) return;
 
