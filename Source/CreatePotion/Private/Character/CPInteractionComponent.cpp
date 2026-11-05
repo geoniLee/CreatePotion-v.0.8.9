@@ -1,8 +1,8 @@
 
 // CPInteractionComponent.cpp
 
-#include "Character/CPToolHarvestComponent.h"
 #include "Character/CPInteractionComponent.h"
+#include "Character/CPToolHarvestComponent.h"
 #include "Camera/CameraComponent.h"
 #include "GameCore/Interface/CPHighlightable.h"
 #include "HAL/IConsoleManager.h"

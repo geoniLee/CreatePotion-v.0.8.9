@@ -19,6 +19,7 @@
 #include "InputMappingContext.h"
 #include "Resource/Component/CPHarvestComponent.h"
 #include "UnrealClient.h"
+#include "GameFramework/CharacterMovementComponent.h"
 
 UCPToolHarvestComponent::UCPToolHarvestComponent()
 {
@@ -193,8 +194,7 @@ void UCPToolHarvestComponent::TryStartSwing()
     AActor* TargetActor = Interaction ? Interaction->GetCurrentTarget() : nullptr;
     UCPHarvestComponent* Harvest = IsValid(TargetActor)
         ? TargetActor->FindComponentByClass<UCPHarvestComponent>() : nullptr;
-    if (!Harvest || !Harvest->CanReceiveToolHit(Tool.Tool, Tool.Damage)
-        || !Interaction->CanReachToolTarget(TargetActor, Tool.Reach))
+    if (!CanUseToolOn(Harvest))
     {
         bAttackHeld = false;
         return;
@@ -280,6 +280,12 @@ void UCPToolHarvestComponent::TickComponent(float DeltaTime, ELevelTick TickType
     
     if (!CanOperate()) { CancelSwing(); return; }
     
+    if (HasMovementInputOrMotion())
+    {
+        if (IsSwinging() || bAttackHeld) CancelSwing();
+        return;
+    }
+    
     if (!PC->IsInputKeyDown(EKeys::LeftMouseButton))
     {
         bRequireRelease = false;
@@ -316,6 +322,12 @@ void UCPToolHarvestComponent::ApplySwingHit(USkeletalMeshComponent* SourceMesh, 
 {
     if (!IsSwinging() || SourceInstanceId != MontageInstanceId || SourceMesh != SwingMesh.Get()
         || bHitConsumed || !Tools.IsValidIndex(EquippedIndex) || !CanOperate()) return;
+    
+    if (HasMovementInputOrMotion())
+    {
+        CancelSwing();
+        return;
+    }
 
     UAnimInstance* Anim = SwingAnim.Get();
     FAnimMontageInstance* Instance = Anim ? Anim->GetMontageInstanceForID(MontageInstanceId) : nullptr;
@@ -331,6 +343,42 @@ void UCPToolHarvestComponent::ApplySwingHit(USkeletalMeshComponent* SourceMesh, 
         || !Harvest->CanReceiveToolHit(Tool.Tool, Tool.Damage)) return;
 
     Harvest->ApplyToolHit(GetOwner(), Tool.Tool, Tool.Damage);
+}
+
+bool UCPToolHarvestComponent::CanUseToolOn(const UCPHarvestComponent* Target) const
+{
+    if (!IsValid(Target) || !Tools.IsValidIndex(EquippedIndex)
+    || !CanOperate() || HasMovementInputOrMotion()) return false;
+
+    const FCPToolHarvestEquipment& Tool = Tools[EquippedIndex];
+    const ACharacter* Character = Cast<ACharacter>(GetOwner());
+    const USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
+    if (!IsValid(Mesh) || !Mesh->GetAnimInstance() || !IsValid(Tool.Mesh)
+        || !IsValid(Tool.Montage) || !Mesh->DoesSocketExist(Tool.Socket)
+        || !FMath::IsFinite(Tool.RepeatInterval) || Tool.RepeatInterval <= 0.f) return false;
+
+    const UCPInteractionComponent* Interaction = GetOwner()->FindComponentByClass<UCPInteractionComponent>();
+    return Interaction && Target->CanReceiveToolHit(Tool.Tool, Tool.Damage)
+        && Interaction->CanReachToolTarget(Target->GetOwner(), Tool.Reach);
+}
+
+void UCPToolHarvestComponent::NotifyMovementInput(FVector2D Input)
+{
+    if (!Input.IsNearlyZero(0.01f) && (IsSwinging() || bAttackHeld)) CancelSwing();
+}
+
+bool UCPToolHarvestComponent::HasMovementInputOrMotion() const
+{
+    const ACharacter* Character = Cast<ACharacter>(GetOwner());
+    if (!IsValid(Character)) return true;
+
+    if (!Character->GetPendingMovementInputVector().IsNearlyZero(0.01f)
+        || !Character->GetLastMovementInputVector().IsNearlyZero(0.01f)
+        || !Character->GetVelocity().IsNearlyZero(1.f)) return true;
+
+    const UCharacterMovementComponent* Movement = Character->GetCharacterMovement();
+    return Movement && (!Movement->GetCurrentAcceleration().IsNearlyZero(0.01f)
+        || Movement->IsFalling());
 }
 
 void UCPToolHarvestComponent::EndPlay(const EEndPlayReason::Type Reason)

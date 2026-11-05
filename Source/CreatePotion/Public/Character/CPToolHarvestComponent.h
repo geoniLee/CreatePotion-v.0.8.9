@@ -64,6 +64,13 @@ public:
     
     // 타격 Notify 인스턴스 확인 후 대상에게 피해 1회 적용
     void ApplySwingHit(USkeletalMeshComponent* SourceMesh, int32 SourceInstanceId);
+    
+    // 장착한 도구로 지정 자원을 현재 사용할 수 있는지
+    bool CanUseToolOn(const UCPHarvestComponent* Target) const;
+
+    // 기존 이동 입력 이벤트에서 호출해 타격 전에 채집을 취소
+    UFUNCTION(BlueprintCallable, Category="Tool|Harvest")
+    void NotifyMovementInput(FVector2D Input);
 
     UPROPERTY(EditAnywhere, Category="Tool")
     TArray<FCPToolHarvestEquipment> Tools;
@@ -79,6 +86,9 @@ private:
     void HandleSwingBlendOut(UAnimMontage* Montage, bool bInterrupted, int32 InstanceId);
     void CancelSwing();
     void SetAttackMapping(bool bEnabled);
+    
+    // 이동 입력·가속·실제 이동 중 하나라도 있으면 정지 채집을 차단
+    bool HasMovementInputOrMotion() const;
 
     UPROPERTY(Transient)
     TObjectPtr<UStaticMeshComponent> ToolMesh;
