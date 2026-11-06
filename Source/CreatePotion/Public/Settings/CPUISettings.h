@@ -46,6 +46,16 @@ public:
 	UPROPERTY(EditAnywhere, Config, BlueprintReadOnly, Category = "Common")
 	TSoftClassPtr<UUserWidget> GoalWidgetClass;
 	
+	// Save & Load
+	UPROPERTY(EditAnywhere, Config, BlueprintReadOnly, Category = "Save & Load")
+	TSoftClassPtr<UUserWidget> SaveLoadPopupWidgetClass;
+	
+	UPROPERTY(EditAnywhere, Config, BlueprintReadOnly, Category = "Save & Load")
+	TSoftClassPtr<UUserWidget> SaveLoadBookPageWidgetClass;
+	
+	UPROPERTY(EditAnywhere, Config, BlueprintReadOnly, Category = "Save & Load")
+	TSoftClassPtr<UUserWidget> SaveLoadConfirmWidgetClass;
+	
 	// Notification
 	UPROPERTY(EditAnywhere, Config, BlueprintReadOnly, Category = "Notification")
 	TSoftClassPtr<UUserWidget> NotificationWidgetClass;
