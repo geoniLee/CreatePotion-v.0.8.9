@@ -178,6 +178,7 @@ bool UCPCauldronComponent::CreatePotion()
 		for (const FGameplayTag& ResultTag : CombinedTags){
 			CodexSubsystem->DiscoverTag(ResultTag);
 		}
+		CodexSubsystem->RecordPotion(EffectTags);
 	}
 	
 	IngredientInstances.Reset();

@@ -50,6 +50,7 @@ void UCPItemSlotWidget::NativeDestruct()
 void UCPItemSlotWidget::UpdateSlot(const FContainerItem& ItemData)
 {
 	CachedItemData = ItemData; // FContainerItem 구조체를 전달받으면 캐싱
+	bIsUnknownSilhouette = false;	// 새 데이터가 들어오면 실루엣 상태 해제
 	this->SlotGridIndex = ItemData.GridIndex;	// 아이템의 GridIndex로 업데이트
 
 	// 유효한 아이템 데이터가 있는지 확인
@@ -114,6 +115,27 @@ void UCPItemSlotWidget::ClearSlot()
 	}
 
 	// 빈 칸에는 액체 이미지도 표시하지 않음
+	if (LiquidImage)
+	{
+		LiquidImage->SetVisibility(ESlateVisibility::Collapsed);
+	}
+}
+
+void UCPItemSlotWidget::SetUnknownSilhouette(bool bUnknown, UTexture2D* SilhouetteTexture)
+{
+	if (!bUnknown || !SilhouetteTexture)
+	{
+		UpdateSlot(CachedItemData);	// 원래 아이콘/액체색 복원
+		return;
+	}
+
+	bIsUnknownSilhouette = true;
+
+	if (ItemIcon)
+	{
+		ItemIcon->SetBrushFromTexture(SilhouetteTexture);
+	}
+
 	if (LiquidImage)
 	{
 		LiquidImage->SetVisibility(ESlateVisibility::Collapsed);
@@ -191,6 +213,11 @@ void UCPItemSlotWidget::NativeOnMouseEnter(const FGeometry& InGeometry, const FP
 	if (!CachedItemData.Instance.IsValid())
 	{
 		return; // 빈 슬롯이면 표시할 게 없음
+	}
+
+	if (bIsUnknownSilhouette)
+	{
+		return; // 미확인 포션은 상세 팝업으로 효과가 노출되지 않게
 	}
 
 	ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer());

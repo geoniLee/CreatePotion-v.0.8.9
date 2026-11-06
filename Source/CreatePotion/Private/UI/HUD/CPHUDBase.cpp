@@ -7,6 +7,7 @@
 #include "Settings/CPUISettings.h"
 #include "UI/Widgets/Common/Notification/CPCommonNotificationWidget.h"
 #include "Data/CPForageableItemData.h"
+#include "UI/Widgets/Lab/CPNewPotionNotifWidget.h"
 
 void ACPHUDBase::BeginPlay()
 {
@@ -73,6 +74,16 @@ void ACPHUDBase::HandleNPCCodexRegistered(UCPNPCDataAsset* NPCData)
 {
 }
 
+void ACPHUDBase::HandleNewPotionPickedUp(const FCPItemInstance& Potion)
+{
+	if (!CachedUIManager || !NewPotionNotifWidgetClass) return;
+
+	if (UCPNewPotionNotifWidget* Popup = Cast<UCPNewPotionNotifWidget>(CachedUIManager->PushWidget(NewPotionNotifWidgetClass)))
+	{
+		Popup->SetNewPotion(Potion);
+	}
+}
+
 void ACPHUDBase::OnMainHUDWidgetCreated()
 {
 	UGameInstance* GI = GetGameInstance();
@@ -85,4 +96,5 @@ void ACPHUDBase::OnMainHUDWidgetCreated()
 	
 	CodexSubsystem->OnForageableCodexRegistered.AddDynamic(this, &ACPHUDBase::HandleForageableCodexRegistered);
 	CodexSubsystem->OnNPCCodexRegistered.AddDynamic(this, &ACPHUDBase::HandleNPCCodexRegistered);
+	CodexSubsystem->OnNewPotionPickedUp.AddUniqueDynamic(this, &ACPHUDBase::HandleNewPotionPickedUp);
 }

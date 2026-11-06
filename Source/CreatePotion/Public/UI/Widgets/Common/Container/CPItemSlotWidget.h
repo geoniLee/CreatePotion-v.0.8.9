@@ -9,6 +9,7 @@
 
 class UImage;
 class UTextBlock;
+class UTexture2D;
 class UCPItemContainerComponent;
 
 UCLASS()
@@ -27,7 +28,13 @@ public:
 
 	void SetSlotHighlighted(bool bInHighlighted);
 
+	// 미확인 아이템 표시: 아이콘을 실루엣 텍스처로 교체하고 액체 이미지를 숨김
+	// false면 캐싱된 아이템 데이터로 원래 표시를 복원
+	void SetUnknownSilhouette(bool bUnknown, UTexture2D* SilhouetteTexture);
+
 protected:
+	bool bIsUnknownSilhouette = false;
+
 	virtual void NativeConstruct() override;
 
 	virtual void NativeDestruct() override;

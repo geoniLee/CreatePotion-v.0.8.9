@@ -5,6 +5,7 @@
 #include "Abilities/GameplayAbilityTypes.h"
 #include "Character/CPCarryComponent.h"
 #include "GameFramework/Actor.h"
+#include "GameInstance/Subsystem/CPCodexSubsystem.h"
 #include "Lab/Actor/CPThrowablePropBase.h"
 
 UGA_CPPickupProp::UGA_CPPickupProp()
@@ -80,6 +81,13 @@ void UGA_CPPickupProp::ActivateAbility(const FGameplayAbilitySpecHandle Handle, 
     else
     {
         UE_LOG(LogTemp, Log, TEXT("[PickupAbility] Prop 부착 성공: %s"), *GetNameSafe(TargetProp));
+    }
+
+    // 처음 제작한 포션이면 신규 포션 팝업 요청
+    UGameInstance* GameInstance = TargetProp->GetGameInstance();
+    if (UCPCodexSubsystem* CodexSubsystem = GameInstance ? GameInstance->GetSubsystem<UCPCodexSubsystem>() : nullptr)
+    {
+        CodexSubsystem->HandlePotionPickedUp(TargetProp->GetWorkingIngredient());
     }
 
     EndAbility(Handle, ActorInfo, ActivationInfo, true, false);

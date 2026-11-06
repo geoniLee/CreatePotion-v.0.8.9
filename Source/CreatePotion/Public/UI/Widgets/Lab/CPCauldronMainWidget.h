@@ -9,6 +9,7 @@
 class UButton;
 class UCPItemSlotWidget;
 class UCPCauldronComponent;
+class UTexture2D;
 
 // 포션 제작 시도 결과 (C++ AddDynamic / BP Bind Event 모두 사용 가능)
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCreatePotionFinished, bool, bSuccess);
@@ -58,6 +59,10 @@ protected:
 	// 예상 결과 표시 슬롯 (WBP에서 WBP_ItemSlot을 이 이름으로 배치)
 	UPROPERTY(meta = (BindWidgetOptional))
 	UCPItemSlotWidget* ExpectedResultSlot;
+
+	// 처음 만드는 포션일 때 결과 슬롯에 표시할 실루엣 이미지
+	UPROPERTY(EditDefaultsOnly, Category = "Cauldron|ExpectedResult")
+	TSoftObjectPtr<UTexture2D> UnknownPotionTexture;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Lab|Cauldron")
 	UCPCauldronComponent* CauldronComponent;

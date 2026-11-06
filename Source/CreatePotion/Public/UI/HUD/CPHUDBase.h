@@ -10,6 +10,8 @@ class UCPUIManagerSubsystem;
 class UCPCommonNotificationWidget;
 class UCPForageableItemData;
 class UCPNPCDataAsset;
+class UCPNewPotionNotifWidget;
+struct FCPItemInstance;
 /**
  * 모든 맵에서 공통적으로 적용하는 UI용 HUD
  */
@@ -37,6 +39,9 @@ public:
 	
 	UFUNCTION()
 	void HandleNPCCodexRegistered(UCPNPCDataAsset* NPCData);
+
+	UFUNCTION()
+	void HandleNewPotionPickedUp(const FCPItemInstance& Potion);
 	
 protected:
 	// 필요한 추가 위젯 켜기
@@ -52,5 +57,9 @@ protected:
 	
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UCPCommonNotificationWidget> NotificationWidgetClass;
+
+	// 처음 제작한 포션을 처음 집었을 때 표시할 팝업
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UCPNewPotionNotifWidget> NewPotionNotifWidgetClass;
 #pragma endregion
 };

@@ -9,6 +9,8 @@
 #include "Character/CPPlayerController.h"
 #include "Lab/Component/Interact/CPCauldronComponent.h"
 #include "UI/Widgets/Common/Container/CPItemSlotWidget.h"
+#include "GameInstance/Subsystem/CPCodexSubsystem.h"
+#include "Engine/Texture2D.h"
 
 void UCPCauldronMainWidget::NativeConstruct()
 {
@@ -58,6 +60,14 @@ void UCPCauldronMainWidget::RefreshExpectedResult()
 		PreviewItem.Stacked = ExpectedCount;
 		PreviewItem.GridIndex = -1;
 		ExpectedResultSlot->UpdateSlot(PreviewItem);
+
+		// 처음 만드는 조합이면 실루엣으로 표시
+		const UGameInstance* GameInstance = GetGameInstance();
+		const UCPCodexSubsystem* CodexSubsystem = GameInstance ? GameInstance->GetSubsystem<UCPCodexSubsystem>() : nullptr;
+		const bool bKnown = CodexSubsystem && CodexSubsystem->IsPotionKnown(ExpectedPotion.CurrentEffects);
+		if (!bKnown){
+			ExpectedResultSlot->SetUnknownSilhouette(true, UnknownPotionTexture.LoadSynchronous());
+		}
 	}else{
 		ExpectedResultSlot->ClearSlot();
 	}
