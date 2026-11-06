@@ -2,6 +2,7 @@
 #include "Components/WidgetComponent.h"
 #include "UI/Widgets/Common/Interaction/CPInteractionPromptWidget.h"
 #include "Animation/AnimInstance.h"
+#include "Character/CPToolHarvestComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/CPInventoryComponent.h"
 #include "Data/CPResourceDefinition.h"
@@ -49,28 +50,33 @@ void UCPHarvestComponent::Initialize(const FCPResourceNodeKey& InNodeKey,
     }
     if (InteractionWidgetComp)
         if (UCPInteractionPromptWidget* UI = Cast<UCPInteractionPromptWidget>(InteractionWidgetComp->GetUserWidgetObject()))
-            UI->SetInputKeyVisible(!IsToolResource());
+            UI->SetInputKeyVisible(true);
     
     RefreshUI();
 }
 
 void UCPHarvestComponent::BeginFocus(AActor* Interactor)
 {
-    if (CanInteract() && IsValid(ResourceDefinition->HarvestData.HarvestedItem))
+    if (CanInteract(Interactor) && IsValid(ResourceDefinition->HarvestData.HarvestedItem))
         InteractionPrompt = FText::FromString(TEXT("채집하기"));
     
     if (IsToolResource()) UpdateToolPrompt();
     
     if (InteractionWidgetComp)
         if (UCPInteractionPromptWidget* UI = Cast<UCPInteractionPromptWidget>(InteractionWidgetComp->GetUserWidgetObject()))
-            UI->SetInputKeyVisible(!IsToolResource());
+            UI->SetInputKeyVisible(true);
     
     Super::BeginFocus(Interactor);
 }
 
-bool UCPHarvestComponent::CanInteract() const
+bool UCPHarvestComponent::CanInteract(AActor* Interactor) const
 {
-    return !IsToolResource() && CanHarvest();
+    if (!CanHarvest()) return false;
+    if (!IsToolResource()) return true;
+    if (!IsValid(Interactor)) return false;
+    
+    const UCPToolHarvestComponent* Tool = Interactor->FindComponentByClass<UCPToolHarvestComponent>();
+    return Tool && Tool->CanUseToolOn(this);
 }
 
 bool UCPHarvestComponent::CanHarvest() const
@@ -99,7 +105,7 @@ void UCPHarvestComponent::BeginTimeInteraction(AActor* Interactor)
 {
     Super::BeginTimeInteraction(Interactor);
     
-    if (!IsValid(Interactor) || !CanInteract()) return;
+    if (!IsValid(Interactor) || !CanInteract(Interactor)) return;
     
     PlayHarvestPresentation(Interactor);
 }
@@ -129,8 +135,12 @@ void UCPHarvestComponent::PlayHarvestPresentation(AActor* Interactor)
 
 bool UCPHarvestComponent::TryInteract(AActor* Interactor)
 {
-    if (!IsValid(Interactor) || !CanInteract() || !Super::TryInteract(Interactor)) return false;
-    
+    if (!IsValid(Interactor) || !CanInteract(Interactor) || !Super::TryInteract(Interactor)) return false;
+    if (IsToolResource())
+    {
+        UCPToolHarvestComponent* Tool = Interactor->FindComponentByClass<UCPToolHarvestComponent>();
+        return Tool && Tool->BeginToolInteraction(this);
+    }
     return CommitHarvest(Interactor);
 }
 
@@ -193,7 +203,7 @@ UCPInteractionSession* UCPHarvestComponent::CreateInteractionSession(UObject* Se
 {
     const UCPHarvestProfile* Profile = GetHarvestProfile();
     
-    if (!IsValid(SessionOwner) || !IsValid(Interactor) || !CanInteract() || !Profile) return nullptr;
+    if (!IsValid(SessionOwner) || !IsValid(Interactor) || !CanInteract(Interactor) || !Profile) return nullptr;
     
     FString Error;
     
@@ -258,7 +268,7 @@ void UCPHarvestComponent::UpdateToolPrompt()
     if (!IsToolResource()) return;
     const TCHAR* ToolName = ResourceDefinition->RequiredTool == ECPHarvestTool::Axe ? TEXT("도끼")
         : ResourceDefinition->RequiredTool == ECPHarvestTool::Pickaxe ? TEXT("곡괭이") : TEXT("설정 오류");
-    InteractionPrompt = FText::FromString(FString::Printf(TEXT("좌클릭 · %s · %.0f / %.0f"),
+    InteractionPrompt = FText::FromString(FString::Printf(TEXT("%s 필요\n %.0f / %.0f"),
         ToolName, CurrentResourceHealth, GetResourceMaxHealth()));
 }
 

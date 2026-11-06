@@ -30,7 +30,7 @@ public:
 	// 상호작용
 	virtual void BeginFocus(AActor* Interactor) override;
 	virtual bool TryInteract(AActor* Interactor) override;
-	virtual bool CanInteract() const override;
+	virtual bool CanInteract(AActor* Interactor) const override;
 	
 	// Getter
 	UFUNCTION(BlueprintPure, Category = "Lab|Interaction")

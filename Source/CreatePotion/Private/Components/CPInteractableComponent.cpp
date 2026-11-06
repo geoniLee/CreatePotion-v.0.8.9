@@ -86,7 +86,7 @@ void UCPInteractableComponent::EndFocus(AActor* Interactor)
 	}
 }
 
-bool UCPInteractableComponent::CanInteract() const 
+bool UCPInteractableComponent::CanInteract(AActor* Interactor) const 
 {
 	return true;
 }
@@ -94,7 +94,7 @@ bool UCPInteractableComponent::CanInteract() const
 bool UCPInteractableComponent::TryInteract(AActor* Interactor)
 {
 	// 상속 후 세부 구현
-	if (!CanInteract()) return false;
+	if (!CanInteract(Interactor)) return false;
 	
 	return true;
 }
@@ -106,7 +106,7 @@ void UCPInteractableComponent::BeginTimeInteraction(AActor* Interactor)
 
 void UCPInteractableComponent::RefreshUI()
 {
-	const ECPInteractionDisplayState DisplayState = CanInteract() ? ECPInteractionDisplayState::Enabled : ECPInteractionDisplayState::Disabled;
+	const ECPInteractionDisplayState DisplayState = CanInteract(FocusedInteractor.Get()) ? ECPInteractionDisplayState::Enabled : ECPInteractionDisplayState::Disabled;
 	
 	if (IsValid(InteractionWidgetComp))
 	{

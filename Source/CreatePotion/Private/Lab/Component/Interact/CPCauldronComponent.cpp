@@ -87,7 +87,7 @@ bool UCPCauldronComponent::TryInteract(AActor* Interactor)
 	return true;
 }
 
-bool UCPCauldronComponent::CanInteract() const
+bool UCPCauldronComponent::CanInteract(AActor* Interactor) const
 {
 	return IngredientInstances.Num() > 0;
 }

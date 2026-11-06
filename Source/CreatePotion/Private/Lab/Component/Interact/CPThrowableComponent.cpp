@@ -11,7 +11,7 @@ UCPThrowableComponent::UCPThrowableComponent()
 	InteractionPrompt = FText::FromString(TEXT("들기"));
 }
 
-bool UCPThrowableComponent::CanInteract() const
+bool UCPThrowableComponent::CanInteract(AActor* Interactor) const
 {
 	const ACPThrowablePropBase* Prop = Cast<ACPThrowablePropBase>(GetOwner());
 	return IsValid(Prop) && Prop->CanBePickedUp();

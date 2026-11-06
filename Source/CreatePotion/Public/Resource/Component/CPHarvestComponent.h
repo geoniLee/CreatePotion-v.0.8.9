@@ -22,7 +22,7 @@ public:
 		bool bInVineProtected = false);
 	
 	virtual void BeginFocus(AActor* Interactor) override;
-	virtual bool CanInteract() const override;
+	virtual bool CanInteract(AActor* Interactor) const override;
 	virtual void BeginTimeInteraction(AActor* Interactor) override;
 	virtual bool TryInteract(AActor* Interactor) override;
 	virtual UCPInteractionSession* CreateInteractionSession(UObject* SessionOwner, AActor* Interactor) override;
