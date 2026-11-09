@@ -314,7 +314,9 @@ void UCPToolHarvestComponent::ApplySwingHit(USkeletalMeshComponent* SourceMesh, 
     }
 
     const int32 HitInstanceId = MontageInstanceId;
-    const bool bApplied = Harvest->ApplyToolHit(GetOwner(), Tool.Tool, Tool.Damage);
+    // 손에 든 도구 메시 중심을 기준으로 채집물 표면의 타격 지점을 찾는다
+    const FVector ImpactFrom = ToolMesh ? ToolMesh->Bounds.Origin : GetOwner()->GetActorLocation();
+    const bool bApplied = Harvest->ApplyToolHit(GetOwner(), Tool.Tool, Tool.Damage, ImpactFrom);
     
     if (MontageInstanceId != HitInstanceId) return;
     if (!bApplied) bAttackHeld = false;

@@ -1,4 +1,7 @@
 #include "Resource/Component/CPHarvestComponent.h"
+
+#include "NiagaraComponentPoolMethodEnum.h"
+#include "NiagaraFunctionLibrary.h"
 #include "Components/WidgetComponent.h"
 #include "UI/Widgets/Common/Interaction/CPInteractionPromptWidget.h"
 #include "Animation/AnimInstance.h"
@@ -131,6 +134,54 @@ void UCPHarvestComponent::PlayHarvestPresentation(AActor* Interactor)
     UAnimInstance* Anim = Mesh ? Mesh->GetAnimInstance() : nullptr;
     
     if (Anim && HarvestMontage) Anim->Montage_Play(HarvestMontage);
+}
+
+FVector UCPHarvestComponent::FindToolImpactPoint(const FVector& From) const
+{
+    const AActor* Owner = GetOwner();
+    if (!IsValid(Owner)) return From;
+    
+    FVector Best = Owner->GetActorLocation();
+    float BestDistSq = BIG_NUMBER;
+    
+    TInlineComponentArray<UPrimitiveComponent*> Primitives(Owner);
+    for (const UPrimitiveComponent* Primitive : Primitives)
+    {
+        if (!IsValid(Primitive) || !Primitive->IsCollisionEnabled()) continue;
+        
+        FVector Point;
+        // 음수: 물리 바디 없음, 0: From이 충돌 내부
+        if (Primitive->GetClosestPointOnCollision(From, Point) < 0.f) continue;
+        
+        const float DistSq = FVector::DistSquared(From, Point);
+        if (DistSq < BestDistSq)
+        {
+            BestDistSq = DistSq;
+            Best = Point;
+        }
+    }
+    
+    return Best;
+}
+
+void UCPHarvestComponent::PlayToolPresentation(const UCPResourceDefinition* Definition, const FVector& ImpactPoint,
+    const FVector& ImpactFrom, bool bBroken) const
+{
+    UWorld* World = GetWorld();
+    if (!World || !IsValid(Definition)) return;
+    
+    UNiagaraSystem* FX = bBroken && Definition->ToolBreakFX ? Definition->ToolBreakFX : Definition->ToolHitFX;
+    USoundBase* Sound = bBroken && Definition->ToolBreakSound ? Definition->ToolBreakSound : Definition->ToolHitSound;
+    
+    // 이펙트 X축이 표면에서 도구 쪽(바깥)을 향하게 한다
+    const FVector Outward = (ImpactFrom - ImpactPoint).GetSafeNormal();
+    const FRotator Facing = Outward.IsNearlyZero() ? FRotator::ZeroRotator : Outward.Rotation();
+    
+    if (FX)
+        UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, FX, ImpactPoint, Facing,
+            FVector::OneVector, true, true, ENCPoolMethod::AutoRelease);
+    
+    if (Sound) UGameplayStatics::PlaySoundAtLocation(World, Sound, ImpactPoint);
 }
 
 bool UCPHarvestComponent::TryInteract(AActor* Interactor)
@@ -279,12 +330,17 @@ bool UCPHarvestComponent::CanReceiveToolHit(ECPHarvestTool Tool, float BaseDamag
         && CalculateToolDamage(Tool, BaseDamage) > 0.f;
 }
 
-bool UCPHarvestComponent::ApplyToolHit(AActor* Interactor, ECPHarvestTool Tool, float BaseDamage)
+bool UCPHarvestComponent::ApplyToolHit(AActor* Interactor, ECPHarvestTool Tool, float BaseDamage,
+    const FVector& ImpactFrom)
 {
     if (!IsValid(Interactor) || !CanReceiveToolHit(Tool, BaseDamage)) return false;
     
     const float Damage = CalculateToolDamage(Tool, BaseDamage);
     if (Damage <= 0.f) return false;
+    
+    // 채집 확정 시 노드가 풀로 반환되며 정의가 비워지므로 연출에 쓸 값을 먼저 보관한다
+    const UCPResourceDefinition* Definition = ResourceDefinition;
+    const FVector ImpactPoint = FindToolImpactPoint(ImpactFrom);
     
     const float Previous = CurrentResourceHealth;
     const uint32 Revision = ResourceRevision;
@@ -294,17 +350,23 @@ bool UCPHarvestComponent::ApplyToolHit(AActor* Interactor, ECPHarvestTool Tool, 
     {
         UpdateToolPrompt();
         RefreshUI();
+        PlayToolPresentation(Definition, ImpactPoint, ImpactFrom, false);
         
         return true;
     }
     
-    const bool bSuccess = CommitHarvest(Interactor);
-    if (!bSuccess && ResourceRevision == Revision && !bHarvestCommitted)
+    if (CommitHarvest(Interactor))
+    {
+        PlayToolPresentation(Definition, ImpactPoint, ImpactFrom, true);
+        return true;
+    }
+    
+    if (ResourceRevision == Revision && !bHarvestCommitted)
     {
         CurrentResourceHealth = Previous;
         UpdateToolPrompt();
         RefreshUI();
     }
     
-    return bSuccess;
+    return false;
 }
