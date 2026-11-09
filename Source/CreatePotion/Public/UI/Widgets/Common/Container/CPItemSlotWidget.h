@@ -68,4 +68,16 @@ protected:
 
 	UPROPERTY(meta = (BindWidgetOptional))
 	UImage* HighlightBorder;
+
+	// 슬롯 하단 아이템 이름 (WBP에 있을 때만 표시, 인벤토리 WBP_ItemSlot에는 없음)
+	UPROPERTY(meta = (BindWidgetOptional))
+	UTextBlock* ItemNameText;
+
+	// 슬롯 하단 태그 이름 (", "로 연결)
+	UPROPERTY(meta = (BindWidgetOptional))
+	UTextBlock* ItemTagText;
+
+private:
+	// ItemNameText / ItemTagText 갱신 (바인딩되지 않은 WBP에서는 아무것도 하지 않음)
+	void UpdateInfoText(const FCPItemInstance& Instance);
 };

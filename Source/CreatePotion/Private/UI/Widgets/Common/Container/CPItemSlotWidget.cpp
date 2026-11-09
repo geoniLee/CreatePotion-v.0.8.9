@@ -10,6 +10,7 @@
 #include "Character/CPPlayerController.h"			// 상호작용하는 대상의 컨테이너를 가지고 있음
 #include "UI/Context/CPContainerContextBase.h"		// Context 분기를 처리할 클래스
 #include "UI/Widgets/Common/Container/CPItemDetailPopupWidget.h"
+#include "Data/CPTagDefinitionTypes.h"				// 태그 표시 이름 조회
 
 void UCPItemSlotWidget::NativeConstruct()
 {
@@ -91,6 +92,9 @@ void UCPItemSlotWidget::UpdateSlot(const FContainerItem& ItemData)
 			// 1개일 때는 수량을 표시하지 않도록 숨기기
 			StackText->SetVisibility(ESlateVisibility::Collapsed);
 		}
+
+		// 슬롯 하단 이름/태그 (바인딩된 WBP에서만 표시)
+		UpdateInfoText(ItemData.Instance);
 	}
 	else
 	{
@@ -119,6 +123,46 @@ void UCPItemSlotWidget::ClearSlot()
 	{
 		LiquidImage->SetVisibility(ESlateVisibility::Collapsed);
 	}
+
+	// 빈 칸에는 이름/태그도 표시하지 않음
+	if (ItemNameText)
+	{
+		ItemNameText->SetVisibility(ESlateVisibility::Collapsed);
+	}
+
+	if (ItemTagText)
+	{
+		ItemTagText->SetVisibility(ESlateVisibility::Collapsed);
+	}
+}
+
+void UCPItemSlotWidget::UpdateInfoText(const FCPItemInstance& Instance)
+{
+	if (ItemNameText)
+	{
+		ItemNameText->SetText(Instance.GetDisplayName());
+		ItemNameText->SetVisibility(ESlateVisibility::HitTestInvisible);
+	}
+
+	if (ItemTagText)
+	{
+		// 태그 이름 조합은 CPItemDetailPopupWidget::ShowDetail과 같은 방식
+		TArray<FText> TagNames;
+		for (const FGameplayTag& Tag : Instance.GetDisplayTags())
+		{
+			TagNames.Add(FCPTagDefinitionLookup::GetDisplayName(Tag));
+		}
+
+		if (TagNames.Num() == 0)
+		{
+			ItemTagText->SetVisibility(ESlateVisibility::Collapsed);
+		}
+		else
+		{
+			ItemTagText->SetText(FText::Join(FText::FromString(TEXT(", ")), TagNames));
+			ItemTagText->SetVisibility(ESlateVisibility::HitTestInvisible);
+		}
+	}
 }
 
 void UCPItemSlotWidget::SetUnknownSilhouette(bool bUnknown, UTexture2D* SilhouetteTexture)
@@ -139,6 +183,17 @@ void UCPItemSlotWidget::SetUnknownSilhouette(bool bUnknown, UTexture2D* Silhouet
 	if (LiquidImage)
 	{
 		LiquidImage->SetVisibility(ESlateVisibility::Collapsed);
+	}
+
+	// 미확인 포션은 이름/효과 태그를 노출하지 않음
+	if (ItemNameText)
+	{
+		ItemNameText->SetText(FText::FromString(TEXT("???")));
+	}
+
+	if (ItemTagText)
+	{
+		ItemTagText->SetVisibility(ESlateVisibility::Collapsed);
 	}
 }
 
