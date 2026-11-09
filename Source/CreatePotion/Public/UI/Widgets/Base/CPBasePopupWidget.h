@@ -7,9 +7,8 @@
 #include "UI/Widgets/Base/CPBaseUserWidget.h"
 #include "CPBasePopupWidget.generated.h"
 
-/**
- * 
- */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FCPOnPopupClosed);
+
 UCLASS()
 class CREATEPOTION_API UCPBasePopupWidget : public UCPBaseUserWidget
 {
@@ -33,6 +32,10 @@ public:
 	
 protected:
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
+	
+public:
+	UPROPERTY(BlueprintAssignable, Category = "Popup")
+	FCPOnPopupClosed OnClosed;
 	
 protected:
 	FTimerHandle AutoCloseTimerHandle;
