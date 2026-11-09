@@ -89,6 +89,20 @@ protected:
 	UPROPERTY(meta = (BindWidgetOptional))
 	UWidget* IconScaleBox;
 
+	// false면 슬롯 배경(Img_Background)을 숨김 (예: 가마솥 예상 결과 슬롯을 투명하게)
+	UPROPERTY(EditAnywhere, Category = "Inventory|Slot")
+	bool bShowSlotBackground = true;
+
+	UPROPERTY(meta = (BindWidgetOptional))
+	UWidget* Img_Background;
+
+	// 하단 이름/태그 박스를 Y로 추가 이동 (예: 가마솥 예상 결과 슬롯을 CauldronMouth 아래로)
+	UPROPERTY(EditAnywhere, Category = "Inventory|Slot")
+	float InfoTextOffsetY = 0.0f;
+
+	UPROPERTY(meta = (BindWidgetOptional))
+	UWidget* ItemInfoBox;
+
 private:
 	// ItemNameText / ItemTagText 갱신 (바인딩되지 않은 WBP에서는 아무것도 하지 않음)
 	void UpdateInfoText(const FCPItemInstance& Instance);

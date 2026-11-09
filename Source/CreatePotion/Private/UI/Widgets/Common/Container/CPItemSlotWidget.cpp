@@ -25,6 +25,17 @@ void UCPItemSlotWidget::NativeConstruct()
 		IconScaleBox->SetRenderScale(FVector2D(IconScale));
 	}
 
+	if (Img_Background && !bShowSlotBackground)
+	{
+		Img_Background->SetVisibility(ESlateVisibility::Collapsed);
+	}
+
+	// 이름/태그 박스 추가 이동 (렌더 전용, 레이아웃 공간은 차지하지 않음)
+	if (ItemInfoBox && !FMath::IsNearlyZero(InfoTextOffsetY))
+	{
+		ItemInfoBox->SetRenderTranslation(FVector2D(0.f, InfoTextOffsetY));
+	}
+
 	if (ItemIcon)
 	{
 		ItemIcon->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
