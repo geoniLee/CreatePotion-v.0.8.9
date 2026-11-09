@@ -151,10 +151,19 @@ void UCPContainerGridWidget::UpdateGrid(const TArray<FContainerItem>& ContainerI
 				// 아이템이 슬롯보다 크면, 비율 유지한 채로 축소 (Fit)
 				float ScaleX = BigSlotSizeX / ItemSizeX;
 				float ScaleY = BigSlotSizeY / ItemSizeY;
-				float FitScale = FMath::Min(FMath::Min(ScaleX, ScaleY), 1.0f); // 1.0을 넘으면(원래 더 작으면) 확대는 안 함
+				if (bFillSlot1DCell)
+				{
+					// 칸 크기에 꽉 채움
+					ItemSizeX = BigSlotSizeX;
+					ItemSizeY = BigSlotSizeY;
+				}
+				else
+				{
+					float FitScale = FMath::Min(FMath::Min(ScaleX, ScaleY), 1.0f); // 1.0을 넘으면(원래 더 작으면) 확대는 안 함
 
-				ItemSizeX *= FitScale;
-				ItemSizeY *= FitScale;
+					ItemSizeX *= FitScale;
+					ItemSizeY *= FitScale;
+				}
 
 				// 다음 거대 슬롯으로 넘어갈 때의 간격
 				float BasePosX = Item.GridIndex * (BigSlotSizeX + SlotPadding);

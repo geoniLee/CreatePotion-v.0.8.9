@@ -10,6 +10,7 @@
 class UImage;
 class UTextBlock;
 class UTexture2D;
+class UWidget;
 class UCPItemContainerComponent;
 
 UCLASS()
@@ -76,6 +77,17 @@ protected:
 	// 슬롯 하단 태그 이름 (", "로 연결)
 	UPROPERTY(meta = (BindWidgetOptional))
 	UTextBlock* ItemTagText;
+
+	// true면 아이콘 브러시 크기를 텍스처 원본 크기에 맞춤 (ScaleBox로 비율 유지할 때 사용)
+	UPROPERTY(EditAnywhere, Category = "Inventory|Slot")
+	bool bMatchIconTextureSize = false;
+
+	// 아이콘 영역을 슬롯 크기 대비 비율로 표시 (1.0 = 꽉 채움). WBP에 IconScaleBox가 있을 때만 적용
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inventory|Slot", meta = (ClampMin = "0.1", ClampMax = "1.0"))
+	float IconScale = 1.0f;
+
+	UPROPERTY(meta = (BindWidgetOptional))
+	UWidget* IconScaleBox;
 
 private:
 	// ItemNameText / ItemTagText 갱신 (바인딩되지 않은 WBP에서는 아무것도 하지 않음)

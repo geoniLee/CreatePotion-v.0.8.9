@@ -42,6 +42,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Container|UI")
 	TSubclassOf<UCPItemSlotWidget> ItemWidgetClass;
 
+	// Slot1D: 아이템 위젯을 아이템 크기 대신 칸(BigSlot) 크기에 꽉 채움 (외곽선이 칸 외곽선을 감싸도록)
+	UPROPERTY(EditAnywhere, Category = "Container|UI")
+	bool bFillSlot1DCell = false;
+
 	// 추후 다른 클래스와의 상호작용을 위해 캐싱
 	UPROPERTY()
 	UCPItemContainerComponent* CachedContainer;

@@ -19,6 +19,12 @@ void UCPItemSlotWidget::NativeConstruct()
 	// 마우스 클릭 이벤트를 이 클래스가 처리할 수 있도록 Visible로 설정
 	SetVisibility(ESlateVisibility::Visible);
 
+	// 아이콘 영역 비율 적용 (중앙 기준 렌더 스케일)
+	if (IconScaleBox)
+	{
+		IconScaleBox->SetRenderScale(FVector2D(IconScale));
+	}
+
 	if (ItemIcon)
 	{
 		ItemIcon->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
@@ -61,7 +67,7 @@ void UCPItemSlotWidget::UpdateSlot(const FContainerItem& ItemData)
 		UTexture2D* LoadedTexture = ItemData.Instance.SourceItemData->Icon.LoadSynchronous();
 		if (LoadedTexture)
 		{
-			ItemIcon->SetBrushFromTexture(LoadedTexture);
+			ItemIcon->SetBrushFromTexture(LoadedTexture, bMatchIconTextureSize);
 		}
 
 		// SelfHitTestInvisible은 이미지는 보이되, 마우스 클릭은 통과시키라는 설정
@@ -177,7 +183,7 @@ void UCPItemSlotWidget::SetUnknownSilhouette(bool bUnknown, UTexture2D* Silhouet
 
 	if (ItemIcon)
 	{
-		ItemIcon->SetBrushFromTexture(SilhouetteTexture);
+		ItemIcon->SetBrushFromTexture(SilhouetteTexture, bMatchIconTextureSize);
 	}
 
 	if (LiquidImage)
