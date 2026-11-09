@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "UI/Widgets/Common/Container/CPContainerMainWidget.h"
+#include "GameInstance/Subsystem/CPUIManagerSubsystem.h"
 #include "CPCauldronMainWidget.generated.h"
 
 class UButton;
@@ -42,6 +43,10 @@ public:
 	// 포션 제작 시도 후 브로드캐스트
 	UPROPERTY(BlueprintAssignable, Category = "Lab|Cauldron")
 	FOnCreatePotionFinished OnCreatePotionFinished;
+
+	// 가마솥 UI가 열릴 때 적용할 입력 모드
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UI|Input")
+	ECPInputMode InputMode = ECPInputMode::UIOnly;
 
 protected:
 	virtual void NativeConstruct() override;

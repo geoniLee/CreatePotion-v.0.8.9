@@ -21,6 +21,11 @@ public:
 	void SetNewPotion(const FCPItemInstance& Potion);
 
 protected:
+	virtual void BindEvents() override;
+	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
+	// 좌클릭으로만 닫힘. Preview(터널링)를 사용해 자식 슬롯 위젯이 클릭을 먼저 소비해도 닫히도록 함
+	virtual FReply NativeOnPreviewMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
+
 	UPROPERTY(meta = (BindWidget))
 	UCPItemSlotWidget* NewPotion;
 
