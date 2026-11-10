@@ -20,6 +20,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnNPCCodexRegistered, UCPNPCDataAss
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCodexItemSelected, UCPForageableItemData*, ItemData);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCodexNPCSelected, UCPNPCDataAsset*, NPCData);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnNewPotionPickedUp, const FCPItemInstance&, Potion);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPotionCodexRegistered, const FCPItemInstance&, Potion);
 
 
 USTRUCT(BlueprintType)
@@ -139,6 +140,10 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "Codex|Potion")
 	FOnNewPotionPickedUp OnNewPotionPickedUp;
+
+	// 처음 제작한 조합의 포션이 제작 기록에 등록됐을 때
+	UPROPERTY(BlueprintAssignable, Category = "Codex|Potion")
+	FOnPotionCodexRegistered OnPotionCodexRegistered;
 	
 protected:
 	UPROPERTY(BlueprintReadOnly, Category = "Codex|Forageable")

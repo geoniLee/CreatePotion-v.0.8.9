@@ -42,6 +42,9 @@ public:
 
 	UFUNCTION()
 	void HandleNewPotionPickedUp(const FCPItemInstance& Potion);
+
+	UFUNCTION()
+	void HandlePotionCodexRegistered(const FCPItemInstance& Potion);
 	
 protected:
 	// 필요한 추가 위젯 켜기

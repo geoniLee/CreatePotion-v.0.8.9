@@ -84,6 +84,21 @@ void ACPHUDBase::HandleNewPotionPickedUp(const FCPItemInstance& Potion)
 	}
 }
 
+void ACPHUDBase::HandlePotionCodexRegistered(const FCPItemInstance& Potion)
+{
+	UCPCommonNotificationWidget* NotificationWidget = Cast<UCPCommonNotificationWidget>(CreateWidget(GetOwningPlayerController(), NotificationWidgetClass));
+	if (!IsValid(NotificationWidget)) return;
+
+	FFormatNamedArguments Args;
+	Args.Add(TEXT("Item"), Potion.GetDisplayName());
+
+	const FText Message = FText::Format(
+		NSLOCTEXT("Notice", "PotionRegistered", "{Item}|hpp(을,를) 도감에 기록했어요"),
+		Args);
+	NotificationWidget->SetNotificationText(Message);
+	NotificationWidget->ShowNotification();
+}
+
 void ACPHUDBase::OnMainHUDWidgetCreated()
 {
 	UGameInstance* GI = GetGameInstance();
@@ -96,5 +111,5 @@ void ACPHUDBase::OnMainHUDWidgetCreated()
 	
 	CodexSubsystem->OnForageableCodexRegistered.AddDynamic(this, &ACPHUDBase::HandleForageableCodexRegistered);
 	CodexSubsystem->OnNPCCodexRegistered.AddDynamic(this, &ACPHUDBase::HandleNPCCodexRegistered);
-	CodexSubsystem->OnNewPotionPickedUp.AddUniqueDynamic(this, &ACPHUDBase::HandleNewPotionPickedUp);
+	CodexSubsystem->OnPotionCodexRegistered.AddUniqueDynamic(this, &ACPHUDBase::HandlePotionCodexRegistered);
 }

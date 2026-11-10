@@ -154,7 +154,9 @@ bool UCPCauldronComponent::CreatePotion()
 {
 	ACPLabGameMode* LabGameMode = Cast<ACPLabGameMode>(UGameplayStatics::GetGameMode(this));
 	if (!LabGameMode) return false;
-	
+	// 재료가 없으면 생성하지 않음 (BP의 중복 호출로 빈 효과 조합이 도감에 기록되는 것 방지)
+	if (IngredientInstances.IsEmpty()) return false;
+
 	const int32 PotionCount = IngredientInstances.Num();
 	const TArray<FGameplayTag> EffectTags = GetEffectTags();
 	const FTransform SpawnTransform = MakePotionTransform();
@@ -188,7 +190,31 @@ bool UCPCauldronComponent::CreatePotion()
 		for (const FGameplayTag& ResultTag : CombinedTags){
 			CodexSubsystem->DiscoverTag(ResultTag);
 		}
-		CodexSubsystem->RecordPotion(EffectTags);
+		if (CodexSubsystem->RecordPotion(EffectTags)){
+			// 처음 제작한 조합이면 도감 알림 (GameMode와 같은 사전 순 정렬로 이름 생성)
+			FCPItemInstance NewPotion;
+			NewPotion.SourceItemData = LabGameMode->GetPotionItemData();
+			NewPotion.CurrentEffects = EffectTags;
+			NewPotion.CurrentEffects.Sort([](const FGameplayTag& A, const FGameplayTag& B)
+			{
+				return A.ToString() < B.ToString();
+			});
+			// 포션이 튀어나오는 시점(PotionSpawnDelay 후)에 도감 알림
+			if (PotionSpawnDelay > 0.f && World){
+				TWeakObjectPtr<UCPCodexSubsystem> WeakCodex = CodexSubsystem;
+				FTimerHandle NotifyTimerHandle;
+				World->GetTimerManager().SetTimer(NotifyTimerHandle,
+					FTimerDelegate::CreateWeakLambda(this, [WeakCodex, NewPotion]()
+					{
+						if (WeakCodex.IsValid()){
+							WeakCodex->OnPotionCodexRegistered.Broadcast(NewPotion);
+						}
+					}),
+					PotionSpawnDelay, false);
+			}else{
+				CodexSubsystem->OnPotionCodexRegistered.Broadcast(NewPotion);
+			}
+		}
 	}
 	
 	IngredientInstances.Reset();
