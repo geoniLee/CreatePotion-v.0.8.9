@@ -25,17 +25,17 @@ UAbilitySystemComponent* ACPBaseFieldActor::GetAbilitySystemComponent() const
 
 bool ACPBaseFieldActor::PotionReaction(const FGameplayTag& EventTag, AActor* InstigatorActor)
 {
-	if (!AbilitySystemComponent) return false;
-	
+	if (!HasAuthority() || !IsValid(AbilitySystemComponent) || !EventTag.IsValid())
+	{
+		return false;
+	}
+
 	FGameplayEventData EventData;
-	
 	EventData.EventTag = EventTag;
 	EventData.Instigator = InstigatorActor;
 	EventData.Target = this;
-	
-	const int32 ActivatedAbilityCount = AbilitySystemComponent->HandleGameplayEvent(EventTag, &EventData);
-	
-	return ActivatedAbilityCount > 0;
+
+	return AbilitySystemComponent->HandleGameplayEvent(EventTag, &EventData) > 0;
 }
 
 void ACPBaseFieldActor::PlayStartSound()
@@ -86,6 +86,11 @@ void ACPBaseFieldActor::StopLoopSound()
 		SoundSet.Attenuation,
 		SoundSet.Concurrency);
 	}
+}
+
+bool ACPBaseFieldActor::ExecutePotionReaction(const FGameplayTag& EventTag, AActor* InstigatorActor)
+{
+	return false;
 }
 
 void ACPBaseFieldActor::BeginPlay()

@@ -1,12 +1,14 @@
 #include "Resource/Actor/CPResourceSpawner.h"
+#include "NiagaraSystem.h"
 #include "Components/BoxComponent.h"
-#include "Kismet/GameplayStatics.h"
 #include "Resource/Actor/CPResourceNodeActor.h"
 #include "Resource/System/CPResourceStateSubsystem.h"
 #include "Data/CPResourceDefinition.h"
 #include "GameInstance/Subsystem/CPTimeSubsystem.h"
 #include "Resource/System/CPObjectPoolSubsystem.h"
 #include "Field/Actor/CPRockVineActor.h"
+#include "Kismet/GameplayStatics.h"
+#include "Resource/Harvest/CPHarvestProfile.h"
 
 #define GROUND_CHANNEL ECC_GameTraceChannel1
 #define SPAWN_BLOCK_CHANNEL ECC_GameTraceChannel2
@@ -143,71 +145,141 @@ void ACPResourceSpawner::SpawnAllSlots()
 
 void ACPResourceSpawner::SpawnSlot(int32 SlotIndex)
 {
-	UGameInstance* GameInstance = GetGameInstance();
-	if (!GameInstance) return;
+    UGameInstance* GI = GetGameInstance();
+    UCPResourceStateSubsystem* StateSubsystem = GI ? GI->GetSubsystem<UCPResourceStateSubsystem>() : nullptr;
+    if (!StateSubsystem) return;
 	
-	UCPResourceStateSubsystem* StateSubsystem = GameInstance->GetSubsystem<UCPResourceStateSubsystem>();
-	if (!StateSubsystem) return;
+    const FCPResourceNodeKey Key = MakeNodeKey(SlotIndex);
+    if (!Key.IsValid()) return;
 	
-	const FCPResourceNodeKey Key = MakeNodeKey(SlotIndex);
-	if (!Key.IsValid()) return;
+    FCPResourceNodeState& State = StateSubsystem->GetOrCreateState(Key);
+    const int32 Generation = State.Generation;
+    const bool bVineCleared = State.bVineCleared;
 	
-	FCPResourceNodeState& State = StateSubsystem->GetOrCreateState(Key);
+    if (!StateSubsystem->IsReady(Key))
+    {
+        PendingRespawnSlots.Add(SlotIndex);
+    	
+        return;
+    }
 	
-	if (!StateSubsystem->IsReady(Key))
-	{
-		PendingRespawnSlots.Add(SlotIndex);
-		return;
-	}
+    const FCPResourceSpawnEntry* Entry = SelectResource(SlotIndex, Generation);
+    UCPResourceDefinition* Definition = Entry ? Entry->ResourceDefinition.Get() : nullptr;
+    if (!Definition) return;
 	
-	const FCPResourceSpawnEntry* Entry = SelectResource(SlotIndex, State.Generation);
-	if (!Entry) return;
+    const bool bToolResource = Definition->HarvestRoute == ECPResourceHarvestRoute::Tool;
+    if (bToolResource && (Definition->RequiredTool == ECPHarvestTool::None
+        || !FMath::IsFinite(Definition->ResourceMaxHealth) || Definition->ResourceMaxHealth <= 0.f))
+    {
+        UE_LOG(LogTemp, Error, TEXT("Invalid tool resource settings: %s"), *GetNameSafe(Definition));
+        return;
+    }
+    if (!bToolResource && (!FMath::IsFinite(Entry->SpecialResourceChance)
+        || Entry->SpecialResourceChance < 0.f || Entry->SpecialResourceChance > 1.f))
+    {
+        UE_LOG(LogTemp, Error, TEXT("Invalid SpecialResourceChance for %s"), *GetNameSafe(Definition));
+    	
+        return;
+    }
+
+    const bool bSpecial = !bToolResource && ShouldSpawnSpecial(SlotIndex, Generation, Entry->SpecialResourceChance);
+    const bool bProtected = ShouldSpawnVine(SlotIndex, Generation, Entry->VineProtectionChance);
+    UCPHarvestProfile* SelectedProfile = nullptr;
 	
-	UCPResourceDefinition* Definition = Entry->ResourceDefinition;
-	if (!Definition) return;
+    if (bSpecial)
+    {
+        if (!IsValid(Definition->SpecialIdleFX) || Definition->SpecialHarvestProfiles.IsEmpty())
+        {
+            UE_LOG(LogTemp, Error, TEXT("Special resource %s needs SpecialIdleFX and profile candidates."),
+                *GetNameSafe(Definition));
+        	
+            return;
+        }
+    	
+        TSet<uint8> Methods;
+    	
+        for (const TObjectPtr<UCPHarvestProfile>& Candidate : Definition->SpecialHarvestProfiles)
+        {
+            FString Error;
+        	
+            if (!IsValid(Candidate) || !Candidate->IsValidProfile(Error))
+            {
+                UE_LOG(LogTemp, Error, TEXT("Invalid special profile on %s: %s"),
+                    *GetNameSafe(Definition), *Error);
+                return;
+            }
+        	
+            const uint8 Method = static_cast<uint8>(Candidate->Method);
+        	
+            if (Methods.Contains(Method))
+            {
+                UE_LOG(LogTemp, Error, TEXT("Duplicate special minigame method on %s"), *GetNameSafe(Definition));
+                return;
+            }
+        	
+            Methods.Add(Method);
+        }
+    	
+        FRandomStream ProfileRandom(MakeSpawnSeed(SlotIndex, Generation, 5));
+        const int32 Index = ProfileRandom.RandRange(0, Definition->SpecialHarvestProfiles.Num() - 1);
+        SelectedProfile = Definition->SpecialHarvestProfiles[Index].Get();
+    }
+
+    const int64 VineMultiplier = bProtected ? Entry->VineHarvestMultiplier : 1;
+    const int64 SpecialMultiplier = bSpecial ? Entry->SpecialHarvestMultiplier : 1;
+    const int64 FinalMultiplier = VineMultiplier * SpecialMultiplier;
 	
-	FTransform SpawnTransform;
-	if (!TryCalculateSpawnTransform(SlotIndex, State.Generation, SpawnTransform))
-	{
-		PendingRespawnSlots.Add(SlotIndex);
-		
-		return;
-	}
+    if (VineMultiplier < 1 || SpecialMultiplier < 1 || FinalMultiplier > MAX_int32)
+    {
+        UE_LOG(LogTemp, Error, TEXT("Invalid or overflowing harvest multiplier for %s"), *GetNameSafe(Definition));
+        return;
+    }
 	
-	UCPObjectPoolSubsystem* PoolSubsystem = GetWorld()->GetSubsystem<UCPObjectPoolSubsystem>();
-	if (!PoolSubsystem) return;
+    const int64 FinalCount = static_cast<int64>(Definition->HarvestData.HarvestAmount) * FinalMultiplier;
 	
-	AActor* AcquiredActor = PoolSubsystem->AcquireActor(ResourceNodeActorClass, SpawnTransform);
-	if (!AcquiredActor) return;
+    if (FinalCount <= 0 || FinalCount > MAX_int32)
+    {
+        UE_LOG(LogTemp, Error, TEXT("Invalid or overflowing harvest count for %s"), *GetNameSafe(Definition));
+        return;
+    }
 	
-	ACPResourceNodeActor* ResourceActor = Cast<ACPResourceNodeActor>(AcquiredActor);
-	if (!ResourceActor) return;
+    FTransform Transform;
 	
-	const bool bShouldSpawnVine = ShouldSpawnVine(SlotIndex, State.Generation, Entry->VineProtectionChance);
-	if (bShouldSpawnVine && !State.bVineCleared)
-	{
-		AActor* AcquiredVine = PoolSubsystem->AcquireActor(VineActorClass, SpawnTransform);
-		if (!AcquiredVine)
-		{
-			PoolSubsystem->ReleaseActor(ResourceActor);
-			
-			return;
-		}
-		
-		ACPRockVineActor* VineActor = Cast<ACPRockVineActor>(AcquiredVine);
-		if (!VineActor)
-		{
-			PoolSubsystem->ReleaseActor(AcquiredVine);
-			
-			return;
-		}
-		
-		VineActor->Initialize(Key);
-	}
+    if (!TryCalculateSpawnTransform(SlotIndex, Generation, Transform))
+    {
+        PendingRespawnSlots.Add(SlotIndex);
+        return;
+    }
 	
-	const int32 HarvestMultiplier = bShouldSpawnVine ? Entry->VineHarvestMultiplier : 1;
+    UCPObjectPoolSubsystem* Pool = GetWorld()->GetSubsystem<UCPObjectPoolSubsystem>();
+    if (!Pool) return;
 	
-	ResourceActor->InitializeResource(Key, Definition, HarvestMultiplier);
+    AActor* Acquired = Pool->AcquireActor(ResourceNodeActorClass, Transform);
+    ACPResourceNodeActor* Resource = Cast<ACPResourceNodeActor>(Acquired);
+	
+    if (!Resource)
+    {
+        if (Acquired) Pool->ReleaseActor(Acquired);
+        return;
+    }
+	
+    if (bProtected && !bVineCleared)
+    {
+        AActor* AcquiredVine = Pool->AcquireActor(VineActorClass, Transform);
+        ACPRockVineActor* Vine = Cast<ACPRockVineActor>(AcquiredVine);
+    	
+        if (!Vine)
+        {
+            if (AcquiredVine) Pool->ReleaseActor(AcquiredVine);
+            Pool->ReleaseActor(Resource);
+        	
+            return;
+        }
+    	
+        Vine->Initialize(Key);
+    }
+	
+    Resource->InitializeResource(Key, Definition, static_cast<int32>(FinalMultiplier), SelectedProfile, bProtected);
 }
 
 const FCPResourceSpawnEntry* ACPResourceSpawner::SelectResource(int32 SlotIndex, int32 Generation) const
@@ -372,3 +444,12 @@ bool ACPResourceSpawner::ShouldSpawnVine(int32 SlotIndex, int32 Generation, floa
 	return RandomStream.FRand() < VineProtectionChance;
 }
 
+bool ACPResourceSpawner::ShouldSpawnSpecial(int32 SlotIndex, int32 Generation, float Chance) const
+{
+	if (Chance <= 0.f) return false;
+	if (Chance >= 1.f) return true;
+	
+	FRandomStream Random(MakeSpawnSeed(SlotIndex, Generation, 4));
+	
+	return Random.FRand() < Chance;
+}

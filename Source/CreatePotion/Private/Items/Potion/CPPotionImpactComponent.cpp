@@ -68,18 +68,19 @@ bool UCPPotionImpactComponent::TryCommitPotionImpact(const FHitResult& HitResult
 	return true;
 }
 
+float UCPPotionImpactComponent::GetEffectRadius(const TArray<FGameplayTag>& PotionEffectTags) const
+{
+	static const FGameplayTag Explosion = FGameplayTag::RequestGameplayTag(TEXT("Potion.Effect.Explosion"));
+	return PotionEffectTags.Contains(Explosion) ? EffectRadius * ExplosionRadiusMultiplier : EffectRadius;
+}
+
 void UCPPotionImpactComponent::ResolvePotionEffectArea(const FHitResult& HitResult, const TArray<FGameplayTag>& PotionEffectTags)
 {
 	TArray<AActor*> ActorsToIgnore;
 	ActorsToIgnore.Add(GetOwner());
 
-	const FGameplayTag ExplosionEffectTag = FGameplayTag::RequestGameplayTag(TEXT("Potion.Effect.Explosion"));
-
-	const bool bHasExplosion = PotionEffectTags.Contains(ExplosionEffectTag);
-	const float CurrentEffectRadius = bHasExplosion ? EffectRadius * ExplosionRadiusMultiplier : EffectRadius;
-
 	TArray<AActor*> OverlappedActors;
-	UKismetSystemLibrary::SphereOverlapActors(this, HitResult.ImpactPoint, CurrentEffectRadius, EffectObjectTypes, AActor::StaticClass(), ActorsToIgnore, OverlappedActors);
+	UKismetSystemLibrary::SphereOverlapActors(this, HitResult.ImpactPoint, GetEffectRadius(PotionEffectTags), EffectObjectTypes, AActor::StaticClass(), ActorsToIgnore, OverlappedActors);
 
 	TSet<AActor*> ProcessedActors;
 	TSet<UAbilitySystemComponent*> ProcessedAbilitySystems;

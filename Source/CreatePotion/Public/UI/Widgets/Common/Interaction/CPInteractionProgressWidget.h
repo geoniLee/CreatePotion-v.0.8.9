@@ -34,5 +34,8 @@ protected:
 	
 private:
 	UFUNCTION()
+	void HandleInteractionStarted();
+	
+	UFUNCTION()
 	void HandleInteractionEnded();
 };

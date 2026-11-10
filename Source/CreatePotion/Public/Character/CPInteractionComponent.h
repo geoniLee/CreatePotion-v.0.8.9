@@ -4,7 +4,21 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Interaction/CPInteractionSessionTypes.h"
 #include "CPInteractionComponent.generated.h"
+
+class UCPInteractionSession;
+class ACPPlayerController;
+class UCPHarvestComponent;
+class UCPHarvestMinigameWidget;
+class AActor;
+class UCameraComponent;
+class UmeshComponent;
+class UInputAction;
+class UInputMappingContext;
+class UMaterialInterface;
+class UAnimInstance;
+class UAnimMontage;
 
 UENUM(BlueprintType)
 enum class ECPInteractionDisplayState : uint8
@@ -21,13 +35,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnInteractionStarted);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnInteractionCompleted);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnInteractionCancelled);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnInteractionAlignmentStarted);
-
-class AActor;
-class UCameraComponent;
-class UmeshComponent;
-class UInputAction;
-class UInputMappingContext;
-class UMaterialInterface;
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FCPOnHarvestSessionFinished, FCPInteractionResult, Result);
 
 UCLASS( ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )
 class CREATEPOTION_API UCPInteractionComponent : public UActorComponent
@@ -39,11 +47,32 @@ public:
 	
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	
-	void TryInteract();
+    bool IsAnyInteractionActive() const
+    {
+        return IsCustomSessionActive() || InteractingTarget.IsValid();
+    }
+    void TryInteract();
 	// 차단 시 진행 중인 시간형 상호작용 취소 및 선택 대상 해제
 	void SetInteractionBlocked(bool bBlocked);
 	bool IsInteractionBlocked() const { return bInteractionBlocked; }
+	
+	// 채집 세션 관련
+	bool TryStartCustomSessionFromKey(FKey Key);
+	void RouteCustomSessionInput(const FCPInteractionInput& Input);
+	
+	UFUNCTION(BlueprintCallable, Category="Interaction|Harvest")
+	void CancelCustomSession(ECPInteractionEndReason Reason = ECPInteractionEndReason::Interrupted);
+
+	UFUNCTION(BlueprintPure, Category="Interaction|Harvest")
+	bool IsCustomSessionActive() const { return SessionPhase != ECPInteractionPhase::Idle; }
+
+	UFUNCTION(BlueprintPure, Category="Interaction|Harvest")
+	FCPHarvestSessionView GetHarvestSessionView() const;
+	
+	UPROPERTY(BlueprintAssignable, Category="Interaction|Harvest")
+	FCPOnHarvestSessionFinished OnHarvestSessionFinished;
 	
 	// ProgressBar, PlayerBP
 	UPROPERTY(BlueprintAssignable)
@@ -124,6 +153,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Interaction|Timed")
 	bool FinishTimedInteractionAlignment();
 	
+	// 지정한 대상까지의 거리와 카메라·캐릭터 시야가 도구 사용에 적합한지 검사(도구 상호작용)
+	bool CanReachToolTarget(const AActor* Target, float ToolReach) const;
+	
 private:
 	void PerformTrace(); // 타이머로 주기 실행
 	bool bInteractionBlocked = false;
@@ -152,6 +184,15 @@ private:
 	// 상호작용 취소 함수
 	void CancelTimedInteraction();
 	bool HasInteractorMoved() const;
+	
+	// 채집 상호작용 세션 관련 함수
+	bool IsCustomTargetValid() const;
+	void UpdateCustomSessionToNow();
+	void UpdateCustomWidget();
+	void FinishCustomSession(FCPInteractionResult Result, bool bNotify = true);
+	void CompleteCustomSession(bool bNotify);
+	void UpdateResolvingHarvestMontage();
+	void StopResolvingHarvestMontage();
 	
 private:
 	
@@ -212,6 +253,36 @@ private:
 	// 이 거리 이상 이동하면 상호작용 취소
 	UPROPERTY(EditAnywhere, Category = "Interaction|Timed", meta = (ClampMin = "0.0", Units = "cm"))
 	float InteractionCancelDistance = 10.f;
+	
+	// 활성화된 상호작용 세션
+	UPROPERTY(Transient)
+	TObjectPtr<UCPInteractionSession> ActiveSession;
+	
+	ECPInteractionPhase SessionPhase = ECPInteractionPhase::Idle;
+	
+	// 상호작용 세션 관련 변수
+	UPROPERTY(Transient)
+	TObjectPtr<UCPHarvestMinigameWidget> HarvestWidget;
+	
+	TWeakObjectPtr<ACPPlayerController> SessionController;
+	TWeakObjectPtr<UCPHarvestComponent> SessionHarvest;
+	TWeakObjectPtr<UAnimInstance> ResolvingAnimInstance;
+	TWeakObjectPtr<UAnimMontage> ResolvingMontage;
+	
+	FCPInteractionResult ResolvingResult;
+	FKey SessionInteractionKey;
+	uint32 SessionResourceRevision = 0;
+	double SessionPreparationStartedAt = 0.0;
+	double LastSessionUpdateAt = 0.0;
+	float SessionPreparationDuration = 1.f;
+	bool bSessionOwnsMoveLock = false;
+	bool bSessionOwnsRotationSettings = false;
+	bool bSavedControllerYaw = false;
+	bool bSavedOrientToMovement = false;
+	bool bSavedControllerDesiredRotation = false;
+	int32 ResolvingMontageInstanceId = INDEX_NONE;
+	bool bWaitingForHarvestMontage = false;
+	bool bCompletingSession = false;
 
 #pragma region InputMappingContext
 public:

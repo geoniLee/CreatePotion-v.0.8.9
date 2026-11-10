@@ -14,10 +14,10 @@ class ACPThrowablePropBase;
 class UCPCarryComponent;
 class UGA_CPThrowProp;
 class UMaterialInterface;
-class USplineMeshComponent;
+class UDecalComponent;
 class UStaticMesh;
-
-struct FPredictProjectilePathResult;
+class USplineMeshComponent;
+class UMaterialInstanceDynamic;
 
 UCLASS(ClassGroup = (Carry), meta = (BlueprintSpawnableComponent))
 class CREATEPOTION_API UCPTrajectoryPreviewComponent : public USplineComponent
@@ -42,12 +42,13 @@ private:
 	//충돌 크기 받아오기
 	float ResolvePredictionRadius(const ACPThrowablePropBase* InHeldProp) const;
 	
-	bool CalculateTrajectory(FPredictProjectilePathResult& OutPathResult) const;
-	void UpdatePreview();
-	
+	bool PredictTrajectory(TArray<FVector>& Path, FHitResult& OutHit) const;
 	void CreatePreviewSegments();
-	void UpdatePreviewSegments();
+	void UpdatePreviewSegments(const TArray<FVector>& Path);
 	void HidePreviewSegments();
+	void UpdateMarkers(const FHitResult& Hit);
+	UDecalComponent* CreateMarker(UMaterialInterface* Material, FName Name);
+	void UpdatePreview();
 
 	UPROPERTY()
 	TObjectPtr<UCPCarryComponent> CarryComponent;
@@ -58,6 +59,19 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Trajectory Preview")
 	TSubclassOf<UGA_CPThrowProp> ThrowAbilityClass;
 	
+	UPROPERTY(EditDefaultsOnly, Category = "Trajectory Preview|Impact")
+	TObjectPtr<UMaterialInterface> ImpactMaterial;
+
+	// 착탄점 가이드의 반지름. 게임플레이 효과 범위와는 독립적이다.
+	UPROPERTY(EditDefaultsOnly, Category = "Trajectory Preview|Impact", meta = (ClampMin = "1", Units = "cm"))
+	float ImpactMarkerRadius = 32.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Trajectory Preview|Path", meta = (ClampMin = "0.1", ClampMax = "10.0", Units = "s"))
+	float MaxPredictionTime = 4.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Trajectory Preview|Path")
+	float DefaultPredictionRadius = 4.f;
+
 	// Spline 경로를 따라 휘어서 표시할 선 조각용 Static Mesh.
 	UPROPERTY(EditDefaultsOnly, Category = "Trajectory Preview|Appearance")
 	TObjectPtr<UStaticMesh> PreviewSegmentMesh;
@@ -85,17 +99,24 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Trajectory Preview|Path")
 	float MaxPredictionLength = 600.f;
 
-	// Held Prop의 Collision 크기를 읽지 못했을 때 사용할 기본 반지름.
-	UPROPERTY(EditDefaultsOnly, Category = "Trajectory Preview|Path")
-	float DefaultPredictionRadius = 4.f;
-	
 	// Held Prop 위치부터 이 거리만큼은 궤적을 표시하지 않음.
 	UPROPERTY(EditDefaultsOnly, Category = "Trajectory Preview|Path", meta = (ClampMin = "0.0", Units = "cm"))
 	float PreviewStartDistance = 50.f;
 
-	float CachedPredictionRadius = 4.f;
-	
-	//Spline 선 조각들 모음집
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<USplineMeshComponent>> PreviewSegments;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Trajectory Preview|Impact")
+	TObjectPtr<UMaterialInterface> EffectRangeMaterial;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UDecalComponent> EffectRangeMarker;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> EffectRangeInstance;
+
+	float CachedPredictionRadius = 4.f;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UDecalComponent> ImpactMarker;
 };

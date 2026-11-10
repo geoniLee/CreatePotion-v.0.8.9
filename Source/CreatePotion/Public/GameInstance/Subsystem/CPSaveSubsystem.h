@@ -12,19 +12,28 @@ class CREATEPOTION_API UCPSaveSubsystem : public UGameInstanceSubsystem
 	
 public:
 	UFUNCTION(BlueprintCallable, Category = "Save")
-	void SaveGame();
+	bool SaveGame(int32 SlotIndex);
 	
 	UFUNCTION(BlueprintCallable, Category = "Save")	
-	UCPSaveGame* LoadGame();
+	UCPSaveGame* LoadGame(int32 SlotIndex);
 	
 	UFUNCTION(BlueprintCallable, Category = "Save")
 	void ResetGameSession();
 	
 	void ApplyLoadPlayerTransform(APawn* InPawn);
 	
+	// 자동 저장
+	UFUNCTION(BlueprintCallable, Category = "Save")
+	void StartAutoSave(float IntervalSeconds);
+	
+	UFUNCTION(BlueprintCallable, Category = "Save")
+	void StopAutoSave();
+	
+protected:
+	virtual void Deinitialize() override;
+	
 private:
-	// 세이브 슬롯
-	FString SlotName = TEXT("Slot1");
+	FTimerHandle AutoSaveTimerHandle;
 	
 	bool bHasLoadedTransform = false;
 	

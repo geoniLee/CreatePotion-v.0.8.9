@@ -75,19 +75,7 @@ void UGA_CPThrowProp::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
         return;
     }
 
-    float ResolvedThrowSpeed = GetResolvedThrowSpeed(*CarryComponent);
-
-    // 위쪽으로 조준할수록 속도를 추가로 올려서
-    // 기본 중력 때문에 지나치게 무겁게 떨어지는 느낌을 완화.
-    //
-    // 수평/아래쪽 투척: VerticalAlpha = 0
-    // 완전히 위쪽 투척: VerticalAlpha = 1
-    const float VerticalAlpha = FMath::Clamp(ThrowDirection.Z, 0.f, 1.f);
-
-    const float UpwardSpeedScale = FMath::Lerp(1.f, UpwardThrowSpeedMultiplier, VerticalAlpha);
-
-    ResolvedThrowSpeed *= UpwardSpeedScale;
-
+    const float ResolvedThrowSpeed = GetResolvedThrowSpeed(*CarryComponent, ThrowDirection);
     const bool bThrowSucceeded = CarryComponent->ThrowHeldProp(ThrowDirection, ResolvedThrowSpeed);
 
     if (!bThrowSucceeded)
@@ -113,9 +101,10 @@ float UGA_CPThrowProp::GetThrowSpeed() const
     return ThrowSpeed;
 }
 
-float UGA_CPThrowProp::GetResolvedThrowSpeed(const UCPCarryComponent& CarryComponent) const
+float UGA_CPThrowProp::GetResolvedThrowSpeed(const UCPCarryComponent& CarryComponent, const FVector& ThrowDirection) const
 {
-    return ThrowSpeed * CarryComponent.GetThrowSpeedMultiplier();
+    const float UpwardScale = FMath::Lerp(1.f, UpwardThrowSpeedMultiplier, FMath::Clamp(static_cast<float>(ThrowDirection.Z), 0.f, 1.f));
+    return ThrowSpeed * CarryComponent.GetThrowSpeedMultiplier() * UpwardScale;
 }
 
 UCPCarryComponent* UGA_CPThrowProp::FindCarryComponent(const FGameplayAbilityActorInfo* ActorInfo) const

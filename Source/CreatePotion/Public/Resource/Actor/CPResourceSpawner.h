@@ -27,6 +27,14 @@ struct FCPResourceSpawnEntry
 	
 	UPROPERTY(EditAnywhere, meta = (ClampMin = "1"))
 	int32 VineHarvestMultiplier = 2;
+	
+	// 특수 채집물 확률
+	UPROPERTY(EditAnywhere, meta=(ClampMin="0", ClampMax="1"))
+	float SpecialResourceChance = 0.f;
+
+	// 특수 채집물 채집량 배수
+	UPROPERTY(EditAnywhere, meta=(ClampMin="1"))
+	int32 SpecialHarvestMultiplier = 2;
 };
 
 UCLASS()
@@ -77,6 +85,9 @@ private:
 	
 	// 보호 덩쿨 생성 여부
 	bool ShouldSpawnVine(int32 SlotIndex, int32 Generation, float VineProtectionChance) const;
+	
+	// 특수 채집물 여부
+	bool ShouldSpawnSpecial(int32 SlotIndex, int32 Generation, float Chance) const;
 
 private:	
 	UPROPERTY(VisibleAnywhere, Category = "Component")

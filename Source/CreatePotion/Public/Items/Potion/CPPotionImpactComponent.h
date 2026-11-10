@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
@@ -32,6 +32,8 @@ public:
 	// 포션 Actor의 첫 유효 Hit를 잠그고 충돌 지점에서 효과 범위를 한 번 검사한다.
 	UFUNCTION(BlueprintCallable, Category = "Potion|Impact")
 	bool TryTriggerPotionImpact(const FHitResult& HitResult, const TArray<FGameplayTag>& PotionEffectTags);
+
+	float GetEffectRadius(const TArray<FGameplayTag>& PotionEffectTags) const;
 
 	// 첫 충돌 위치에서 Target ASC를 찾을 효과 범위의 반지름이다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Potion|Impact", meta = (ClampMin = "0.0", Units = "cm"))

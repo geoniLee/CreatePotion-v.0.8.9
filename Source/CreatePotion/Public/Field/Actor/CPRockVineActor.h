@@ -29,7 +29,6 @@ public:
 	ACPRockVineActor();
 	
 	virtual void Tick(float DeltaSeconds) override;
-	virtual bool PotionReaction(const FGameplayTag& EventTag, AActor* InstigatorActor = nullptr) override;
 	
 	void Initialize(const FCPResourceNodeKey& InNodeKey);
 	

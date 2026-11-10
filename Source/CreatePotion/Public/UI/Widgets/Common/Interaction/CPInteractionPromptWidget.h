@@ -18,6 +18,8 @@ class CREATEPOTION_API UCPInteractionPromptWidget : public UCPBaseFixedWidget
 	GENERATED_BODY()
 	
 public:
+	void SetInputKeyVisible(bool bVisible);
+	
 	// UI 텍스트 설정
 	UFUNCTION(BlueprintCallable, Category = "Interaction")
 	void UpdateUI(const FText& Prompt, const FName& TargetName, ECPInteractionDisplayState DisplayState);
