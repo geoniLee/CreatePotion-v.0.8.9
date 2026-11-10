@@ -22,7 +22,19 @@ public:
 	
 	void ApplyLoadPlayerTransform(APawn* InPawn);
 	
-private:	
+	// 자동 저장
+	UFUNCTION(BlueprintCallable, Category = "Save")
+	void StartAutoSave(float IntervalSeconds);
+	
+	UFUNCTION(BlueprintCallable, Category = "Save")
+	void StopAutoSave();
+	
+protected:
+	virtual void Deinitialize() override;
+	
+private:
+	FTimerHandle AutoSaveTimerHandle;
+	
 	bool bHasLoadedTransform = false;
 	
 	FVector LoadedLocation = FVector::ZeroVector;

@@ -46,6 +46,8 @@ public:
 
     // 머리 위에서 분리하고 물리 투척
     bool Throw(const FVector& Direction, float Speed);
+    void CalculateThrowLaunch(const AActor& Thrower, const FVector& ThrowDirection, float Speed, FVector& OutLocation, FVector& OutVelocity) const;
+    float GetFlightLinearDamping() const { return FlightLinearDamping; }
     
     UFUNCTION(BlueprintPure, Category = "Prop|State")
     bool CanBePickedUp() const;
