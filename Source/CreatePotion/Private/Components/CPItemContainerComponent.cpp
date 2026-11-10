@@ -216,6 +216,35 @@ int32 UCPItemContainerComponent::FindGridSpace(UCPForageableItemData* ItemData, 
     return -1; // Grid Index가 -1이면 자리가 없는 경우 = 임시 인벤토리로
 }
 
+bool UCPItemContainerComponent::SetMaxSlots(int32 NewMaxSlots)
+{
+    if (ContainerType != EContainerType::Slot1D)
+    {
+        return false;
+    }
+
+    NewMaxSlots = FMath::Clamp(NewMaxSlots, FMath::Max(1, MinSlotLimit), FMath::Max(MinSlotLimit, MaxSlotLimit));
+
+    // 한계에 도달해서 변화가 없으면 false (디버그 PrintString / 구매 UI에서 실패 처리용)
+    if (NewMaxSlots == MaxSlots)
+    {
+        return false;
+    }
+
+    // 줄어드는 칸에 아이템이 남아 있으면 거부 (아이템 유실 방지)
+    for (const FContainerItem& Item : ContainerItems)
+    {
+        if (Item.Instance.SourceItemData && Item.GridIndex >= NewMaxSlots)
+        {
+            return false;
+        }
+    }
+
+    MaxSlots = NewMaxSlots;
+    OnContainerLayoutChanged.Broadcast();
+    return true;
+}
+
 bool UCPItemContainerComponent::FindSlotSpace(int32& OutGridIndex)
 {
     // 0번 슬롯부터 MaxSlots-1 번 슬롯까지 차례로 확인
