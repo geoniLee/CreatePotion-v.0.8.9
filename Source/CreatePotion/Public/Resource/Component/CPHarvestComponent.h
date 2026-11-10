@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/CPInteractableComponent.h"
 #include "Resource/CPResourceType.h"
+#include "Resource/Harvest/CPToolHarvestTypes.h"
 #include "CPHarvestComponent.generated.h"
 
 class UCPResourceDefinition;
@@ -32,7 +33,27 @@ public:
 	void StopHarvestPresentation(AActor* Interactor);
 	UAnimMontage* GetHarvestMontage() const { return HarvestMontage.Get(); }
 	
+	// 적절한 도구인지 검사
+	bool CanReceiveToolHit(ECPHarvestTool Tool, float BaseDamage) const;
+	
+	// 도구 피해 적용
+	bool ApplyToolHit(AActor* Interactor, ECPHarvestTool Tool, float BaseDamage);
+	
+	UFUNCTION(BlueprintPure, Category="Harvest|Tool")
+	bool IsToolResource() const;
+	
+	UFUNCTION(BlueprintPure, Category="Harvest|Tool")
+	float GetResourceHealth() const { return CurrentResourceHealth; }
+	
+	UFUNCTION(BlueprintPure, Category="Harvest|Tool")
+	float GetResourceMaxHealth() const;
+	
 private:
+	bool CanHarvest() const;
+	bool CommitHarvest(AActor* Interactor);
+	void UpdateToolPrompt();
+	float CalculateToolDamage(ECPHarvestTool Tool, float BaseDamage) const;
+	float CurrentResourceHealth = 0.f;
 	void PlayHarvestPresentation(AActor* Interactor);
 	
 	UPROPERTY(Transient) TObjectPtr<UCPResourceDefinition> ResourceDefinition;
