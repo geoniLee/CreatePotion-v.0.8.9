@@ -145,6 +145,8 @@ void UCPSaveSubsystem::ApplyLoadPlayerTransform(APawn* InPawn)
 	InPawn->SetActorLocationAndRotation(LoadedLocation, LoadedRotation);
 	
 	bHasLoadedTransform = false;
+}
+
 void UCPSaveSubsystem::StartAutoSave(float IntervalSeconds)
 {
 	GetGameInstance()->GetTimerManager().SetTimer(
