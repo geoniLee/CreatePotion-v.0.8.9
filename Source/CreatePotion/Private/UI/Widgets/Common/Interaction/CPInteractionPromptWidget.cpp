@@ -84,4 +84,7 @@ void UCPInteractionPromptWidget::UpdateUI(const FText& Prompt, const FName& Targ
 	ApplyDisplayStateColors(DisplayState);
 }
 
-
+void UCPInteractionPromptWidget::SetInputKeyVisible(bool bVisible)
+{
+    if (Image_InputKey) Image_InputKey->SetVisibility(bVisible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+}

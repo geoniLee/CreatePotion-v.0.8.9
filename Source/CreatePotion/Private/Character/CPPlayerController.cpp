@@ -32,13 +32,28 @@
 #include "Settings/CPUISettings.h"
 #include "UI/Widgets/Common/KeyGuide/CPThrowKeyGuideWidget.h"
 
+// InputProcessor
+#include "Interaction/CPInteractionInputProcessor.h"
+#include "Framework/Application/SlateApplication.h"
+
 void ACPPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
-
+	
 	SetContextHandlerForTargetContext(EUITargetContext::Inventory);
 	
 	InitKeyGuideWidget();
+	
+	if (IsLocalPlayerController() && FSlateApplication::IsInitialized())
+	{
+		InteractionInputProcessor = MakeShared<FCPInteractionInputProcessor>(this);
+		
+		if (!FSlateApplication::Get().RegisterInputPreProcessor(InteractionInputProcessor, 0))
+		{
+			InteractionInputProcessor.Reset();
+			UE_LOG(LogTemp, Error, TEXT("Could not register harvest input processor."));
+		}
+	}
 }
 
 void ACPPlayerController::SetupInputComponent()
@@ -304,6 +319,9 @@ void ACPPlayerController::EquipItemAtGridIndex(int32 GridIndex)
 // TODO[Container] : 추후 멀티플레이 확장시 Dedicated Server 환경에서 Client들은 실행이 되지 않음
 void ACPPlayerController::SetPawn(APawn* InPawn)
 {
+	if (GetPawn() != InPawn && InteractionInputProcessor.IsValid())
+		InteractionInputProcessor->CancelCapture();
+	
 	Super::SetPawn(InPawn);
 
 	if (InPawn)
@@ -373,6 +391,16 @@ void ACPPlayerController::SetPawn(APawn* InPawn)
 
 void ACPPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (InteractionInputProcessor.IsValid())
+	{
+		InteractionInputProcessor->CancelCapture();
+		
+		if (FSlateApplication::IsInitialized())
+			FSlateApplication::Get().UnregisterInputPreProcessor(InteractionInputProcessor);
+		
+		InteractionInputProcessor.Reset();
+	}
+	
 	Super::EndPlay(EndPlayReason);
 }
 

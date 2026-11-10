@@ -38,7 +38,7 @@ void UCPInteractionProgressWidget::BindEvents()
 	if (!InteractionComponent) return;
 	
 	InteractionComponent->OnInteractionProgressChanged.AddDynamic(this, &ThisClass::SetProgress);
-	InteractionComponent->OnInteractionStarted.AddDynamic(this, &ThisClass::ShowWidget);
+	InteractionComponent->OnInteractionStarted.AddDynamic(this, &ThisClass::HandleInteractionStarted);
 	InteractionComponent->OnInteractionCompleted.AddDynamic(this, &ThisClass::HandleInteractionEnded);
 	InteractionComponent->OnInteractionCancelled.AddDynamic(this, &ThisClass::HandleInteractionEnded);
 }
@@ -54,6 +54,13 @@ void UCPInteractionProgressWidget::UnbindEvents()
 	InteractionComponent->OnInteractionCompleted.RemoveAll(this);
 	InteractionComponent->OnInteractionCancelled.RemoveAll(this);
 	InteractionComponent = nullptr;
+}
+
+void UCPInteractionProgressWidget::HandleInteractionStarted()
+{
+	if (InteractionComponent && InteractionComponent->IsCustomSessionActive()) HideWidget();
+	
+	else ShowWidget();
 }
 
 void UCPInteractionProgressWidget::HandleInteractionEnded()

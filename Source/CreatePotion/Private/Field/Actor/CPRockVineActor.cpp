@@ -80,11 +80,6 @@ void ACPRockVineActor::Tick(float DeltaSeconds)
 	}
 }
 
-bool ACPRockVineActor::PotionReaction(const FGameplayTag& EventTag, AActor* InstigatorActor)
-{
-	return Super::PotionReaction(EventTag, InstigatorActor);
-}
-
 void ACPRockVineActor::Initialize(const FCPResourceNodeKey& InNodeKey)
 {
 	NodeKey = InNodeKey;
@@ -102,6 +97,7 @@ void ACPRockVineActor::OnAcquireFromPool_Implementation()
 
 void ACPRockVineActor::OnReleaseToPool_Implementation()
 {
+	bIsDissolving = false;
 	bIsScaleTransitioning = false;
 	SetActorTickEnabled(false);
 	SetHeatFXActive(false);
@@ -114,11 +110,14 @@ void ACPRockVineActor::OnReleaseToPool_Implementation()
 void ACPRockVineActor::ResetRuntimeState()
 {
 	bIsScaleTransitioning = false;
+	bIsDissolving = false;
 	
 	ScaleTransitionElapsed = 0.f;
 	ScaleTransitionDuration = 0.f;
 	
 	DissolveElapsed = 0.f;
+	DissolveStart = 0.f;
+	DissolveTarget = 0.f;
 	
 	ScaleTransitionStart.Reset();
 	ScaleTransitionTarget.Reset();
