@@ -6,9 +6,14 @@
 #include "Character/CPCarryComponent.h"
 #include "Character/GAS/Abilities/GA_CPThrowProp.h"
 #include "Lab/Actor/CPThrowablePropBase.h"
-#include "Kismet/GameplayStatics.h"
+#include "CollisionQueryParams.h"
 #include "GameFramework/Pawn.h"
+#include "Components/DecalComponent.h"
 #include "Components/SplineMeshComponent.h"
+#include "Items/Potion/CPPotionImpactComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "UObject/ConstructorHelpers.h"
 
 UCPTrajectoryPreviewComponent::UCPTrajectoryPreviewComponent()
 {
@@ -22,6 +27,10 @@ UCPTrajectoryPreviewComponent::UCPTrajectoryPreviewComponent()
 	SetVisibility(false);
 	
 	ThrowAbilityClass = UGA_CPThrowProp::StaticClass();
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Material(TEXT("/Game/CreatePotion/Character/Player/Materials/M_ThrowImpactGuide.M_ThrowImpactGuide"));
+	ImpactMaterial = Material.Object;
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Range(TEXT("/Game/CreatePotion/Character/Player/Materials/M_ThrowEffectRange.M_ThrowEffectRange"));
+	EffectRangeMaterial = Range.Object;
 }
 
 void UCPTrajectoryPreviewComponent::BeginPlay()
@@ -41,8 +50,6 @@ void UCPTrajectoryPreviewComponent::BeginPlay()
 		return;
 	}
 
-	CreatePreviewSegments();
-
 	CarryComponent->OnHeldPropChanged.AddUniqueDynamic(this, &UCPTrajectoryPreviewComponent::HandleHeldPropChanged);
 
 	// BeginPlay 전에 이미 무언가를 들고 있는 경우까지 초기 동기화
@@ -57,6 +64,22 @@ void UCPTrajectoryPreviewComponent::EndPlay(const EEndPlayReason::Type EndPlayRe
 	}
 
 	DeactivatePreview();
+	if (IsValid(ImpactMarker))
+	{
+		ImpactMarker->DestroyComponent();
+		ImpactMarker = nullptr;
+	}
+	if (EffectRangeMarker)
+	{
+		EffectRangeMarker->DestroyComponent();
+		EffectRangeMarker = nullptr;
+		EffectRangeInstance = nullptr;
+	}
+	for (USplineMeshComponent* Segment : PreviewSegments)
+	{
+		Segment->DestroyComponent();
+	}
+	PreviewSegments.Reset();
 	CarryComponent = nullptr;
 
 	Super::EndPlay(EndPlayReason);
@@ -90,7 +113,8 @@ void UCPTrajectoryPreviewComponent::HandleHeldPropChanged(ACPThrowablePropBase* 
 
 void UCPTrajectoryPreviewComponent::ActivatePreview(ACPThrowablePropBase* InHeldProp)
 {
-	if (!IsValid(InHeldProp))
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	if (!IsValid(InHeldProp) || !Pawn || !Pawn->IsLocallyControlled() || !IsValid(CarryComponent))
 	{
 		DeactivatePreview();
 		return;
@@ -98,18 +122,20 @@ void UCPTrajectoryPreviewComponent::ActivatePreview(ACPThrowablePropBase* InHeld
 
 	HeldProp = InHeldProp;
 	CachedPredictionRadius = ResolvePredictionRadius(HeldProp);
-	SetHiddenInGame(false);
-	SetVisibility(true);
+	CreatePreviewSegments();
 	SetComponentTickEnabled(true);
+	UpdatePreview();
 }
 
 void UCPTrajectoryPreviewComponent::DeactivatePreview()
 {
 	SetComponentTickEnabled(false);
 	HidePreviewSegments();
-	SetHiddenInGame(true);
-	SetVisibility(false);
-	ClearSplinePoints();
+	if (EffectRangeMarker) EffectRangeMarker->SetVisibility(false);
+	if (IsValid(ImpactMarker))
+	{
+		ImpactMarker->SetVisibility(false);
+	}
 	CachedPredictionRadius = DefaultPredictionRadius;
 	HeldProp = nullptr;
 }
@@ -138,175 +164,118 @@ float UCPTrajectoryPreviewComponent::ResolvePredictionRadius(const ACPThrowableP
 	return ShortestExtent;
 }
 
-bool UCPTrajectoryPreviewComponent::CalculateTrajectory(FPredictProjectilePathResult& OutPathResult) const
+bool UCPTrajectoryPreviewComponent::PredictTrajectory(TArray<FVector>& Path, FHitResult& OutHit) const
 {
-	if (!IsValid(HeldProp) || !ThrowAbilityClass)
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	const UGA_CPThrowProp* Ability = ThrowAbilityClass.GetDefaultObject();
+	const UPrimitiveComponent* Body = IsValid(HeldProp) ? Cast<UPrimitiveComponent>(HeldProp->GetRootComponent()) : nullptr;
+	if (!Pawn || !Pawn->IsLocallyControlled() || !Ability || !Body || !IsValid(CarryComponent))
 	{
 		return false;
 	}
 
-	const APawn* OwnerPawn = Cast<APawn>(GetOwner());
-	if (!IsValid(OwnerPawn))
+	const FVector Direction = Ability->CalculateThrowDirection(Pawn, Cast<APlayerController>(Pawn->GetController()));
+	const float Speed = Ability->GetResolvedThrowSpeed(*CarryComponent, Direction);
+	if (Direction.IsNearlyZero() || Speed <= 0.f)
 	{
 		return false;
 	}
 
-	const UGA_CPThrowProp* ThrowAbility = ThrowAbilityClass.GetDefaultObject();
-	if (!IsValid(ThrowAbility))
+	FVector Position, Velocity;
+	HeldProp->CalculateThrowLaunch(*Pawn, Direction, Speed, Position, Velocity);
+	Path.Add(Position);
+	const UWorld* World = GetWorld();
+	const FVector Gravity(0, 0, Body->IsGravityEnabled() ? World->GetGravityZ() : 0.f);
+	const FCollisionShape Shape = FCollisionShape::MakeSphere(CachedPredictionRadius);
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(ThrowImpactGuide), false, Pawn);
+	Query.AddIgnoredActor(HeldProp);
+	const FCollisionResponseParams Responses(Body->GetCollisionResponseToChannels());
+
+	// Match Chaos integration order: gravity, linear damping, position. First blocking contact wins.
+	constexpr float Step = 1.f / 30.f;
+	const int32 Steps = FMath::CeilToInt(FMath::Clamp(MaxPredictionTime, 0.1f, 10.f) / Step);
+	const float Drag = FMath::Max(0.f, 1.f - HeldProp->GetFlightLinearDamping() * Step);
+	for (int32 Index = 0; Index < Steps; ++Index)
 	{
-		return false;
+		Velocity = (Velocity + Gravity * Step) * Drag;
+		const FVector Next = Position + Velocity * Step;
+		if (World->SweepSingleByChannel(OutHit, Position, Next, FQuat::Identity, Body->GetCollisionObjectType(), Shape, Query, Responses))
+		{
+			if (OutHit.IsValidBlockingHit()) Path.Add(OutHit.Location);
+			return OutHit.IsValidBlockingHit();
+		}
+		Path.Add(Next);
+		Position = Next;
 	}
-
-	const float ThrowSpeed = ThrowAbility->GetResolvedThrowSpeed(*CarryComponent);
-	if (ThrowSpeed <= KINDA_SMALL_NUMBER)
-	{
-		return false;
-	}
-
-	const APlayerController* PlayerController =
-		Cast<APlayerController>(OwnerPawn->GetController());
-
-	const FVector ThrowDirection =
-		ThrowAbility->CalculateThrowDirection(OwnerPawn, PlayerController);
-
-	if (ThrowDirection.IsNearlyZero())
-	{
-		return false;
-	}
-
-	// 최대 표시 길이를 계산하기에 충분한 엔진 내부 시뮬레이션 범위.
-	// 사용자에게 노출되는 궤적 길이 설정과는 별개의 값이다.
-	const float InternalPredictionDuration =
-		FMath::Max((MaxPredictionLength / ThrowSpeed) * 2.f, 0.5f);
-
-	FPredictProjectilePathParams PredictionParams(
-		CachedPredictionRadius, 
-		HeldProp->GetActorLocation(), 
-		ThrowDirection * ThrowSpeed,
-		InternalPredictionDuration, 
-		ECC_Visibility, 
-		GetOwner());
-	PredictionParams.ActorsToIgnore.Add(HeldProp);
-
-	UGameplayStatics::PredictProjectilePath(this, PredictionParams, OutPathResult);
-
-	return OutPathResult.PathData.Num() >= 2;
+	return false;
 }
 
 void UCPTrajectoryPreviewComponent::UpdatePreview()
 {
-	// 실제 투척과 같은 초기 방향과 속도로 전체 예측 경로를 생성.
-	FPredictProjectilePathResult PathResult;
-	if (!CalculateTrajectory(PathResult))
+	TArray<FVector> Path;
+	FHitResult Hit;
+	const bool bHasImpact = PredictTrajectory(Path, Hit);
+	UpdatePreviewSegments(Path);
+	if (bHasImpact)
 	{
-		ClearSplinePoints();
-		HidePreviewSegments();
+		UpdateMarkers(Hit);
+	}
+	else
+	{
+		if (ImpactMarker) ImpactMarker->SetVisibility(false);
+		if (EffectRangeMarker) EffectRangeMarker->SetVisibility(false);
+	}
+}
+
+UDecalComponent* UCPTrajectoryPreviewComponent::CreateMarker(UMaterialInterface* Material, FName Name)
+{
+	UDecalComponent* Marker = NewObject<UDecalComponent>(GetOwner(), Name, RF_Transient);
+	Marker->SetupAttachment(this);
+	Marker->SetAbsolute(true, true, true);
+	Marker->SetDecalMaterial(Material);
+	Marker->SetFadeScreenSize(0.f);
+	Marker->RegisterComponent();
+	return Marker;
+}
+
+void UCPTrajectoryPreviewComponent::UpdateMarkers(const FHitResult& Hit)
+{
+	const FRotator Rotation = (-Hit.ImpactNormal).Rotation();
+	if (ImpactMaterial)
+	{
+		if (!ImpactMarker)
+		{
+			ImpactMarker = CreateMarker(ImpactMaterial, TEXT("ThrowImpactMarker"));
+			ImpactMarker->DecalSize = FVector(ImpactMarkerRadius);
+			ImpactMarker->MarkRenderStateDirty();
+		}
+		ImpactMarker->SetWorldLocationAndRotation(Hit.ImpactPoint, Rotation);
+		ImpactMarker->SetVisibility(true);
+	}
+
+	const UCPPotionImpactComponent* Impact = HeldProp->FindComponentByClass<UCPPotionImpactComponent>();
+	const float Radius = Impact ? Impact->GetEffectRadius(HeldProp->GetWorkingIngredient().CurrentEffects) : 0.f;
+	if (Radius <= 0.f || !EffectRangeMaterial)
+	{
+		if (EffectRangeMarker) EffectRangeMarker->SetVisibility(false);
 		return;
 	}
-
-	const TArray<FPredictProjectilePathPointData>& PathPoints = PathResult.PathData;
-
-	float TotalPathLength = 0.f;
-	float ApexPathLength = 0.f;
-	float HighestPointZ = PathPoints[0].Location.Z;
-
-	// 경로를 따라 거리를 누적하며 전체 길이와 정점까지의 길이를 계산.
-	for (int32 PointIndex = 1; PointIndex < PathPoints.Num(); ++PointIndex)
+	if (!EffectRangeMarker)
 	{
-		const FVector& PreviousLocation = PathPoints[PointIndex - 1].Location;
-		const FVector& CurrentLocation = PathPoints[PointIndex].Location;
-
-		TotalPathLength += FVector::Distance(PreviousLocation, CurrentLocation);
-
-		if (CurrentLocation.Z > HighestPointZ)
-		{
-			HighestPointZ = CurrentLocation.Z;
-			ApexPathLength = TotalPathLength;
-		}
+		EffectRangeInstance = UMaterialInstanceDynamic::Create(EffectRangeMaterial, this);
+		EffectRangeMarker = CreateMarker(EffectRangeInstance, TEXT("ThrowEffectRange"));
 	}
-
-	if (TotalPathLength <= KINDA_SMALL_NUMBER)
+	// Volume encloses the gameplay sphere. The material draws its intersection with the receiving surface.
+	const FVector Extent(Radius + 4.f);
+	if (!EffectRangeMarker->DecalSize.Equals(Extent))
 	{
-		ClearSplinePoints();
-		HidePreviewSegments();
-		return;
+		EffectRangeMarker->DecalSize = Extent;
+		EffectRangeMarker->MarkRenderStateDirty();
+		EffectRangeInstance->SetScalarParameterValue(TEXT("EffectRadius"), Radius);
 	}
-
-	// 정점 이후 구간을 포함하되 설정한 최소·최대 표시 길이 안으로 제한.
-	const float DesiredPathLength = ApexPathLength + PostApexPredictionLength;
-	const float VisiblePathLength = FMath::Min(FMath::Clamp(DesiredPathLength, MinPredictionLength, MaxPredictionLength), TotalPathLength);
-
-	// 이전 프레임에 만들어진 경로를 먼저 제거
-	ClearSplinePoints(false);
-	
-	const float VisibleStartDistance = FMath::Clamp(PreviewStartDistance, 0.f, VisiblePathLength);
-
-	if (VisiblePathLength - VisibleStartDistance <= KINDA_SMALL_NUMBER)
-	{
-		HidePreviewSegments();
-		return;
-	}
-
-	float CurrentPathLength = 0.f;
-	bool bAddedStartPoint = false;
-
-	for (int32 PointIndex = 1; PointIndex < PathPoints.Num(); ++PointIndex)
-	{
-		const FVector& PreviousLocation = PathPoints[PointIndex - 1].Location;
-		const FVector& CurrentLocation = PathPoints[PointIndex].Location;
-		const float SegmentLength = FVector::Distance(PreviousLocation, CurrentLocation);
-
-		if (SegmentLength <= KINDA_SMALL_NUMBER)
-		{
-			continue;
-		}
-
-		const float SegmentStartDistance = CurrentPathLength;
-		const float SegmentEndDistance = CurrentPathLength + SegmentLength;
-
-		// 표시 시작 거리가 현재 구간 안에 있으면 시작점을 보간
-		if (!bAddedStartPoint &&
-			VisibleStartDistance >= SegmentStartDistance &&
-			VisibleStartDistance <= SegmentEndDistance)
-		{
-			const float StartAlpha = (VisibleStartDistance - SegmentStartDistance) / SegmentLength;
-			const FVector StartLocation = FMath::Lerp(PreviousLocation, CurrentLocation, StartAlpha);
-
-			AddSplinePoint(StartLocation, ESplineCoordinateSpace::World, false);
-			bAddedStartPoint = true;
-		}
-
-		if (bAddedStartPoint)
-		{
-			// 표시 종료 거리가 현재 구간 안에 있으면 끝점을 보간하고 종료
-			if (VisiblePathLength <= SegmentEndDistance)
-			{
-				const float EndAlpha = (VisiblePathLength - SegmentStartDistance) / SegmentLength;
-				const FVector EndLocation = FMath::Lerp(PreviousLocation, CurrentLocation, EndAlpha);
-
-				AddSplinePoint(EndLocation, ESplineCoordinateSpace::World, false);
-				break;
-			}
-
-			// 시작점을 추가한 구간의 끝점부터 계속 경로 구성
-			if (SegmentEndDistance > VisibleStartDistance)
-			{
-				AddSplinePoint(CurrentLocation, ESplineCoordinateSpace::World, false);
-			}
-		}
-
-		CurrentPathLength = SegmentEndDistance;
-	}
-
-	if (GetNumberOfSplinePoints() < 2)
-	{
-		ClearSplinePoints();
-		HidePreviewSegments();
-		return;
-	}
-
-	UpdateSpline();
-	UpdatePreviewSegments();
+	EffectRangeInstance->SetVectorParameterValue(TEXT("ImpactCenter"), FLinearColor(Hit.ImpactPoint));
+	EffectRangeMarker->SetWorldLocationAndRotation(Hit.ImpactPoint, Rotation);
+	EffectRangeMarker->SetVisibility(true);
 }
 
 void UCPTrajectoryPreviewComponent::CreatePreviewSegments()
@@ -327,7 +296,7 @@ void UCPTrajectoryPreviewComponent::CreatePreviewSegments()
 	for (int32 SegmentIndex = 0; SegmentIndex < MaxPreviewSegments; ++SegmentIndex)
 	{
 		const FName SegmentName(*FString::Printf(TEXT("TrajectoryPreviewSegment_%02d"), SegmentIndex));
-		USplineMeshComponent* PreviewSegment = NewObject<USplineMeshComponent>(OwnerActor, SegmentName);
+		USplineMeshComponent* PreviewSegment = NewObject<USplineMeshComponent>(OwnerActor, SegmentName, RF_Transient);
 
 		if (!IsValid(PreviewSegment))
 		{
@@ -357,41 +326,39 @@ void UCPTrajectoryPreviewComponent::CreatePreviewSegments()
 	}
 }
 
-void UCPTrajectoryPreviewComponent::UpdatePreviewSegments()
+void UCPTrajectoryPreviewComponent::UpdatePreviewSegments(const TArray<FVector>& Path)
 {
-	const int32 VisibleSegmentCount = FMath::Min(FMath::Max(GetNumberOfSplinePoints() - 1, 0), PreviewSegments.Num());
-	const FVector2D LineScale(PreviewLineScale, PreviewLineScale);
-
-	for (int32 SegmentIndex = 0; SegmentIndex < VisibleSegmentCount; ++SegmentIndex)
+	if (Path.Num() < 2 || PreviewSegments.IsEmpty())
 	{
-		USplineMeshComponent* PreviewSegment = PreviewSegments[SegmentIndex];
-		if (!IsValid(PreviewSegment))
-		{
-			continue;
-		}
-
-		const FVector StartLocation = GetLocationAtSplinePoint(SegmentIndex, ESplineCoordinateSpace::Local);
-		const FVector StartTangent = GetTangentAtSplinePoint(SegmentIndex, ESplineCoordinateSpace::Local);
-		const FVector EndLocation = GetLocationAtSplinePoint(SegmentIndex + 1, ESplineCoordinateSpace::Local);
-		const FVector EndTangent = GetTangentAtSplinePoint(SegmentIndex + 1, ESplineCoordinateSpace::Local);
-
-		PreviewSegment->SetStartScale(LineScale, false);
-		PreviewSegment->SetEndScale(LineScale, false);
-		PreviewSegment->SetStartAndEnd(StartLocation, StartTangent, EndLocation, EndTangent, true);
-		PreviewSegment->SetHiddenInGame(false);
-		PreviewSegment->SetVisibility(true);
+		HidePreviewSegments();
+		return;
 	}
-
-	for (int32 SegmentIndex = VisibleSegmentCount; SegmentIndex < PreviewSegments.Num(); ++SegmentIndex)
+	SetSplinePoints(Path, ESplineCoordinateSpace::World);
+	int32 Apex = 0;
+	for (int32 Index = 1; Index < Path.Num() && Path[Index].Z > Path[Apex].Z; ++Index)
 	{
-		USplineMeshComponent* PreviewSegment = PreviewSegments[SegmentIndex];
-		if (!IsValid(PreviewSegment))
-		{
-			continue;
-		}
-
-		PreviewSegment->SetHiddenInGame(true);
-		PreviewSegment->SetVisibility(false);
+		Apex = Index;
+	}
+	const float End = FMath::Min(GetSplineLength(), FMath::Clamp(GetDistanceAlongSplineAtSplinePoint(Apex) + PostApexPredictionLength, MinPredictionLength, MaxPredictionLength));
+	const float Start = FMath::Min(PreviewStartDistance, End);
+	if (End - Start <= KINDA_SMALL_NUMBER)
+	{
+		HidePreviewSegments();
+		return;
+	}
+	const float SegmentLength = (End - Start) / PreviewSegments.Num();
+	const FVector2D Scale(PreviewLineScale, PreviewLineScale);
+	for (int32 Index = 0; Index < PreviewSegments.Num(); ++Index)
+	{
+		USplineMeshComponent* Segment = PreviewSegments[Index];
+		const float A = Start + Index * SegmentLength;
+		const float B = A + SegmentLength;
+		const auto Space = ESplineCoordinateSpace::Local;
+		Segment->SetStartScale(Scale, false);
+		Segment->SetEndScale(Scale, false);
+		Segment->SetStartAndEnd(GetLocationAtDistanceAlongSpline(A, Space), GetDirectionAtDistanceAlongSpline(A, Space) * SegmentLength, GetLocationAtDistanceAlongSpline(B, Space), GetDirectionAtDistanceAlongSpline(B, Space) * SegmentLength);
+		Segment->SetHiddenInGame(false);
+		Segment->SetVisibility(true);
 	}
 }
 
