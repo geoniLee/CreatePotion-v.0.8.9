@@ -469,10 +469,22 @@ bool UCPItemContainerComponent::TryPlaceHoldingItem(UCPItemContainerComponent* H
             return false;
         }
 
+        // MaxStack까지만 내려놓고 나머지는 손에 남김 (가마솥: 1칸에 1개)
+        const int32 AmountToPlace = FMath::Min(HeldItem.Stacked, MaxStack);
+        const int32 Remaining = HeldItem.Stacked - AmountToPlace;
+
         FContainerItem NewItem = HeldItem;
         NewItem.GridIndex = TargetIndex;
+        NewItem.Stacked = AmountToPlace;
         ContainerItems.Add(NewItem);
         OnContainerUpdated.Broadcast();
+
+        if (Remaining > 0)
+        {
+            HandContainer->ContainerItems[0].Stacked = Remaining;
+            HandContainer->OnContainerUpdated.Broadcast();
+            return false;
+        }
 
         HandContainer->ContainerItems.Empty();
         HandContainer->OnContainerUpdated.Broadcast();
@@ -508,6 +520,12 @@ bool UCPItemContainerComponent::TryPlaceHoldingItem(UCPItemContainerComponent* H
     // Case C : Swap
     else
     {
+        // 들고 있는 수량이 MaxStack을 넘으면 Swap 불가 (손에 두 종류를 들 수 없음)
+        if (HeldItem.Stacked > MaxStack)
+        {
+            return false;
+        }
+
         // 기존 아이템을 먼저 배열에서 완전히 제거
         ContainerItems.RemoveAt(TargetArrayIdx);
 
