@@ -145,4 +145,26 @@ void UCPSaveSubsystem::ApplyLoadPlayerTransform(APawn* InPawn)
 	InPawn->SetActorLocationAndRotation(LoadedLocation, LoadedRotation);
 	
 	bHasLoadedTransform = false;
+void UCPSaveSubsystem::StartAutoSave(float IntervalSeconds)
+{
+	GetGameInstance()->GetTimerManager().SetTimer(
+		AutoSaveTimerHandle,
+		FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			SaveGame(0);
+		}),
+		IntervalSeconds,
+		true
+	);
+}
+
+void UCPSaveSubsystem::StopAutoSave()
+{
+	GetGameInstance()->GetTimerManager().ClearTimer(AutoSaveTimerHandle);
+}
+
+void UCPSaveSubsystem::Deinitialize()
+{
+	StopAutoSave();
+	Super::Deinitialize();
 }
