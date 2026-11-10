@@ -4,6 +4,7 @@
 #include "Lab/Component/Interact/CPCauldronComponent.h"
 
 #include "Blueprint/UserWidget.h"
+#include "Character/CPCarryComponent.h"
 #include "Character/CPPlayerController.h"
 #include "Components/CPLabContainerComponent.h"
 #include "Components/CPItemContainerComponent.h"
@@ -93,6 +94,15 @@ bool UCPCauldronComponent::TryInteract(AActor* Interactor)
 		const APawn* InteractorPawn = Cast<APawn>(Interactor);
 		ACPPlayerController* PC = InteractorPawn ? Cast<ACPPlayerController>(InteractorPawn->GetController()) : nullptr;
 		UCPLabContainerComponent* SlotContainer = GetOwner() ? GetOwner()->FindComponentByClass<UCPLabContainerComponent>() : nullptr;
+
+		// 가마솥과 상호작용하면 손에 든 Prop을 수납 (CPGA_PlayerSlime과 같은 패턴)
+		UCPCarryComponent* Carry = InteractorPawn ? InteractorPawn->FindComponentByClass<UCPCarryComponent>() : nullptr;
+		if (PC && Carry && Carry->HasHeldProp()){
+			PC->OnCarryHeldProp(FInputActionValue());
+			// 수납할 수 없으면(인벤토리 가득) 기존 내려놓기 경로 사용
+			if (Carry->HasHeldProp()) Carry->ResetCarryState();
+		}
+
 		if (PC && SlotContainer){
 			PC->ToggleExternalContainerUI(SlotContainer);
 		}
