@@ -9,6 +9,8 @@
 
 class UImage;
 class UTextBlock;
+class UTexture2D;
+class UWidget;
 class UCPItemContainerComponent;
 
 UCLASS()
@@ -27,7 +29,13 @@ public:
 
 	void SetSlotHighlighted(bool bInHighlighted);
 
+	// 미확인 아이템 표시: 아이콘을 실루엣 텍스처로 교체하고 액체 이미지를 숨김
+	// false면 캐싱된 아이템 데이터로 원래 표시를 복원
+	void SetUnknownSilhouette(bool bUnknown, UTexture2D* SilhouetteTexture);
+
 protected:
+	bool bIsUnknownSilhouette = false;
+
 	virtual void NativeConstruct() override;
 
 	virtual void NativeDestruct() override;
@@ -61,4 +69,41 @@ protected:
 
 	UPROPERTY(meta = (BindWidgetOptional))
 	UImage* HighlightBorder;
+
+	// 슬롯 하단 아이템 이름 (WBP에 있을 때만 표시, 인벤토리 WBP_ItemSlot에는 없음)
+	UPROPERTY(meta = (BindWidgetOptional))
+	UTextBlock* ItemNameText;
+
+	// 슬롯 하단 태그 이름 (", "로 연결)
+	UPROPERTY(meta = (BindWidgetOptional))
+	UTextBlock* ItemTagText;
+
+	// true면 아이콘 브러시 크기를 텍스처 원본 크기에 맞춤 (ScaleBox로 비율 유지할 때 사용)
+	UPROPERTY(EditAnywhere, Category = "Inventory|Slot")
+	bool bMatchIconTextureSize = false;
+
+	// 아이콘 영역을 슬롯 크기 대비 비율로 표시 (1.0 = 꽉 채움). WBP에 IconScaleBox가 있을 때만 적용
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inventory|Slot", meta = (ClampMin = "0.1", ClampMax = "1.0"))
+	float IconScale = 1.0f;
+
+	UPROPERTY(meta = (BindWidgetOptional))
+	UWidget* IconScaleBox;
+
+	// false면 슬롯 배경(Img_Background)을 숨김 (예: 가마솥 예상 결과 슬롯을 투명하게)
+	UPROPERTY(EditAnywhere, Category = "Inventory|Slot")
+	bool bShowSlotBackground = true;
+
+	UPROPERTY(meta = (BindWidgetOptional))
+	UWidget* Img_Background;
+
+	// 하단 이름/태그 박스를 Y로 추가 이동 (예: 가마솥 예상 결과 슬롯을 CauldronMouth 아래로)
+	UPROPERTY(EditAnywhere, Category = "Inventory|Slot")
+	float InfoTextOffsetY = 0.0f;
+
+	UPROPERTY(meta = (BindWidgetOptional))
+	UWidget* ItemInfoBox;
+
+private:
+	// ItemNameText / ItemTagText 갱신 (바인딩되지 않은 WBP에서는 아무것도 하지 않음)
+	void UpdateInfoText(const FCPItemInstance& Instance);
 };
