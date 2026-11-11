@@ -71,6 +71,10 @@ public:
 
     static bool AreInstancesStackable(const FCPItemInstance& A, const FCPItemInstance& B);
 
+    // 이 컨테이너가 해당 아이템을 받을 수 있는지 (자식 클래스에서 제한 추가용, 예: 가마솥 중복 재료 금지)
+    // IgnoreGridIndex: Swap처럼 곧 빠질 칸의 아이템은 검사에서 제외
+    virtual bool CanAcceptInstance(const FCPItemInstance& InInstance, int32 IgnoreGridIndex = INDEX_NONE) const { return true; }
+
     // Slot1D 컨테이너의 슬롯 개수 변경 (구매/디버그용)
     // NewMaxSlots는 [MinSlotLimit, MaxSlotLimit]로 Clamp
     // 실제로 바뀌지 않았거나(한계 도달) 없어지는 칸에 아이템이 있으면 false 반환

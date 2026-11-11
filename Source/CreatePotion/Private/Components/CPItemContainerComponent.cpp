@@ -29,6 +29,13 @@ int32 UCPItemContainerComponent::TryGetItemFromInstance(const FCPItemInstance& I
         return Count;
     }
 
+    if (!CanAcceptInstance(InInstance))
+    {
+        UE_LOG(LogContainer, Log, TEXT("TryGetItem 거부: [%s]는 이 컨테이너에 넣을 수 없습니다."),
+            *InInstance.SourceItemData->DisplayName.ToString());
+        return Count;
+    }
+
     // 이미 기존 아이템이 존재하는지 확인 후, 존재한다면 Stack
     for (FContainerItem& Item : ContainerItems)
     {
@@ -56,6 +63,12 @@ int32 UCPItemContainerComponent::TryGetItemFromInstance(const FCPItemInstance& I
     // 남은 수량이 있다면 새로운 칸에 분할해서 넣기
     while (Count > 0)
     {
+        // 앞에서 넣은 아이템 때문에 더 받을 수 없게 됐으면 중단 (예: 가마솥 중복 재료)
+        if (!CanAcceptInstance(InInstance))
+        {
+            break;
+        }
+
         int32 AmountToAdd = FMath::Min(Count, MaxStack);
         int32 FoundIndex = -1;
         bool bHasSpace = false;
@@ -302,7 +315,7 @@ bool UCPItemContainerComponent::RemoveItemFromContainer(int32 TargetGridIndex, i
 
 bool UCPItemContainerComponent::CanPlaceItemAt(const FContainerItem& Item, int32 TargetIndex) const
 {
-    if (TargetIndex < 0 || !Item.Instance.IsValid())
+    if (TargetIndex < 0 || !Item.Instance.IsValid() || !CanAcceptInstance(Item.Instance))
     {
         return false;
     }
@@ -419,11 +432,13 @@ bool UCPItemContainerComponent::AutoInsertItemToTargetContainer(int32 SourceGrid
     }
 
     // 안전하게 데이터 복사해두기 (배열이 수정될 수 있으므로)
-    UCPForageableItemData* DataAsset = ItemToMove->Instance.SourceItemData;
+    // Instance 전체를 복사해야 CurrentEffects(포션 효과), bIsSeed가 유지됨
+    const FCPItemInstance InstanceCopy = ItemToMove->Instance;
+    UCPForageableItemData* DataAsset = InstanceCopy.SourceItemData;
     int32 OriginalCount = ItemToMove->Stacked;
 
     // 대상(Target) 컨테이너에 아이템 밀어 넣기
-    int32 LeftoverCount = TargetContainer->TryGetItemFromData(DataAsset, OriginalCount);
+    int32 LeftoverCount = TargetContainer->TryGetItemFromInstance(InstanceCopy, OriginalCount);
     int32 TransferredCount = OriginalCount - LeftoverCount;
 
     // 1개 이상이 성공적으로 넘어갔다면 갯수 차감
@@ -464,7 +479,7 @@ bool UCPItemContainerComponent::TryPlaceHoldingItem(UCPItemContainerComponent* H
             ? IsGridSpaceEnough(TargetIndex, ItemW, ItemH)
             : (TargetIndex < MaxSlots);
 
-        if (!bCanPlace)
+        if (!bCanPlace || !CanAcceptInstance(HeldItem.Instance))
         {
             return false;
         }
@@ -522,6 +537,12 @@ bool UCPItemContainerComponent::TryPlaceHoldingItem(UCPItemContainerComponent* H
     {
         // 들고 있는 수량이 MaxStack을 넘으면 Swap 불가 (손에 두 종류를 들 수 없음)
         if (HeldItem.Stacked > MaxStack)
+        {
+            return false;
+        }
+
+        // 빠질 기존 아이템(TargetIndex)을 제외하고 받을 수 있는지 검사 (예: 가마솥 중복 재료)
+        if (!CanAcceptInstance(HeldItem.Instance, ExistingItem.GridIndex))
         {
             return false;
         }

@@ -16,6 +16,24 @@ UCPLabContainerComponent::UCPLabContainerComponent()
 	TargetContext = EUITargetContext::Lab;
 }
 
+bool UCPLabContainerComponent::CanAcceptInstance(const FCPItemInstance& InInstance, int32 IgnoreGridIndex) const
+{
+	if (!bUniqueIngredients || !InInstance.SourceItemData)
+	{
+		return true;
+	}
+
+	// 같은 재료가 이미 다른 칸에 있으면 거부
+	for (const FContainerItem& Item : ContainerItems)
+	{
+		if (Item.GridIndex != IgnoreGridIndex && Item.Instance.SourceItemData == InInstance.SourceItemData)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
 TArray<UCPForageableItemData*> UCPLabContainerComponent::GetIngredientsData() const
 {
 	TArray<UCPForageableItemData*> SelectedIngredients;
