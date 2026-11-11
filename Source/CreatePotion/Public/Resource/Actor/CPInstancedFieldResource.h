@@ -1,6 +1,10 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "EngineUtils.h"
+#include "Field/Actor/CPNestActor.h"
+#include "PCGComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "GameFramework/Actor.h"
 #include "Resource/CPResourceType.h"
 #include "CPInstancedFieldResource.generated.h"
@@ -78,6 +82,12 @@ private:
 	
 	// 리스폰 자리에 Pawn이 있어 복원을 미뤄야 하는지
 	bool IsRespawnBlocked(const FCPInstancedResourceSlot& Slot) const;
+	
+	// 슬롯의 나무에 놓인 알을 제거
+	void RemoveNestsOnSlot(const FCPInstancedResourceSlot& Slot);
+
+	// 둥지 PCG 생성이 끝났을 때 고갈된 나무의 알을 제거
+	void HandleNestsGenerated(UPCGComponent* GeneratedComponent);
 
 	// 인스턴스 위치를 격자로 양자화해 슬롯 번호로 변환
 	int32 MakeSlotIndex(const FVector& Location) const;
@@ -121,6 +131,18 @@ private:
 	// 리스폰 검사 시 메시 경계에 더하는 여유 거리
 	UPROPERTY(EditAnywhere, Category = "Resource", meta = (ClampMin = "0"))
 	float RespawnClearance = 100.f;
+	
+	// 알을 배치하는 PCG 볼륨(Nest 볼륨). 생성 완료 시점을 받기 위해 지정
+	UPROPERTY(EditInstanceOnly, Category = "Resource|Nest")
+	TArray<TObjectPtr<AActor>> NestSourceActors;
+
+	// 알이 놓이는 나무 메시. 여기에 있는 메시의 슬롯만 알 제거 대상
+	UPROPERTY(EditAnywhere, Category = "Resource|Nest")
+	TSet<TObjectPtr<UStaticMesh>> NestHostMeshes;
+
+	// 나무 원점에서 이 수평 거리 안의 알을 그 나무의 알로 판정(cm)
+	UPROPERTY(EditAnywhere, Category = "Resource|Nest", meta = (ClampMin = "0"))
+	float NestLinkRadius = 300.f;
 
 	// 상태 키의 SpawnerId로 쓰는 필드 고유 Id
 	UPROPERTY(VisibleAnywhere, Category = "Resource")
@@ -138,3 +160,32 @@ private:
 	// 거리 검사 타이머
 	FTimerHandle UpdateTimerHandle;
 };
+
+inline void ACPInstancedFieldResource::RemoveNestsOnSlot(const FCPInstancedResourceSlot& Slot)
+{
+	const UInstancedStaticMeshComponent* Component = Slot.Component.Get();
+	UStaticMesh* MeshAsset = Component ? Component->GetStaticMesh() : nullptr;
+	if (!MeshAsset || !NestHostMeshes.Contains(MeshAsset)) return;
+
+	const FVector TreeLocation = Slot.WorldTransform.GetLocation();
+	const float LinkRadiusSq = FMath::Square(NestLinkRadius);
+
+	for (TActorIterator<ACPNestActor> It(GetWorld()); It; ++It)
+	{
+		ACPNestActor* Nest = *It;
+		if (!IsValid(Nest) || Nest->IsActorBeingDestroyed()) continue;
+
+		if (FVector::DistSquaredXY(Nest->GetActorLocation(), TreeLocation) <= LinkRadiusSq)
+		{
+			Nest->Destroy();
+		}
+	}
+}
+
+inline void ACPInstancedFieldResource::HandleNestsGenerated(UPCGComponent* GeneratedComponent)
+{
+	for (const int32 ArrayIndex : DepletedSlots)
+	{
+		RemoveNestsOnSlot(Slots[ArrayIndex]);
+	}
+}

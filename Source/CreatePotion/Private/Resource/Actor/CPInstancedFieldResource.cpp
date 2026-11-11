@@ -43,6 +43,15 @@ void ACPInstancedFieldResource::BeginPlay()
 	}
 
 	BuildSlots();
+	
+	for (AActor* NestSource : NestSourceActors)
+	{
+		UPCGComponent* NestPCG = IsValid(NestSource) ? NestSource->FindComponentByClass<UPCGComponent>() : nullptr;
+		if (NestPCG)
+		{
+			NestPCG->OnPCGGraphGeneratedDelegate.AddUObject(this, &ACPInstancedFieldResource::HandleNestsGenerated);
+		}
+	}
 
 	if (Slots.Num() > 0)
 	{
@@ -54,6 +63,15 @@ void ACPInstancedFieldResource::BeginPlay()
 void ACPInstancedFieldResource::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearTimer(UpdateTimerHandle);
+	
+	for (AActor* NestSource : NestSourceActors)
+	{
+		UPCGComponent* NestPCG = IsValid(NestSource) ? NestSource->FindComponentByClass<UPCGComponent>() : nullptr;
+		if (NestPCG)
+		{
+			NestPCG->OnPCGGraphGeneratedDelegate.RemoveAll(this);
+		}
+	}
 
 	if (UGameInstance* GI = GetGameInstance())
 	{
@@ -102,6 +120,7 @@ void ACPInstancedFieldResource::HandleNodeHarvested(const FCPResourceNodeKey& Ke
 	Slot.bDepleted = true;
 	SetInstanceHidden(Slot, true);
 	SetSpawnBlocker(Slot, true);
+	RemoveNestsOnSlot(Slot);
 	DepletedSlots.Add(*ArrayIndex);
 }
 

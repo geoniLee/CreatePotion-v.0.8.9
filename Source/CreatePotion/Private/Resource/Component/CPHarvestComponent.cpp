@@ -319,7 +319,7 @@ void UCPHarvestComponent::UpdateToolPrompt()
     if (!IsToolResource()) return;
     const TCHAR* ToolName = ResourceDefinition->RequiredTool == ECPHarvestTool::Axe ? TEXT("도끼")
         : ResourceDefinition->RequiredTool == ECPHarvestTool::Pickaxe ? TEXT("곡괭이") : TEXT("설정 오류");
-    InteractionPrompt = FText::FromString(FString::Printf(TEXT("%s 필요\n %.0f / %.0f"),
+    InteractionPrompt = FText::FromString(FString::Printf(TEXT(" %s 필요\n %.0f / %.0f"),
         ToolName, CurrentResourceHealth, GetResourceMaxHealth()));
 }
 
