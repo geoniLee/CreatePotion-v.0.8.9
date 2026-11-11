@@ -84,11 +84,11 @@ void UGA_CPPickupProp::ActivateAbility(const FGameplayAbilitySpecHandle Handle, 
     }
 
     // 처음 제작한 포션이면 신규 포션 팝업 요청
-    UGameInstance* GameInstance = TargetProp->GetGameInstance();
-    if (UCPCodexSubsystem* CodexSubsystem = GameInstance ? GameInstance->GetSubsystem<UCPCodexSubsystem>() : nullptr)
-    {
-        CodexSubsystem->HandlePotionPickedUp(TargetProp->GetWorkingIngredient());
-    }
+    // UGameInstance* GameInstance = TargetProp->GetGameInstance();
+    // if (UCPCodexSubsystem* CodexSubsystem = GameInstance ? GameInstance->GetSubsystem<UCPCodexSubsystem>() : nullptr)
+    // {
+    //     CodexSubsystem->HandlePotionPickedUp(TargetProp->GetWorkingIngredient());
+    // }
 
     EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
 }

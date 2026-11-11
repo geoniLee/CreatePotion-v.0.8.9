@@ -19,7 +19,6 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnNPCCodexRegistered, UCPNPCDataAss
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCodexItemSelected, UCPForageableItemData*, ItemData);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCodexNPCSelected, UCPNPCDataAsset*, NPCData);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnNewPotionPickedUp, const FCPItemInstance&, Potion);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPotionCodexRegistered, const FCPItemInstance&, Potion);
 
 
@@ -101,7 +100,7 @@ public:
 	bool IsPotionKnown(const TArray<FGameplayTag>& EffectTags) const;
 
 	// 처음 제작한 조합의 포션을 처음 집었으면 OnNewPotionPickedUp 브로드캐스트 후 true
-	bool HandlePotionPickedUp(const FCPItemInstance& Potion);
+	// bool HandlePotionPickedUp(const FCPItemInstance& Potion);
 
 	// 등록된 채집물이 있는 경우 정보를 반환, 등록 여부만 필요할 경우 ItemData만 인자로 전달
 	bool GetForageableEntry(UCPForageableItemData* ItemData, FCPForageableCodexEntry* OutForageableEntry = nullptr) const;
@@ -138,9 +137,6 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Codex|Forageable")
 	FOnNPCCodexRegistered OnNPCCodexRegistered;
 
-	UPROPERTY(BlueprintAssignable, Category = "Codex|Potion")
-	FOnNewPotionPickedUp OnNewPotionPickedUp;
-
 	// 처음 제작한 조합의 포션이 제작 기록에 등록됐을 때
 	UPROPERTY(BlueprintAssignable, Category = "Codex|Potion")
 	FOnPotionCodexRegistered OnPotionCodexRegistered;
@@ -159,7 +155,7 @@ protected:
 	TSet<FString> KnownPotionKeys;
 
 	// 처음 제작했지만 아직 집지 않은 조합 (저장하지 않음)
-	TSet<FString> PendingNewPotionKeys;
+	// TSet<FString> PendingNewPotionKeys;
 
 private:
 	inline static constexpr int32 RequiredCount[] = {1, 5, 10, 20};

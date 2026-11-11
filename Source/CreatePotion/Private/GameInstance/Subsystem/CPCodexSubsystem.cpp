@@ -49,7 +49,6 @@ void UCPCodexSubsystem::LoadSaveData(const FCPCodexSaveData& SaveData)
 	// 제작해 본 포션
 	KnownPotionKeys.Reset();
 	KnownPotionKeys.Append(SaveData.KnownPotionKeys);
-	PendingNewPotionKeys.Reset();
 }
 
 void UCPCodexSubsystem::ResetData()
@@ -58,7 +57,6 @@ void UCPCodexSubsystem::ResetData()
 	DiscoveredTags.Reset();
 	NPCCodexEntries.Reset();
 	KnownPotionKeys.Reset();
-	PendingNewPotionKeys.Reset();
 }
 
 TArray<UCPForageableItemData*> UCPCodexSubsystem::GetRegisteredForageableItems() const
@@ -117,21 +115,18 @@ bool UCPCodexSubsystem::RecordPotion(const TArray<FGameplayTag>& EffectTags)
 	const FString PotionKey = MakePotionKey(EffectTags);
 	bool bAlreadyKnown = false;
 	KnownPotionKeys.Add(PotionKey, &bAlreadyKnown);
-	if (!bAlreadyKnown){
-		PendingNewPotionKeys.Add(PotionKey);
-	}
 	return !bAlreadyKnown;
 }
 
-bool UCPCodexSubsystem::HandlePotionPickedUp(const FCPItemInstance& Potion)
-{
-	// 재료(효과 없음)가 빈 키와 매칭되지 않도록 포션만 처리
-	if (!Potion.IsPotion()) return false;
-	if (PendingNewPotionKeys.Remove(MakePotionKey(Potion.CurrentEffects)) == 0) return false;
-
-	OnNewPotionPickedUp.Broadcast(Potion);
-	return true;
-}
+// bool UCPCodexSubsystem::HandlePotionPickedUp(const FCPItemInstance& Potion)
+// {
+// 	// 재료(효과 없음)가 빈 키와 매칭되지 않도록 포션만 처리
+// 	if (!Potion.IsPotion()) return false;
+// 	if (PendingNewPotionKeys.Remove(MakePotionKey(Potion.CurrentEffects)) == 0) return false;
+//
+// 	OnNewPotionPickedUp.Broadcast(Potion);
+// 	return true;
+// }
 
 bool UCPCodexSubsystem::IsPotionKnown(const TArray<FGameplayTag>& EffectTags) const
 {
