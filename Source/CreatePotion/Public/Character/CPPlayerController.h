@@ -266,6 +266,9 @@ private:
 //디버깅용 포션생성
 #pragma region DebugPotionHotkeys
 public:
+	UFUNCTION(Exec, Category = "Debug|Potion Hotkeys")
+	void TestPotion(FName Effect);
+
 	// BP에서 지정한 효과의 포션을 손에 생성한다.
 	UFUNCTION(BlueprintCallable, Category = "Debug|Potion Hotkeys")
 	void SpawnDebugPotion(UPARAM(meta = (Categories = "Potion.Effect")) const TArray<FGameplayTag>& EffectTags);

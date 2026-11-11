@@ -3,6 +3,7 @@
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "Abilities/GameplayAbilityTypes.h"
+#include "Items/Potion/GA/CPGA_Steam.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "NPC/CPQuestNPC.h"
@@ -11,6 +12,7 @@
 UCPPotionImpactComponent::UCPPotionImpactComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
+	SteamAbilityClass = UCPGA_Steam::StaticClass();
 
 	//Impact로 어떤 오브젝트틀을 검사할지
 	EffectObjectTypes.Add(UEngineTypes::ConvertToObjectType(ECC_WorldStatic));
@@ -122,10 +124,26 @@ void UCPPotionImpactComponent::ResolvePotionEffectArea(const FHitResult& HitResu
 
 	TSet<FGameplayTag> DispatchedTags;
 	DispatchedTags.Add(SlimeTag);
+	const FGameplayTag SteamTag = FGameplayTag::RequestGameplayTag(TEXT("Potion.Effect.Steam"));
 	for (const FGameplayTag& EffectTag : PotionEffectTags)
 	{
 		if (DispatchedTags.Contains(EffectTag)) continue;
 		DispatchedTags.Add(EffectTag);
+		if (EffectTag == SteamTag)
+		{
+			// Steam occupies the impact point even when no character was hit.
+			if (IsValid(SourceAbilitySystem) && SteamAbilityClass)
+			{
+				FGameplayEventData Event;
+				Event.EventTag = SteamTag;
+				Event.Instigator = ImpactInstigator;
+				Event.ContextHandle = SourceAbilitySystem->MakeEffectContext();
+				Event.ContextHandle.AddHitResult(HitResult);
+				FGameplayAbilitySpec Spec(SteamAbilityClass, 1, INDEX_NONE, GetOwner());
+				SourceAbilitySystem->GiveAbilityAndActivateOnce(Spec, &Event);
+			}
+			continue;
+		}
 		for (AActor* Target : EffectTargets)
 		{
 			if (!IsValid(Target)) continue;

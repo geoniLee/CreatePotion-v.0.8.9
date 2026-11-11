@@ -148,11 +148,9 @@ void UCPGA_PlayerEnemyExplosion::ActivateAbility(const FGameplayAbilitySpecHandl
 		bBlockedInput = true;
 	}
 	CachedInteraction = Character->FindComponentByClass<UCPInteractionComponent>();
-	bStartedAsSlime = GetAbilitySystemComponentFromActorInfo()->HasMatchingGameplayTag(FGameplayTag::RequestGameplayTag(TEXT("State.Effect.Slime")));
 	if (CachedInteraction.IsValid())
 	{
-		bOriginalInteractionBlocked = CachedInteraction->IsInteractionBlocked();
-		CachedInteraction->SetInteractionBlocked(true);
+		CachedInteraction->AddInteractionBlock(this);
 	}
 	if (ACPEnemyCharacter* Enemy = Cast<ACPEnemyCharacter>(Character))
 	{
@@ -379,13 +377,7 @@ void UCPGA_PlayerEnemyExplosion::EndAbility(const FGameplayAbilitySpecHandle Han
 			if (!bWasCancelled && !bDead && EndSFX) UGameplayStatics::PlaySoundAtLocation(this, EndSFX, Character->GetActorLocation());
 		}
 		if (bBlockedInput && CachedController.IsValid()) CachedController->SetIgnoreMoveInput(false);
-		if (CachedInteraction.IsValid())
-		{
-			// 도중에 Slime이 만료되었다면 변신 당시의 상호작용 차단을 복원하지 않는다.
-			const UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
-			const bool bSlimeExpired = bStartedAsSlime && ASC && !ASC->HasMatchingGameplayTag(FGameplayTag::RequestGameplayTag(TEXT("State.Effect.Slime")));
-			CachedInteraction->SetInteractionBlocked(bOriginalInteractionBlocked && !bSlimeExpired);
-		}
+		if (CachedInteraction.IsValid()) CachedInteraction->RemoveInteractionBlock(this);
 		if (CachedHealth.IsValid()) CachedHealth->OnDeath.RemoveDynamic(this, &UCPGA_PlayerEnemyExplosion::HandleDeath);
 	}
 	bPausedBrain = bBlockedInput = false;

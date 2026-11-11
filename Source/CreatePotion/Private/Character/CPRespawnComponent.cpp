@@ -72,6 +72,7 @@ void UCPRespawnComponent::EndPlay(
         );
     }
 
+    if (IsValid(interactionComponent)) interactionComponent->RemoveInteractionBlock(this);
     Super::EndPlay(EndPlayReason);
 }
 
@@ -95,7 +96,7 @@ void UCPRespawnComponent::HandleOwnerDeath(AActor* DamageCauser)
     }
     
     if (IsValid(interactionComponent)){
-        interactionComponent->SetInteractionBlocked(true);
+        interactionComponent->AddInteractionBlock(this);
     }
 
     if (GameOverSound && !World->GetTimerManager().IsTimerActive(RespawnTimerHandle) && OwnerCharacter->IsPlayerControlled())
@@ -223,7 +224,7 @@ bool UCPRespawnComponent::Respawn()
     HealthComponent->RestoreFullHealth();
     
     if (IsValid(interactionComponent)){
-        interactionComponent->SetInteractionBlocked(false);
+        interactionComponent->RemoveInteractionBlock(this);
     }
     
     if (RespawnSound && OwnerCharacter->IsPlayerControlled()) UGameplayStatics::PlaySound2D(this, RespawnSound);
