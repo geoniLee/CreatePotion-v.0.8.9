@@ -12,6 +12,9 @@ namespace
 	// FNV-1a 32bit 상수값
 	constexpr uint32 FieldFNV32OffsetBasis = 2166136261u;
 	constexpr uint32 FieldFNV32Prime = 16777619u;
+	
+	// 스포너의 겹침 검사가 쓰는 스폰 차단 채널(CPResourceSpawner.cpp의 SPAWN_BLOCK_CHANNEL과 같은 값)
+	constexpr ECollisionChannel FieldSpawnBlockChannel = ECC_GameTraceChannel2;
 }
 
 ACPInstancedFieldResource::ACPInstancedFieldResource()
@@ -98,6 +101,7 @@ void ACPInstancedFieldResource::HandleNodeHarvested(const FCPResourceNodeKey& Ke
 	Slot.ActiveActor.Reset();
 	Slot.bDepleted = true;
 	SetInstanceHidden(Slot, true);
+	SetSpawnBlocker(Slot, true);
 	DepletedSlots.Add(*ArrayIndex);
 }
 
@@ -111,9 +115,10 @@ void ACPInstancedFieldResource::HandleTimeChanged(int64 Time)
 	{
 		FCPInstancedResourceSlot& Slot = Slots[*It];
 
-		if (!StateSubsystem->IsReady(Slot.Key)) continue;
+		if (!StateSubsystem->IsReady(Slot.Key) || IsRespawnBlocked(Slot)) continue;
 
 		Slot.bDepleted = false;
+		SetSpawnBlocker(Slot, false);
 		SetInstanceHidden(Slot, false);
 		It.RemoveCurrent();
 	}
@@ -172,6 +177,7 @@ void ACPInstancedFieldResource::BuildSlots()
 				{
 					Slots[ArrayIndex].bDepleted = true;
 					SetInstanceHidden(Slots[ArrayIndex], true);
+					SetSpawnBlocker(Slots[ArrayIndex], true);
 					DepletedSlots.Add(ArrayIndex);
 				}
 			}
@@ -251,6 +257,57 @@ void ACPInstancedFieldResource::SetInstanceHidden(const FCPInstancedResourceSlot
 	}
 
 	Component->UpdateInstanceTransform(Slot.InstanceIndex, Transform, true, true, true);
+}
+
+void ACPInstancedFieldResource::SetSpawnBlocker(FCPInstancedResourceSlot& Slot, bool bEnabled)
+{
+	if (!bEnabled)
+	{
+		if (UStaticMeshComponent* Blocker = Slot.SpawnBlocker.Get())
+		{
+			Blocker->DestroyComponent();
+		}
+
+		Slot.SpawnBlocker.Reset();
+		return;
+	}
+
+	if (Slot.SpawnBlocker.IsValid()) return;
+
+	const UInstancedStaticMeshComponent* Source = Slot.Component.Get();
+	UStaticMesh* MeshAsset = Source ? Source->GetStaticMesh() : nullptr;
+	if (!MeshAsset) return;
+
+	UStaticMeshComponent* Blocker = NewObject<UStaticMeshComponent>(this);
+	Blocker->SetMobility(EComponentMobility::Movable);
+	Blocker->SetStaticMesh(MeshAsset);
+	Blocker->SetVisibility(false);
+	Blocker->SetCastShadow(false);
+	Blocker->SetCanEverAffectNavigation(false);
+	Blocker->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Blocker->SetCollisionObjectType(ECC_WorldStatic);
+	Blocker->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Blocker->SetCollisionResponseToChannel(FieldSpawnBlockChannel, ECR_Block);
+	Blocker->SetupAttachment(SceneRoot);
+	Blocker->RegisterComponent();
+	Blocker->SetWorldTransform(Slot.WorldTransform);
+
+	Slot.SpawnBlocker = Blocker;
+}
+
+bool ACPInstancedFieldResource::IsRespawnBlocked(const FCPInstancedResourceSlot& Slot) const
+{
+	const UInstancedStaticMeshComponent* Component = Slot.Component.Get();
+	const UStaticMesh* MeshAsset = Component ? Component->GetStaticMesh() : nullptr;
+	if (!MeshAsset) return false;
+
+	const FBoxSphereBounds Bounds = MeshAsset->GetBounds().TransformBy(Slot.WorldTransform);
+
+	return GetWorld()->OverlapAnyTestByObjectType(
+		Bounds.Origin,
+		FQuat::Identity,
+		FCollisionObjectQueryParams(ECC_Pawn),
+		FCollisionShape::MakeSphere(Bounds.SphereRadius + RespawnClearance));
 }
 
 int32 ACPInstancedFieldResource::MakeSlotIndex(const FVector& Location) const

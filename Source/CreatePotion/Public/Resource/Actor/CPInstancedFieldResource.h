@@ -28,6 +28,9 @@ struct FCPInstancedResourceSlot
 
 	// 현재 인스턴스를 대신하고 있는 풀 액터
 	TWeakObjectPtr<ACPResourceNodeActor> ActiveActor;
+	
+	// 고갈된 동안 이 자리에 다른 채집물이 스폰되지 않게 막는 숨김 충돌체
+	TWeakObjectPtr<UStaticMeshComponent> SpawnBlocker;
 
 	// 채집되어 리스폰을 기다리는 중인지
 	bool bDepleted = false;
@@ -69,6 +72,12 @@ private:
 
 	// ISM 인스턴스를 스케일 0으로 숨기거나 원래 트랜스폼으로 복원
 	void SetInstanceHidden(const FCPInstancedResourceSlot& Slot, bool bHidden) const;
+	
+	// 고갈된 자리의 스폰 차단 충돌체를 만들거나 제거
+	void SetSpawnBlocker(FCPInstancedResourceSlot& Slot, bool bEnabled);
+	
+	// 리스폰 자리에 Pawn이 있어 복원을 미뤄야 하는지
+	bool IsRespawnBlocked(const FCPInstancedResourceSlot& Slot) const;
 
 	// 인스턴스 위치를 격자로 양자화해 슬롯 번호로 변환
 	int32 MakeSlotIndex(const FVector& Location) const;
@@ -105,9 +114,13 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Resource", meta = (ClampMin = "0.05"))
 	float UpdateInterval = 0.25f;
 
-	// 슬롯 번호 계산에 쓰는 위치 격자 크기(cm)
+	// 슬롯 번호 계산에 쓰는 위치 격자 크기
 	UPROPERTY(EditAnywhere, Category = "Resource", meta = (ClampMin = "1"))
 	float KeyGridSize = 50.f;
+	
+	// 리스폰 검사 시 메시 경계에 더하는 여유 거리
+	UPROPERTY(EditAnywhere, Category = "Resource", meta = (ClampMin = "0"))
+	float RespawnClearance = 100.f;
 
 	// 상태 키의 SpawnerId로 쓰는 필드 고유 Id
 	UPROPERTY(VisibleAnywhere, Category = "Resource")
