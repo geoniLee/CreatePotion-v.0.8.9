@@ -19,6 +19,7 @@
 #include "InputMappingContext.h"
 #include "Resource/Component/CPHarvestComponent.h"
 #include "UnrealClient.h"
+#include "Character/Animation/CPAnimNotify_ToolHarvestHit.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
 UCPToolHarvestComponent::UCPToolHarvestComponent()
@@ -78,29 +79,16 @@ bool UCPToolHarvestComponent::BindInputIfNeeded()
     }
     
     if (!PC || !PC->IsLocalController() || !Input || !Subsystem) return false;
-    
     if (BoundInput.IsValid()) return true;
-    
+
     BoundController = PC;
     BoundInput = Input;
     BoundSubsystem = Subsystem;
     SelectContext = NewObject<UInputMappingContext>(this);
-    AttackContext = NewObject<UInputMappingContext>(this);
-    AttackAction = NewObject<UInputAction>(this);
-    AttackAction->ValueType = EInputActionValueType::Boolean;
-    AttackAction->bConsumeInput = true;
-    AttackContext->MapKey(AttackAction, EKeys::LeftMouseButton);
-    BindingHandles.Add(Input->BindAction(AttackAction, ETriggerEvent::Started,
-        this, &UCPToolHarvestComponent::AttackPressed).GetHandle());
-    BindingHandles.Add(Input->BindAction(AttackAction, ETriggerEvent::Completed,
-        this, &UCPToolHarvestComponent::AttackReleased).GetHandle());
-    BindingHandles.Add(Input->BindAction(AttackAction, ETriggerEvent::Canceled,
-        this, &UCPToolHarvestComponent::AttackReleased).GetHandle());
     
     for (int32 Index = 0; Index < Tools.Num(); ++Index)
     {
         if (!Tools[Index].EquipKey.IsValid()) continue;
-        
         UInputAction* Action = NewObject<UInputAction>(this);
         Action->ValueType = EInputActionValueType::Boolean;
         Action->bConsumeInput = true;
@@ -111,17 +99,13 @@ bool UCPToolHarvestComponent::BindInputIfNeeded()
     }
     
     Subsystem->AddMappingContext(SelectContext, 20);
-    
     return true;
 }
 
 void UCPToolHarvestComponent::ReleaseInput()
 {
     if (UEnhancedInputLocalPlayerSubsystem* Subsystem = BoundSubsystem.Get())
-    {
         if (SelectContext) Subsystem->RemoveMappingContext(SelectContext);
-        if (AttackContext) Subsystem->RemoveMappingContext(AttackContext);
-    }
     
     if (UEnhancedInputComponent* Input = BoundInput.Get())
         for (uint32 Handle : BindingHandles) Input->RemoveBindingByHandle(Handle);
@@ -129,23 +113,9 @@ void UCPToolHarvestComponent::ReleaseInput()
     BindingHandles.Reset();
     SelectActions.Reset();
     SelectContext = nullptr;
-    AttackContext = nullptr;
-    AttackAction = nullptr;
     BoundController.Reset();
     BoundInput.Reset();
     BoundSubsystem.Reset();
-    bAttackMappingAdded = false;
-}
-
-void UCPToolHarvestComponent::SetAttackMapping(bool bEnabled)
-{
-    UEnhancedInputLocalPlayerSubsystem* Subsystem = BoundSubsystem.Get();
-    if (!Subsystem || !AttackContext || bEnabled == bAttackMappingAdded) return;
-    
-    bAttackMappingAdded = bEnabled;
-    if (bEnabled) Subsystem->AddMappingContext(AttackContext, 30);
-    
-    else Subsystem->RemoveMappingContext(AttackContext);
 }
 
 void UCPToolHarvestComponent::SelectTool(int32 Index)
@@ -167,79 +137,65 @@ void UCPToolHarvestComponent::SelectTool(int32 Index)
     ToolMesh->AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Tool.Socket);
     ToolMesh->SetStaticMesh(Tool.Mesh);
     ToolMesh->SetHiddenInGame(false);
-    SetAttackMapping(true);
 }
 
-void UCPToolHarvestComponent::AttackPressed()
+bool UCPToolHarvestComponent::TryStartSwing(UCPHarvestComponent* Target)
 {
-    if (bRequireRelease || !HasEquippedTool() || !CanOperate()) return;
-    
-    bAttackHeld = true;
-    TryStartSwing();
-}
-
-void UCPToolHarvestComponent::AttackReleased()
-{
-    bAttackHeld = false;
-    bRequireRelease = false;
-}
-
-void UCPToolHarvestComponent::TryStartSwing()
-{
-    if (!bAttackHeld || IsSwinging() || !Tools.IsValidIndex(EquippedIndex) || !CanOperate()
-       || GetWorld()->GetTimeSeconds() < NextSwingAt) return;
+    if (!bAttackHeld || IsSwinging() || !CanUseToolOn(Target)
+        || GetWorld()->GetTimeSeconds() < NextSwingAt) return false;
 
     const FCPToolHarvestEquipment Tool = Tools[EquippedIndex];
-    const UCPInteractionComponent* Interaction = GetOwner()->FindComponentByClass<UCPInteractionComponent>();
-    AActor* TargetActor = Interaction ? Interaction->GetCurrentTarget() : nullptr;
-    UCPHarvestComponent* Harvest = IsValid(TargetActor)
-        ? TargetActor->FindComponentByClass<UCPHarvestComponent>() : nullptr;
-    if (!CanUseToolOn(Harvest))
-    {
-        bAttackHeld = false;
-        return;
-    }
-
+    float HitTime = 0.f;
+    
+    if (!FindHitNotifyTime(Tool.Montage, HitTime)) return false;
     ACharacter* Character = Cast<ACharacter>(GetOwner());
     USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
     UAnimInstance* Anim = Mesh ? Mesh->GetAnimInstance() : nullptr;
-    if (!Anim || !Tool.Montage)
-    {
-        bAttackHeld = false;
-        return;
-    }
+    if (!Anim) return false;
 
-    const TWeakObjectPtr<UCPHarvestComponent> SelectedTarget(Harvest);
-    const uint32 SelectedRevision = Harvest->GetResourceRevision();
+    const TWeakObjectPtr<UCPHarvestComponent> SelectedTarget(Target);
+    const uint32 SelectedRevision = Target->GetResourceRevision();
     const float Duration = Anim->Montage_Play(Tool.Montage, 1.f,
         EMontagePlayReturnType::MontageLength, 0.f, false);
     FAnimMontageInstance* Instance = Anim->GetActiveInstanceForMontage(Tool.Montage);
-    if (Duration <= 0.f || !Instance)
-    {
-        bAttackHeld = false;
-        return;
-    }
+    
+    if (Duration <= 0.f || !Instance) return false;
 
     SwingTarget = SelectedTarget;
     SwingTargetRevision = SelectedRevision;
     SwingMesh = Mesh;
     SwingAnim = Anim;
     MontageInstanceId = Instance->GetInstanceID();
+    SwingHitTime = HitTime;
     bHitConsumed = false;
+    bUseProgressActive = true;
     NextSwingAt = GetWorld()->GetTimeSeconds() + Tool.RepeatInterval;
     SwingDeadline = GetWorld()->GetTimeSeconds() + Duration + 2.;
     FOnMontageBlendingOutStarted BlendDelegate;
     BlendDelegate.BindUObject(this, &UCPToolHarvestComponent::HandleSwingBlendOut, MontageInstanceId);
     Anim->Montage_SetBlendingOutDelegate(BlendDelegate, Tool.Montage);
+
+    const int32 StartedId = MontageInstanceId;
+    OnToolUseStarted.Broadcast();
+    
+    if (MontageInstanceId != StartedId) return false;
+    
+    OnToolUseProgress.Broadcast(0.f);
+    return MontageInstanceId == StartedId;
 }
 
 void UCPToolHarvestComponent::HandleSwingBlendOut(UAnimMontage* Montage, bool bInterrupted, int32 InstanceId)
 {
     if (InstanceId != MontageInstanceId) return;
-    
     bHitConsumed = true;
+    if (bInterrupted) { CancelSwing(); return; }
     
-    if (bInterrupted) CancelSwing();
+    if (bUseProgressActive)
+    {
+        bAttackHeld = false;
+        EndUseProgress(false);
+        UE_LOG(LogTemp, Warning, TEXT("Tool montage ended its hit window without applying the hit."));
+    }
 }
 
 void UCPToolHarvestComponent::CancelSwing()
@@ -248,23 +204,25 @@ void UCPToolHarvestComponent::CancelSwing()
     bRequireRelease = true;
     bHitConsumed = true;
     const int32 OldId = MontageInstanceId;
+    UAnimInstance* Anim = SwingAnim.Get();
     MontageInstanceId = INDEX_NONE;
     SwingTarget.Reset();
     SwingTargetRevision = 0;
+    SwingMesh.Reset();
+    SwingAnim.Reset();
+    SwingHitTime = 0.f;
     
-    if (UAnimInstance* Anim = SwingAnim.Get())
+    if (Anim)
         if (FAnimMontageInstance* Instance = Anim->GetMontageInstanceForID(OldId))
             Instance->Stop(FAlphaBlend(0.1f), true);
     
-    SwingMesh.Reset();
-    SwingAnim.Reset();
+    EndUseProgress(false);
 }
 
 void UCPToolHarvestComponent::UnequipTool()
 {
     CancelSwing();
     EquippedIndex = INDEX_NONE;
-    SetAttackMapping(false);
     
     if (ToolMesh) { ToolMesh->SetHiddenInGame(true); ToolMesh->SetStaticMesh(nullptr); }
 }
@@ -275,28 +233,24 @@ void UCPToolHarvestComponent::TickComponent(float DeltaTime, ELevelTick TickType
     Super::TickComponent(DeltaTime, TickType, TickFunction);
     
     if (!BindInputIfNeeded()) return;
-    
-    APlayerController* PC = BoundController.Get();
-    
     if (!CanOperate()) { CancelSwing(); return; }
-    
     if (HasMovementInputOrMotion())
     {
         if (IsSwinging() || bAttackHeld) CancelSwing();
         return;
     }
     
-    if (!PC->IsInputKeyDown(EKeys::LeftMouseButton))
+    const UCPInteractionComponent* Interaction = GetOwner()->FindComponentByClass<UCPInteractionComponent>();
+    if (!Interaction || !Interaction->IsInteractionInputHeld())
     {
         bRequireRelease = false;
         bAttackHeld = false;
     }
-    
+
     if (IsSwinging())
     {
         UAnimInstance* Anim = SwingAnim.Get();
         FAnimMontageInstance* Instance = Anim ? Anim->GetMontageInstanceForID(MontageInstanceId) : nullptr;
-        
         if (!Instance)
         {
             MontageInstanceId = INDEX_NONE;
@@ -304,18 +258,29 @@ void UCPToolHarvestComponent::TickComponent(float DeltaTime, ELevelTick TickType
             SwingAnim.Reset();
             SwingTarget.Reset();
             SwingTargetRevision = 0;
+            SwingHitTime = 0.f;
+            if (bUseProgressActive)
+            {
+                bAttackHeld = false;
+                EndUseProgress(false);
+            }
         }
-        
-        else if (Instance->IsStopped())
+        else
         {
-            bHitConsumed = true;
-            // 정상 블렌드아웃도 IsStopped이므로 인스턴스 소멸까지 반복 대기.
+            if (Instance->IsStopped()) bHitConsumed = true;
+            if (bUseProgressActive && !Instance->IsStopped())
+                OnToolUseProgress.Broadcast(GetUseProgress());
+            if (IsSwinging() && GetWorld()->GetTimeSeconds() > SwingDeadline) CancelSwing();
         }
-        
-        if (GetWorld()->GetTimeSeconds() > SwingDeadline && IsSwinging()) CancelSwing();
     }
-    
-    TryStartSwing();
+
+    if (bAttackHeld && !IsSwinging() && GetWorld()->GetTimeSeconds() >= NextSwingAt)
+    {
+        AActor* TargetActor = Interaction ? Interaction->GetCurrentTarget() : nullptr;
+        UCPHarvestComponent* Target = IsValid(TargetActor)
+            ? TargetActor->FindComponentByClass<UCPHarvestComponent>() : nullptr;
+        if (!TryStartSwing(Target)) bAttackHeld = false;
+    }
 }
 
 void UCPToolHarvestComponent::ApplySwingHit(USkeletalMeshComponent* SourceMesh, int32 SourceInstanceId)
@@ -323,40 +288,124 @@ void UCPToolHarvestComponent::ApplySwingHit(USkeletalMeshComponent* SourceMesh, 
     if (!IsSwinging() || SourceInstanceId != MontageInstanceId || SourceMesh != SwingMesh.Get()
         || bHitConsumed || !Tools.IsValidIndex(EquippedIndex) || !CanOperate()) return;
     
-    if (HasMovementInputOrMotion())
-    {
-        CancelSwing();
-        return;
-    }
-
+    if (HasMovementInputOrMotion()) { CancelSwing(); return; }
+    
     UAnimInstance* Anim = SwingAnim.Get();
     FAnimMontageInstance* Instance = Anim ? Anim->GetMontageInstanceForID(MontageInstanceId) : nullptr;
     if (!Instance || Instance->IsStopped()) return;
 
     bHitConsumed = true;
     UCPHarvestComponent* Harvest = SwingTarget.Get();
-    if (!IsValid(Harvest) || Harvest->GetResourceRevision() != SwingTargetRevision) return;
-
+    if (!IsValid(Harvest) || Harvest->GetResourceRevision() != SwingTargetRevision)
+    {
+        bAttackHeld = false;
+        EndUseProgress(false);
+        return;
+    }
+    
     const FCPToolHarvestEquipment Tool = Tools[EquippedIndex];
     const UCPInteractionComponent* Interaction = GetOwner()->FindComponentByClass<UCPInteractionComponent>();
     if (!Interaction || !Interaction->CanReachToolTarget(Harvest->GetOwner(), Tool.Reach)
-        || !Harvest->CanReceiveToolHit(Tool.Tool, Tool.Damage)) return;
+        || !Harvest->CanReceiveToolHit(Tool.Tool, Tool.Damage))
+    {
+        bAttackHeld = false;
+        EndUseProgress(false);
+        return;
+    }
 
-    Harvest->ApplyToolHit(GetOwner(), Tool.Tool, Tool.Damage);
+    const int32 HitInstanceId = MontageInstanceId;
+    // 손에 든 도구 메시 중심을 기준으로 채집물 표면의 타격 지점을 찾는다
+    const FVector ImpactFrom = ToolMesh ? ToolMesh->Bounds.Origin : GetOwner()->GetActorLocation();
+    const bool bApplied = Harvest->ApplyToolHit(GetOwner(), Tool.Tool, Tool.Damage, ImpactFrom);
+    
+    if (MontageInstanceId != HitInstanceId) return;
+    if (!bApplied) bAttackHeld = false;
+    if (bApplied && bUseProgressActive) OnToolUseProgress.Broadcast(1.f);
+    if (MontageInstanceId == HitInstanceId) EndUseProgress(bApplied);
+}
+
+bool UCPToolHarvestComponent::BeginToolInteraction(UCPHarvestComponent* Target)
+{
+    if (IsSwinging() || bAttackHeld || !BindInputIfNeeded() || bRequireRelease) return false;
+    if (Tools.IsValidIndex(EquippedIndex))
+    {
+        float HitTime = 0.f;
+        if (!FindHitNotifyTime(Tools[EquippedIndex].Montage, HitTime))
+        {
+            UE_LOG(LogTemp, Warning, TEXT("Tool montage needs exactly one direct ToolHarvestHit notify."));
+            return false;
+        }
+    }
+    
+    bAttackHeld = true;
+    if (!TryStartSwing(Target)) { bAttackHeld = false; return false; }
+    return true;
+}
+
+void UCPToolHarvestComponent::ReleaseToolInteraction()
+{
+    bAttackHeld = false;
+    bRequireRelease = false;
+}
+
+void UCPToolHarvestComponent::CancelToolInteraction()
+{
+    CancelSwing();
+}
+
+float UCPToolHarvestComponent::GetUseProgress() const
+{
+    if (!bUseProgressActive || SwingHitTime <= 0.f) return 0.f;
+    UAnimInstance* Anim = SwingAnim.Get();
+    FAnimMontageInstance* Instance = Anim ? Anim->GetMontageInstanceForID(MontageInstanceId) : nullptr;
+    
+    return Instance ? FMath::Clamp(Instance->GetPosition() / SwingHitTime, 0.f, 0.99f) : 0.f;
+}
+
+bool UCPToolHarvestComponent::FindHitNotifyTime(const UAnimMontage* Montage, float& OutTime) const
+{
+    OutTime = 0.f;
+    if (!IsValid(Montage)) return false;
+    
+    int32 Count = 0;
+    
+    for (const FAnimNotifyEvent& Event : Montage->Notifies)
+    {
+        if (!IsValid(Cast<UCPAnimNotify_ToolHarvestHit>(Event.Notify))) continue;
+        ++Count;
+        
+        const float Time = Event.GetTriggerTime();
+        if (Count > 1 || !FMath::IsFinite(Time) || Time <= 0.f
+            || Time >= Montage->GetPlayLength()
+            || !FMath::IsFinite(Event.NotifyTriggerChance) || Event.NotifyTriggerChance < 1.f) return false;
+        OutTime = Time;
+    }
+    
+    return Count == 1;
+}
+
+void UCPToolHarvestComponent::EndUseProgress(bool bApplied)
+{
+    if (!bUseProgressActive) return;
+    bUseProgressActive = false;
+    OnToolUseFinished.Broadcast(bApplied);
 }
 
 bool UCPToolHarvestComponent::CanUseToolOn(const UCPHarvestComponent* Target) const
 {
     if (!IsValid(Target) || !Tools.IsValidIndex(EquippedIndex)
-    || !CanOperate() || HasMovementInputOrMotion()) return false;
-
+        || !CanOperate() || HasMovementInputOrMotion()) return false;
+    
     const FCPToolHarvestEquipment& Tool = Tools[EquippedIndex];
     const ACharacter* Character = Cast<ACharacter>(GetOwner());
     const USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
+    float HitTime = 0.f;
+    
     if (!IsValid(Mesh) || !Mesh->GetAnimInstance() || !IsValid(Tool.Mesh)
         || !IsValid(Tool.Montage) || !Mesh->DoesSocketExist(Tool.Socket)
-        || !FMath::IsFinite(Tool.RepeatInterval) || Tool.RepeatInterval <= 0.f) return false;
-
+        || !FMath::IsFinite(Tool.RepeatInterval) || Tool.RepeatInterval <= 0.f
+        || !FindHitNotifyTime(Tool.Montage, HitTime)) return false;
+    
     const UCPInteractionComponent* Interaction = GetOwner()->FindComponentByClass<UCPInteractionComponent>();
     return Interaction && Target->CanReceiveToolHit(Tool.Tool, Tool.Damage)
         && Interaction->CanReachToolTarget(Target->GetOwner(), Tool.Reach);

@@ -32,7 +32,7 @@ class CREATEPOTION_API UCPTutorialComponent : public UCPInteractableComponent
 public:
 	UCPTutorialComponent();
 
-	virtual bool CanInteract() const override;
+	virtual bool CanInteract(AActor* Interactor) const override;
 	virtual bool TryInteract(AActor* Interactor) override;
 
 protected:

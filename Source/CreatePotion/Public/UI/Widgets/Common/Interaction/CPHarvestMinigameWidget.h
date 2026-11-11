@@ -5,27 +5,19 @@
 #include "UI/Widgets/Base/CPBaseFixedWidget.h"
 #include "CPHarvestMinigameWidget.generated.h"
 
-class UCanvasPanel;
-class UBorder;
-class UTextBlock;
-
-UCLASS()
+// 미니게임 표시 데이터를 WBP에 전달
+UCLASS(Abstract, Blueprintable)
 class CREATEPOTION_API UCPHarvestMinigameWidget : public UCPBaseFixedWidget
 {
 	GENERATED_BODY()
 	
 public:
 	void UpdateView(const FCPHarvestSessionView& View);
-	
+
 protected:
-	virtual void NativeOnInitialized() override;
+	UFUNCTION(BlueprintImplementableEvent, Category="Harvest|View")
+	void ReceiveView(const FCPHarvestSessionView& View);
 	
-private:
-	UPROPERTY(Transient) TObjectPtr<UCanvasPanel> Canvas;
-	UPROPERTY(Transient) TObjectPtr<UBorder> Track;
-	UPROPERTY(Transient) TObjectPtr<UBorder> Zone;
-	UPROPERTY(Transient) TObjectPtr<UBorder> MinigameCursor;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> Title;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> Status;
-	UPROPERTY(Transient) TObjectPtr<UTextBlock> SequenceText;
+	UPROPERTY(BlueprintReadOnly, Category="Harvest|View")
+	FCPHarvestSessionView CurrentView;
 };
