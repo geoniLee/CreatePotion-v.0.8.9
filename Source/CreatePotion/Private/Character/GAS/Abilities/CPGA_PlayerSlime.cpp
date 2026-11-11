@@ -65,8 +65,7 @@ void UCPGA_PlayerSlime::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	CachedInteraction = Character->FindComponentByClass<UCPInteractionComponent>();
 	if (CachedInteraction.IsValid())
 	{
-		bOriginalInteractionBlocked = CachedInteraction->IsInteractionBlocked();
-		CachedInteraction->SetInteractionBlocked(true);
+		CachedInteraction->AddInteractionBlock(this);
 	}
 
 	TArray<UMeshComponent*> Meshes;
@@ -146,7 +145,7 @@ void UCPGA_PlayerSlime::EndAbility(const FGameplayAbilitySpecHandle Handle, cons
 		if (Mesh.IsValid()) Mesh->SetHiddenInGame(false);
 	}
 	HiddenMeshes.Reset();
-	if (CachedInteraction.IsValid()) CachedInteraction->SetInteractionBlocked(bOriginalInteractionBlocked);
+	if (CachedInteraction.IsValid()) CachedInteraction->RemoveInteractionBlock(this);
 	if (CachedHealth.IsValid()) CachedHealth->OnDeath.RemoveDynamic(this, &UCPGA_PlayerSlime::HandlePlayerDeath);
 	CachedInteraction.Reset();
 	CachedHealth.Reset();

@@ -55,8 +55,9 @@ public:
     }
     void TryInteract();
 	// 차단 시 진행 중인 시간형 상호작용 취소 및 선택 대상 해제
-	void SetInteractionBlocked(bool bBlocked);
-	bool IsInteractionBlocked() const { return bInteractionBlocked; }
+	void AddInteractionBlock(UObject* Source);
+	void RemoveInteractionBlock(UObject* Source);
+	bool IsInteractionBlocked() const;
 	
 	// 채집 세션 관련
 	bool TryStartCustomSessionFromKey(FKey Key);
@@ -161,7 +162,7 @@ public:
 	
 private:
 	void PerformTrace(); // 타이머로 주기 실행
-	bool bInteractionBlocked = false;
+	TArray<TWeakObjectPtr<UObject>> InteractionBlockers;
 	
 	// 상호작용 보완 함수들
 	AActor* SelectBestInteractionTarget(const TArray<FHitResult>& InteractionHits, const FVector& CameraLocation, const FVector& CameraForward) const;

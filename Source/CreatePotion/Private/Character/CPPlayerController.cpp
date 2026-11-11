@@ -855,6 +855,14 @@ void ACPPlayerController::HandleHeldPropChanged(ACPThrowablePropBase* HeldProp)
 	}
 }
 
+void ACPPlayerController::TestPotion(FName Effect)
+{
+#if !UE_BUILD_SHIPPING
+	const FGameplayTag Tag = FGameplayTag::RequestGameplayTag(FName(FString(TEXT("Potion.Effect.")) + Effect.ToString()), false);
+	if (Tag.IsValid()) SpawnDebugPotion({Tag});
+#endif
+}
+
 void ACPPlayerController::SpawnDebugPotion(const TArray<FGameplayTag>& EffectTags)
 {
 	UWorld* World = GetWorld();

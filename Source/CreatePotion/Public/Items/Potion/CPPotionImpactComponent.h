@@ -10,6 +10,7 @@
 class AActor;
 class APawn;
 class UAbilitySystemComponent;
+class UCPGA_Steam;
 
 // 포션의 첫 충돌 지점에서 효과 범위를 한 번 검사하고 대상 ASC에 효과 Gameplay Event를 전달한다.
 // Potion Actor 연결 순서: SetPotionEffectTags -> EnableImpactProcessing -> TryTriggerPotionImpact.
@@ -46,6 +47,9 @@ public:
 	// 효과 범위 검사에 포함할 Collision Object Type 목록이다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Potion|Impact")
 	TArray<TEnumAsByte<EObjectTypeQuery>> EffectObjectTypes;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Potion|Impact")
+	TSubclassOf<UCPGA_Steam> SteamAbilityClass;
 
 	//충돌처리 가능한지 묻는 함수
 	UFUNCTION(BlueprintPure, Category = "Potion|Impact|State")

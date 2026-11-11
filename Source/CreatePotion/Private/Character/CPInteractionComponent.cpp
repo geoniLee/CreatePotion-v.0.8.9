@@ -108,6 +108,7 @@ void UCPInteractionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		GetWorld()->GetTimerManager().ClearTimer(IMCBindingTimerHandle);
 	}
 	
+	InteractionBlockers.Reset();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -129,7 +130,7 @@ float UCPInteractionComponent::GetInteractionFacingRotationSpeed() const
 void UCPInteractionComponent::PerformTrace()
 {
 	if (IsCustomSessionActive()) return;
-	if (bInteractionBlocked) return;
+	if (IsInteractionBlocked()) return;
 	if (!IsValid(Camera) || !IsValid(GetOwner()))
     {
 		UpdateCurrentTarget(nullptr);
@@ -286,10 +287,24 @@ void UCPInteractionComponent::PerformTrace()
 	UpdateCurrentTarget(BestTarget);
 }
 
-void UCPInteractionComponent::SetInteractionBlocked(bool bBlocked)
+bool UCPInteractionComponent::IsInteractionBlocked() const
 {
-	bInteractionBlocked = bBlocked;
-	if (!bBlocked) return;
+	return InteractionBlockers.ContainsByPredicate([](const TWeakObjectPtr<UObject>& Source) { return Source.IsValid(); });
+}
+
+void UCPInteractionComponent::RemoveInteractionBlock(UObject* Source)
+{
+	InteractionBlockers.RemoveAllSwap([Source](const TWeakObjectPtr<UObject>& Entry) { return !Entry.IsValid() || Entry.Get() == Source; });
+}
+
+void UCPInteractionComponent::AddInteractionBlock(UObject* Source)
+{
+	if (!IsValid(Source)) return;
+	InteractionBlockers.RemoveAllSwap([](const TWeakObjectPtr<UObject>& Entry) { return !Entry.IsValid(); });
+
+	const bool bAlreadyBlocked = !InteractionBlockers.IsEmpty();
+	InteractionBlockers.AddUnique(Source);
+	if (bAlreadyBlocked) return;
 	
 	if (UCPToolHarvestComponent* Tool = GetOwner()->FindComponentByClass<UCPToolHarvestComponent>())
 		Tool->CancelToolInteraction();
@@ -308,7 +323,7 @@ void UCPInteractionComponent::TryInteract()
         if (Tool->IsSwinging()) return;
 
 	// 시간형 상호작용 실행중엔 상호작용 Try 하지 않음
-	if (bInteractionBlocked || IsCustomSessionActive()
+	if (IsInteractionBlocked() || IsCustomSessionActive()
 		|| InteractingTarget.IsValid() || !CurrentTarget.IsValid()) return;
 
 	AActor* Target = CurrentTarget.Get();
@@ -970,7 +985,7 @@ void UCPInteractionComponent::TryBindInputMappingContext()
 
 bool UCPInteractionComponent::TryStartCustomSessionFromKey(FKey Key)
 {
-    if (bInteractionBlocked || IsCustomSessionActive() || InteractingTarget.IsValid()
+    if (IsInteractionBlocked() || IsCustomSessionActive() || InteractingTarget.IsValid()
         || !Key.IsValid() || Key.IsAnalog() || Key.IsGamepadKey() || Key == EKeys::Escape) return false;
 	
     APawn* Pawn = Cast<APawn>(GetOwner());
@@ -1078,7 +1093,7 @@ bool UCPInteractionComponent::IsCustomTargetValid() const
     const ACPPlayerController* PC = SessionController.Get();
     const UCPHarvestComponent* Harvest = SessionHarvest.Get();
 	
-    if (!IsValid(Pawn) || !PC || PC->GetPawn() != Pawn || bInteractionBlocked
+    if (!IsValid(Pawn) || !PC || PC->GetPawn() != Pawn || IsInteractionBlocked()
         || !InteractingTarget.IsValid() || !Harvest
         || Harvest->GetOwner() != InteractingTarget.Get()
         || Harvest->GetResourceRevision() != SessionResourceRevision
@@ -1350,7 +1365,7 @@ void UCPInteractionComponent::FinishCustomSession(FCPInteractionResult Result, b
             ResolvingMontage = Montage;
             ResolvingMontageInstanceId = Instance->GetInstanceID();
         	
-            if (bNotify && !bInteractionBlocked && SessionController.IsValid()
+            if (bNotify && !IsInteractionBlocked() && SessionController.IsValid()
                 && SessionController->GetPawn() == GetOwner())
             {
                 bWaitingForHarvestMontage = true;
@@ -1447,7 +1462,7 @@ void UCPInteractionComponent::UpdateResolvingHarvestMontage()
 	
 	if (!IsValid(GetOwner()) || !PC || PC->GetPawn() != GetOwner() || !World
 		|| !Input.IsValid() || !Input->IsViewportFocused() || World->IsPaused()
-		|| bInteractionBlocked || (Health && Health->IsDead()))
+		|| IsInteractionBlocked() || (Health && Health->IsDead()))
 	{
 		StopResolvingHarvestMontage();
 		CompleteCustomSession(true);

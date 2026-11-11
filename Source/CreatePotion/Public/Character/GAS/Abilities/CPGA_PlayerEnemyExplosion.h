@@ -115,8 +115,6 @@ private:
 	bool bOriginalGravity = false;
 	bool bOriginalCCD = false;
 	bool bOriginalNotifyHit = false;
-	bool bOriginalInteractionBlocked = false;
-	bool bStartedAsSlime = false;
 	bool bPausedBrain = false;
 	bool bBlockedInput = false;
 	bool bPrepared = false;
