@@ -112,7 +112,7 @@ bool UCPCauldronComponent::TryInteract(AActor* Interactor)
 	return true;
 }
 
-bool UCPCauldronComponent::CanInteract() const
+bool UCPCauldronComponent::CanInteract(AActor* Interactor) const
 {
 	// 슬롯 UI 방식에서는 빈 가마솥도 F키로 UI를 열 수 있어야 한다
 	if (bUseSlotUI) return true;

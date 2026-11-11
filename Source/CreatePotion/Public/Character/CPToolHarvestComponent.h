@@ -11,6 +11,13 @@ class UEnhancedInputLocalPlayerSubsystem;
 class UInputAction;
 class UInputMappingContext;
 
+// 한 번의 도구 사용 진행 표시가 시작되었음을 알림
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FCPToolUseStarted);
+// 실제 타격까지의 표시 진행률을 전달
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FCPToolUseProgress, float, Progress);
+// 이번 사용에서 실제 피해가 적용되었는지와 함께 진행 표시를 종료
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FCPToolUseFinished, bool, bApplied);
+
 USTRUCT(BlueprintType)
 struct FCPToolHarvestEquipment
 {
@@ -65,6 +72,35 @@ public:
     // 타격 Notify 인스턴스 확인 후 대상에게 피해 1회 적용
     void ApplySwingHit(USkeletalMeshComponent* SourceMesh, int32 SourceInstanceId);
     
+    // F 상호작용으로 전달된 자원을 대상으로 도구 사용을 시작
+    bool BeginToolInteraction(UCPHarvestComponent* Target);
+    
+    // F 해제 시 현재 한 번의 사용은 유지하고 반복 의도만 해제
+    void ReleaseToolInteraction();
+    
+    // 차단·종료 등 외부 요청으로 현재 사용과 반복을 취소
+    void CancelToolInteraction();
+
+    // WBP가 재연결될 때 현재 타격 진행률을 읽을 수 있게 함
+    UFUNCTION(BlueprintPure, Category="Tool|Progress")
+    float GetUseProgress() const;
+    
+    // 현재 사용의 진행 표시가 활성 상태인지 반환
+    UFUNCTION(BlueprintPure, Category="Tool|Progress")
+    bool IsUseProgressActive() const { return bUseProgressActive; }
+
+    // 도구 사용의 진행 표시를 시작
+    UPROPERTY(BlueprintAssignable, Category="Tool|Progress")
+    FCPToolUseStarted OnToolUseStarted;
+    
+    // 타격까지의 진행률을 갱신
+    UPROPERTY(BlueprintAssignable, Category="Tool|Progress")
+    FCPToolUseProgress OnToolUseProgress;
+    
+    // 정상 타격 또는 취소로 진행 표시를 끝냄
+    UPROPERTY(BlueprintAssignable, Category="Tool|Progress")
+    FCPToolUseFinished OnToolUseFinished;
+    
     // 장착한 도구로 지정 자원을 현재 사용할 수 있는지
     bool CanUseToolOn(const UCPHarvestComponent* Target) const;
 
@@ -80,12 +116,15 @@ private:
     bool BindInputIfNeeded();
     void ReleaseInput();
     void SelectTool(int32 Index);
-    void AttackPressed();
-    void AttackReleased();
-    void TryStartSwing();
+    bool TryStartSwing(UCPHarvestComponent* Target);
     void HandleSwingBlendOut(UAnimMontage* Montage, bool bInterrupted, int32 InstanceId);
     void CancelSwing();
-    void SetAttackMapping(bool bEnabled);
+    
+    // 몽타주에 직접 배치된 유일한 도구 타격 Notify 시각을 찾음
+    bool FindHitNotifyTime(const UAnimMontage* Montage, float& OutTime) const;
+    
+    // 진행 표시를 한 번만 종료하고 실제 피해 적용 여부를 알림
+    void EndUseProgress(bool bApplied);
     
     // 이동 입력·가속·실제 이동 중 하나라도 있으면 정지 채집을 차단
     bool HasMovementInputOrMotion() const;
@@ -120,8 +159,14 @@ private:
     int32 MontageInstanceId = INDEX_NONE;
     double NextSwingAt = 0.;
     double SwingDeadline = 0.;
+    
+    // 이번 몽타주 인스턴스의 실제 타격 Notify 시각
+    float SwingHitTime = 0.f;
+    
+    // 몽타주 후반부와 별개로 진행 바의 활성 수명을 관리
+    bool bUseProgressActive = false;
+    
     bool bAttackHeld = false;
     bool bRequireRelease = true;
     bool bHitConsumed = false;
-    bool bAttackMappingAdded = false;
 };

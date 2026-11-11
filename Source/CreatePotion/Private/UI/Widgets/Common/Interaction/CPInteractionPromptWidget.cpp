@@ -48,8 +48,9 @@ void UCPInteractionPromptWidget::ApplyDisplayStateColors(ECPInteractionDisplaySt
 
 	if (bUnavailable)
 	{
-		const FLinearColor UnavailableTextColor = FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("8C8C8CFF")));
-		const FLinearColor UnavailableInputKeyColor = FLinearColor(1.f, 1.f, 1.f, 0.3f);
+		const FLinearColor UnavailableTextColor = DisabledTextColor;
+		FLinearColor UnavailableInputKeyColor = DefaultInputKeyColor;
+		UnavailableInputKeyColor.A *= FMath::Clamp(DisabledInputKeyOpacity, 0.f, 1.f);
 
 		Image_InputKey->SetColorAndOpacity(UnavailableInputKeyColor);
 		TextBlock_ActorName->SetColorAndOpacity(FSlateColor(UnavailableTextColor));

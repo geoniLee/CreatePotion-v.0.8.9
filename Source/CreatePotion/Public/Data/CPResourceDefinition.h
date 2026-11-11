@@ -35,6 +35,26 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Presentation|Special")
 	TObjectPtr<UNiagaraSystem> SpecialIdleFX;
 	
+	// 캐릭터 통과 막을지
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Presentation")
+	bool bBlockPawn = false;
+	
+	// 도구로 칠 때 타격 지점에 생성할 이펙트(나무 조각, 돌가루 등)
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Presentation|Tool")
+	TObjectPtr<UNiagaraSystem> ToolHitFX;
+
+	// 도구로 칠 때 재생할 소리
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Presentation|Tool")
+	TObjectPtr<USoundBase> ToolHitSound;
+
+	// 체력이 0이 되어 채집될 때 이펙트(비우면 ToolHitFX 사용)
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Presentation|Tool")
+	TObjectPtr<UNiagaraSystem> ToolBreakFX;
+
+	// 체력이 0이 되어 채집될 때 소리(비우면 ToolHitSound 사용)
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Presentation|Tool")
+	TObjectPtr<USoundBase> ToolBreakSound;
+	
 	// 특수 채집물 채집 방식
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Harvest|Special")
 	TArray<TObjectPtr<UCPHarvestProfile>> SpecialHarvestProfiles;

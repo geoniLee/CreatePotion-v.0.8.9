@@ -62,6 +62,9 @@ public:
 	bool TryStartCustomSessionFromKey(FKey Key);
 	void RouteCustomSessionInput(const FCPInteractionInput& Input);
 	
+	// 기존 InteractAction의 실제 입력 유지 여부를 도구 반복에 제공
+	bool IsInteractionInputHeld() const;
+	
 	UFUNCTION(BlueprintCallable, Category="Interaction|Harvest")
 	void CancelCustomSession(ECPInteractionEndReason Reason = ECPInteractionEndReason::Interrupted);
 
@@ -193,6 +196,12 @@ private:
 	void CompleteCustomSession(bool bNotify);
 	void UpdateResolvingHarvestMontage();
 	void StopResolvingHarvestMontage();
+	
+	// 상호작용 키 해제 시 도구 반복만 중단
+	void HandleInteractionReleased();
+	
+	// 도구 사거리·시야 판정용: From에서 가장 가까운 대상 충돌면 위치(충돌 바디가 없으면 포커스 위치)
+	FVector GetToolReachPoint(const AActor* Target, const FVector& From) const;
 	
 private:
 	

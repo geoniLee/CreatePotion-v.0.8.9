@@ -12,7 +12,7 @@ void UCPEggInteractableComponent::Initialize(UCPForageableItemData* InItemData, 
 
 bool UCPEggInteractableComponent::TryInteract(AActor* Interactor)
 {
-	if (!Super::TryInteract(Interactor) || !CanInteract() || !IsValid(Interactor)) return false;
+	if (!Super::TryInteract(Interactor) || !CanInteract(Interactor) || !IsValid(Interactor)) return false;
 	
 	UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
 	if (!GI) return false;

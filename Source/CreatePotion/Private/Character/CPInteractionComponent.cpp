@@ -23,6 +23,7 @@
 #include "Interaction/CPInteractionSession.h"
 #include "Resource/Component/CPHarvestComponent.h"
 #include "Resource/Harvest/CPHarvestProfile.h"
+#include "Settings/CPUISettings.h"
 #include "UI/Widgets/Common/Interaction/CPHarvestMinigameWidget.h"
 
 // 에디터에서 콘솔창에 cp.Debug.Interaction를 입력해서 Debug On/Off 가능
@@ -290,6 +291,9 @@ void UCPInteractionComponent::SetInteractionBlocked(bool bBlocked)
 	bInteractionBlocked = bBlocked;
 	if (!bBlocked) return;
 	
+	if (UCPToolHarvestComponent* Tool = GetOwner()->FindComponentByClass<UCPToolHarvestComponent>())
+		Tool->CancelToolInteraction();
+	
 	if (IsCustomSessionActive())
 		CancelCustomSession(ECPInteractionEndReason::Interrupted);
 	
@@ -311,7 +315,7 @@ void UCPInteractionComponent::TryInteract()
 	AActor* Interactor = GetOwner();
 	
 	UCPInteractableComponent* InteractableComp = Target->FindComponentByClass<UCPInteractableComponent>();
-	if (!InteractableComp || !InteractableComp->CanInteract()) return;
+	if (!InteractableComp || !InteractableComp->CanInteract(Interactor)) return;
 	
 	// 채집 세션이 있는지 판단. 있다면 해당 세션 상호작용으로
 	if (InteractableComp->UseInteractionSession())
@@ -611,7 +615,7 @@ AActor* UCPInteractionComponent::SelectBestInteractionTarget(const TArray<FHitRe
     		CandidateScore += CurrentTargetScoreBonus;
     	}
 
-    	if (InteractableComponent->CanInteract()){
+    	if (InteractableComponent->CanInteract(GetOwner())){
     		if (CandidateScore > BestEnabledScore){
     			BestEnabledScore = CandidateScore;
     			BestEnabledTarget = Candidate;
@@ -910,8 +914,8 @@ bool UCPInteractionComponent::CanReachToolTarget(const AActor* Target, float Too
 	const APlayerController* PC = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr;
 	if (!PC) return false;
 
-	const FVector TargetLocation = GetInteractionFocusLocation(Target);
 	const FVector Start = GetOwner()->GetActorLocation() + FVector(0.f, 0.f, TraceHeightOffset);
+	const FVector TargetLocation = GetToolReachPoint(Target, Start);
 	const float Reach = FMath::Min(ToolReach, TraceDistance);
 	if (TargetLocation.ContainsNaN() || Start.ContainsNaN()
 		|| FVector::DistSquared(Start, TargetLocation) > FMath::Square(Reach)) return false;
@@ -948,6 +952,8 @@ void UCPInteractionComponent::TryBindInputMappingContext()
 		Subsystem->AddMappingContext(InteractionMappingContext, 1);
 		// Started(누른 순간)에 TryInteract 함수 실행
 		Input->BindAction(InteractAction, ETriggerEvent::Started, this, &UCPInteractionComponent::TryInteract);
+		Input->BindAction(InteractAction, ETriggerEvent::Completed, this, &UCPInteractionComponent::HandleInteractionReleased);
+		Input->BindAction(InteractAction, ETriggerEvent::Canceled, this, &UCPInteractionComponent::HandleInteractionReleased);
 		World->GetTimerManager().ClearTimer(IMCBindingTimerHandle);
 		
 		return;
@@ -992,8 +998,17 @@ bool UCPInteractionComponent::TryStartCustomSessionFromKey(FKey Key)
     TSharedPtr<FCPInteractionInputProcessor> Input = PC->GetInteractionInputProcessor();
     const UCPHarvestProfile* Profile = Harvest ? Harvest->GetHarvestProfile() : nullptr;
 	
-    if (!World || World->IsPaused() || !Harvest || !Harvest->CanInteract() || !Profile
+    if (!World || World->IsPaused() || !Harvest || !Harvest->CanInteract(Pawn) || !Profile
         || !Input.IsValid() || !Input->IsViewportFocused()) return true;
+	
+	const UCPUISettings* UISettings = GetDefault<UCPUISettings>();
+	TSubclassOf<UCPHarvestMinigameWidget> WidgetClass;
+	if (UISettings) WidgetClass = UISettings->HarvestMinigameWidgetClass.LoadSynchronous();
+	if (!WidgetClass || WidgetClass->HasAnyClassFlags(CLASS_Abstract))
+	{
+		UE_LOG(LogTemp, Error, TEXT("Set HarvestMinigameWidgetClass to a concrete WBP in UI Settings."));
+		return true;
+	}
 	
     if (const UCPHealthComponent* Health = Pawn->FindComponentByClass<UCPHealthComponent>())
         if (Health->IsDead()) return true;
@@ -1041,7 +1056,7 @@ bool UCPInteractionComponent::TryStartCustomSessionFromKey(FKey Key)
     PC->FlushPressedKeys();
     if (SessionPhase != ECPInteractionPhase::Preparing) return true;
 	
-    HarvestWidget = CreateWidget<UCPHarvestMinigameWidget>(PC, UCPHarvestMinigameWidget::StaticClass());
+	HarvestWidget = CreateWidget<UCPHarvestMinigameWidget>(PC, WidgetClass);
 	
     if (!HarvestWidget)
     {
@@ -1067,7 +1082,7 @@ bool UCPInteractionComponent::IsCustomTargetValid() const
         || !InteractingTarget.IsValid() || !Harvest
         || Harvest->GetOwner() != InteractingTarget.Get()
         || Harvest->GetResourceRevision() != SessionResourceRevision
-        || !Harvest->CanInteract()) return false;
+        || !Harvest->CanInteract(GetOwner())) return false;
 	
     if (const UCPHealthComponent* Health = Pawn->FindComponentByClass<UCPHealthComponent>())
         if (Health->IsDead()) return false;
@@ -1201,6 +1216,49 @@ void UCPInteractionComponent::RouteCustomSessionInput(const FCPInteractionInput&
     }
 	
     else UpdateCustomWidget();
+}
+
+bool UCPInteractionComponent::IsInteractionInputHeld() const
+{
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	const APlayerController* PC = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr;
+	const UEnhancedPlayerInput* Input = PC ? Cast<UEnhancedPlayerInput>(PC->PlayerInput) : nullptr;
+	return Input && InteractAction && Input->GetActionValue(InteractAction).IsNonZero();
+}
+
+void UCPInteractionComponent::HandleInteractionReleased()
+{
+	if (UCPToolHarvestComponent* Tool = GetOwner()->FindComponentByClass<UCPToolHarvestComponent>())
+		Tool->ReleaseToolInteraction();
+}
+
+FVector UCPInteractionComponent::GetToolReachPoint(const AActor* Target, const FVector& From) const
+{
+	FVector Best = GetInteractionFocusLocation(Target);
+	if (!IsValid(Target)) return Best;
+
+	float BestDistSq = BIG_NUMBER;
+	bool bFound = false;
+
+	TInlineComponentArray<UPrimitiveComponent*> Primitives(Target);
+	for (const UPrimitiveComponent* Primitive : Primitives)
+	{
+		if (!IsValid(Primitive) || !Primitive->IsCollisionEnabled()) continue;
+
+		FVector Point;
+		// 음수: 물리 바디 없음, 0: From이 충돌 내부
+		if (Primitive->GetClosestPointOnCollision(From, Point) < 0.f) continue;
+
+		const float DistSq = FVector::DistSquared(From, Point);
+		if (DistSq < BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Best = Point;
+			bFound = true;
+		}
+	}
+
+	return bFound ? Best : GetInteractionFocusLocation(Target);
 }
 
 FCPHarvestSessionView UCPInteractionComponent::GetHarvestSessionView() const
