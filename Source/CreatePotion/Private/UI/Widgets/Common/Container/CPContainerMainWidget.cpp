@@ -48,6 +48,7 @@ void UCPContainerMainWidget::BindContainer(UCPItemContainerComponent* InContaine
 
 	// 아이템 Container내부 배열이 변경되면 델리게이트 Broadcast 예정, 수신시 UI 업데이트
 	TargetContainer->OnContainerUpdated.AddDynamic(this, &UCPContainerMainWidget::UpdateUI);
+	TargetContainer->OnContainerLayoutChanged.AddDynamic(this, &UCPContainerMainWidget::HandleContainerLayoutChanged);
 
 	if (MoneyWidget)
 	{
@@ -59,6 +60,17 @@ void UCPContainerMainWidget::BindContainer(UCPItemContainerComponent* InContaine
 
 	// 세팅이 끝났으면 UI 업데이트
 	UpdateUI();
+}
+
+void UCPContainerMainWidget::HandleContainerLayoutChanged()
+{
+	if (!TargetContainer || !ContainerGrid)
+	{
+		return;
+	}
+
+	ContainerGrid->InitializeGrid(TargetContainer);
+	UpdateUI();	// 가마솥은 override에서 예상 결과도 갱신
 }
 
 void UCPContainerMainWidget::UpdateUI()

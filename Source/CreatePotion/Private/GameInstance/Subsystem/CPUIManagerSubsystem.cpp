@@ -7,6 +7,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "UI/Widgets/Base/CPBasePopupWidget.h"
 #include "UI/Widgets/Common/Container/CPInventoryMainWidget.h"
+#include "UI/Widgets/Lab/CPCauldronMainWidget.h"
 
 UUserWidget* UCPUIManagerSubsystem::PushWidget(TSubclassOf<UUserWidget> WidgetClass)
 {
@@ -186,6 +187,8 @@ void UCPUIManagerSubsystem::UpdateInputMode()
 		}
 		case ECPInputMode::UIOnly:
 		{
+			// UIOnly 전환 시 게임 쪽에서 키 업 이벤트를 받지 못해 키가 눌린 상태로 남는 것 방지
+			PC->FlushPressedKeys();
 			FInputModeUIOnly InputMode;
 			if (TopWidget) InputMode.SetWidgetToFocus(TopWidget->TakeWidget());
 			PC->SetInputMode(InputMode);
@@ -227,6 +230,10 @@ void UCPUIManagerSubsystem::RegisterCreatedWidget(UUserWidget* Widget)
 	if (auto* PopupWidget = Cast<UCPBasePopupWidget>(Widget))
 	{
 		InputMode = PopupWidget->InputMode;
+	}
+	else if (auto* CauldronWidget = Cast<UCPCauldronMainWidget>(Widget))
+	{
+		InputMode = CauldronWidget->InputMode;
 	}
 			
 	// 열린 위젯 배열에 추가

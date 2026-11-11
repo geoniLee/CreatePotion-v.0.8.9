@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "Types/CPItemInstanceTypes.h"
 #include "CPCodexSubsystem.generated.h"
 
 class UCPNPCDataAsset;
@@ -18,6 +19,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnNPCCodexRegistered, UCPNPCDataAss
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCodexItemSelected, UCPForageableItemData*, ItemData);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCodexNPCSelected, UCPNPCDataAsset*, NPCData);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPotionCodexRegistered, const FCPItemInstance&, Potion);
 
 
 USTRUCT(BlueprintType)
@@ -60,6 +62,10 @@ public:
 
 	UPROPERTY()
 	TArray<FCPNPCCodexEntry> NPCEntries;
+
+	// 제작해 본 포션 효과 조합 (정렬된 태그 문자열 키)
+	UPROPERTY()
+	TArray<FString> KnownPotionKeys;
 };
 
 UCLASS()
@@ -85,7 +91,17 @@ public:
 	
 	UFUNCTION(BlueprintPure, Category = "Codex|Tag")
 	bool IsTagDiscovered(FGameplayTag Tag) const;
-	
+
+	// 포션 효과 조합을 제작 기록에 등록, 처음 제작한 조합이면 true
+	bool RecordPotion(const TArray<FGameplayTag>& EffectTags);
+
+	// 제작해 본 적 있는 효과 조합인지 (태그 순서 무관)
+	UFUNCTION(BlueprintPure, Category = "Codex|Potion")
+	bool IsPotionKnown(const TArray<FGameplayTag>& EffectTags) const;
+
+	// 처음 제작한 조합의 포션을 처음 집었으면 OnNewPotionPickedUp 브로드캐스트 후 true
+	// bool HandlePotionPickedUp(const FCPItemInstance& Potion);
+
 	// 등록된 채집물이 있는 경우 정보를 반환, 등록 여부만 필요할 경우 ItemData만 인자로 전달
 	bool GetForageableEntry(UCPForageableItemData* ItemData, FCPForageableCodexEntry* OutForageableEntry = nullptr) const;
 	
@@ -120,6 +136,10 @@ public:
 	
 	UPROPERTY(BlueprintAssignable, Category = "Codex|Forageable")
 	FOnNPCCodexRegistered OnNPCCodexRegistered;
+
+	// 처음 제작한 조합의 포션이 제작 기록에 등록됐을 때
+	UPROPERTY(BlueprintAssignable, Category = "Codex|Potion")
+	FOnPotionCodexRegistered OnPotionCodexRegistered;
 	
 protected:
 	UPROPERTY(BlueprintReadOnly, Category = "Codex|Forageable")
@@ -130,7 +150,13 @@ protected:
 	
 	UPROPERTY(BlueprintReadOnly, Category = "Codex|NPC")
 	TMap<TObjectPtr<UCPNPCDataAsset>, FCPNPCCodexEntry> NPCCodexEntries;
-	
+
+	UPROPERTY()
+	TSet<FString> KnownPotionKeys;
+
+	// 처음 제작했지만 아직 집지 않은 조합 (저장하지 않음)
+	// TSet<FString> PendingNewPotionKeys;
+
 private:
 	inline static constexpr int32 RequiredCount[] = {1, 5, 10, 20};
 	static constexpr int32 MaxLevel = 4;

@@ -5,14 +5,27 @@
 #include "Data/CPForageableItemData.h"
 #include "Data/NPC/CPNPCDataAsset.h"
 
+namespace
+{
+	// 태그 순서와 무관하게 같은 조합이면 같은 키가 되도록 정렬 후 결합
+	FString MakePotionKey(TArray<FGameplayTag> Tags)
+	{
+		Tags.Sort([](const FGameplayTag& A, const FGameplayTag& B){ return A.ToString() < B.ToString(); });
+		TArray<FString> TagStrings;
+		for (const FGameplayTag& Tag : Tags) TagStrings.Add(Tag.ToString());
+		return FString::Join(TagStrings, TEXT("|"));
+	}
+}
+
 FCPCodexSaveData UCPCodexSubsystem::GetSaveData() const
 {
 	FCPCodexSaveData SaveData;
-	
+
 	ForageableCodexEntries.GenerateValueArray(SaveData.ForageableEntries);
 	SaveData.DiscoveredTags = DiscoveredTags;
 	NPCCodexEntries.GenerateValueArray(SaveData.NPCEntries);
-	
+	SaveData.KnownPotionKeys = KnownPotionKeys.Array();
+
 	return SaveData;
 }
 
@@ -32,6 +45,10 @@ void UCPCodexSubsystem::LoadSaveData(const FCPCodexSaveData& SaveData)
 	for (const FCPNPCCodexEntry& Entry : SaveData.NPCEntries) {
 		NPCCodexEntries.Add(Entry.Entry, Entry);
 	}
+
+	// 제작해 본 포션
+	KnownPotionKeys.Reset();
+	KnownPotionKeys.Append(SaveData.KnownPotionKeys);
 }
 
 void UCPCodexSubsystem::ResetData()
@@ -39,6 +56,7 @@ void UCPCodexSubsystem::ResetData()
 	ForageableCodexEntries.Reset();
 	DiscoveredTags.Reset();
 	NPCCodexEntries.Reset();
+	KnownPotionKeys.Reset();
 }
 
 TArray<UCPForageableItemData*> UCPCodexSubsystem::GetRegisteredForageableItems() const
@@ -90,6 +108,29 @@ bool UCPCodexSubsystem::IsTagDiscovered(FGameplayTag Tag) const
 {
 	const bool* TagState = DiscoveredTags.Find(Tag);
 	return TagState && *TagState;
+}
+
+bool UCPCodexSubsystem::RecordPotion(const TArray<FGameplayTag>& EffectTags)
+{
+	const FString PotionKey = MakePotionKey(EffectTags);
+	bool bAlreadyKnown = false;
+	KnownPotionKeys.Add(PotionKey, &bAlreadyKnown);
+	return !bAlreadyKnown;
+}
+
+// bool UCPCodexSubsystem::HandlePotionPickedUp(const FCPItemInstance& Potion)
+// {
+// 	// 재료(효과 없음)가 빈 키와 매칭되지 않도록 포션만 처리
+// 	if (!Potion.IsPotion()) return false;
+// 	if (PendingNewPotionKeys.Remove(MakePotionKey(Potion.CurrentEffects)) == 0) return false;
+//
+// 	OnNewPotionPickedUp.Broadcast(Potion);
+// 	return true;
+// }
+
+bool UCPCodexSubsystem::IsPotionKnown(const TArray<FGameplayTag>& EffectTags) const
+{
+	return KnownPotionKeys.Contains(MakePotionKey(EffectTags));
 }
 
 bool UCPCodexSubsystem::GetForageableEntry(UCPForageableItemData* ItemData, 

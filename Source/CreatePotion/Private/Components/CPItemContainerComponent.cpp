@@ -216,6 +216,35 @@ int32 UCPItemContainerComponent::FindGridSpace(UCPForageableItemData* ItemData, 
     return -1; // Grid Index가 -1이면 자리가 없는 경우 = 임시 인벤토리로
 }
 
+bool UCPItemContainerComponent::SetMaxSlots(int32 NewMaxSlots)
+{
+    if (ContainerType != EContainerType::Slot1D)
+    {
+        return false;
+    }
+
+    NewMaxSlots = FMath::Clamp(NewMaxSlots, FMath::Max(1, MinSlotLimit), FMath::Max(MinSlotLimit, MaxSlotLimit));
+
+    // 한계에 도달해서 변화가 없으면 false (디버그 PrintString / 구매 UI에서 실패 처리용)
+    if (NewMaxSlots == MaxSlots)
+    {
+        return false;
+    }
+
+    // 줄어드는 칸에 아이템이 남아 있으면 거부 (아이템 유실 방지)
+    for (const FContainerItem& Item : ContainerItems)
+    {
+        if (Item.Instance.SourceItemData && Item.GridIndex >= NewMaxSlots)
+        {
+            return false;
+        }
+    }
+
+    MaxSlots = NewMaxSlots;
+    OnContainerLayoutChanged.Broadcast();
+    return true;
+}
+
 bool UCPItemContainerComponent::FindSlotSpace(int32& OutGridIndex)
 {
     // 0번 슬롯부터 MaxSlots-1 번 슬롯까지 차례로 확인
@@ -440,10 +469,22 @@ bool UCPItemContainerComponent::TryPlaceHoldingItem(UCPItemContainerComponent* H
             return false;
         }
 
+        // MaxStack까지만 내려놓고 나머지는 손에 남김 (가마솥: 1칸에 1개)
+        const int32 AmountToPlace = FMath::Min(HeldItem.Stacked, MaxStack);
+        const int32 Remaining = HeldItem.Stacked - AmountToPlace;
+
         FContainerItem NewItem = HeldItem;
         NewItem.GridIndex = TargetIndex;
+        NewItem.Stacked = AmountToPlace;
         ContainerItems.Add(NewItem);
         OnContainerUpdated.Broadcast();
+
+        if (Remaining > 0)
+        {
+            HandContainer->ContainerItems[0].Stacked = Remaining;
+            HandContainer->OnContainerUpdated.Broadcast();
+            return false;
+        }
 
         HandContainer->ContainerItems.Empty();
         HandContainer->OnContainerUpdated.Broadcast();
@@ -479,6 +520,12 @@ bool UCPItemContainerComponent::TryPlaceHoldingItem(UCPItemContainerComponent* H
     // Case C : Swap
     else
     {
+        // 들고 있는 수량이 MaxStack을 넘으면 Swap 불가 (손에 두 종류를 들 수 없음)
+        if (HeldItem.Stacked > MaxStack)
+        {
+            return false;
+        }
+
         // 기존 아이템을 먼저 배열에서 완전히 제거
         ContainerItems.RemoveAt(TargetArrayIdx);
 

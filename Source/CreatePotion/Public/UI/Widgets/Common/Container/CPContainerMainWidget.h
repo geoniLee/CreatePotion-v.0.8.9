@@ -40,8 +40,12 @@ protected:
 	
 	virtual void HandleCloseRequested();
 
-private:
+	// 컨테이너 슬롯 개수가 바뀌면 그리드를 다시 만든다
 	UFUNCTION()
+	void HandleContainerLayoutChanged();
+
+private:
+	UFUNCTION(BlueprintCallable)
 	void OnCloseButtonClicked();
 
 protected:

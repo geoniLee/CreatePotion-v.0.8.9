@@ -9,6 +9,8 @@
 
 // 아이템 목록이 갱신되었음을 알리는 델리게이트, UI에 사용
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnContainerUpdatedSignature);
+// 슬롯 개수 등 컨테이너 레이아웃이 바뀌었음을 알리는 델리게이트 (UI 그리드 재생성용)
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnContainerLayoutChangedSignature);
 
 class UCPForageableItemData;
 class UCPContainerMainWidget;
@@ -68,6 +70,12 @@ public:
     bool TryPlaceHoldingItem(UCPItemContainerComponent* HandContainer, int32 TargetIndex);
 
     static bool AreInstancesStackable(const FCPItemInstance& A, const FCPItemInstance& B);
+
+    // Slot1D 컨테이너의 슬롯 개수 변경 (구매/디버그용)
+    // NewMaxSlots는 [MinSlotLimit, MaxSlotLimit]로 Clamp
+    // 실제로 바뀌지 않았거나(한계 도달) 없어지는 칸에 아이템이 있으면 false 반환
+    UFUNCTION(BlueprintCallable, Category = "Container|Settings")
+    bool SetMaxSlots(int32 NewMaxSlots);
 protected:
 	virtual void BeginPlay() override;
 
@@ -83,6 +91,12 @@ public:
     // Slot 모드일 때 사용할 총 칸 수 (가공 칸이 3칸이면 3)
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container|Settings", meta = (EditCondition = "ContainerType == EContainerType::Slot1D"))
     int32 MaxSlots = 3;
+
+    // SetMaxSlots로 변경 가능한 슬롯 개수 범위 (가마솥: 2~4, BP에서 설정)
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container|Settings", meta = (EditCondition = "ContainerType == EContainerType::Slot1D", ClampMin = "1"))
+    int32 MinSlotLimit = 1;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container|Settings", meta = (EditCondition = "ContainerType == EContainerType::Slot1D", ClampMin = "1"))
+    int32 MaxSlotLimit = 99;
 
     // Slot 모드일 때 하나의 Slot이 사용할 Grid모드의 칸 단위의 width, height
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container|Settings", meta = (EditCondition = "ContainerType == EContainerType::Slot1D"))
@@ -105,6 +119,9 @@ public:
 
     UPROPERTY(BlueprintAssignable, Category = "Container|Event")
     FOnContainerUpdatedSignature OnContainerUpdated;
+
+    UPROPERTY(BlueprintAssignable, Category = "Container|Event")
+    FOnContainerLayoutChangedSignature OnContainerLayoutChanged;
 
 #pragma region ExternalUI
     // 해당 컨테이너가 열렸을 때 어떤 Context을 사용할 지 결정할 때 쓰이는 변수
