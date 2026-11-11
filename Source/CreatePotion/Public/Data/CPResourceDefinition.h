@@ -35,6 +35,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Presentation|Special")
 	TObjectPtr<UNiagaraSystem> SpecialIdleFX;
 	
+	// 캐릭터 통과 막을지
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Presentation")
+	bool bBlockPawn = false;
+	
 	// 도구로 칠 때 타격 지점에 생성할 이펙트(나무 조각, 돌가루 등)
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Presentation|Tool")
 	TObjectPtr<UNiagaraSystem> ToolHitFX;
