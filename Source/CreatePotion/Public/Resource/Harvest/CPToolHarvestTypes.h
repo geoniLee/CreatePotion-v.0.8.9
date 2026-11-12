@@ -9,4 +9,4 @@ enum class ECPResourceHarvestRoute : uint8 { Existing, Tool };
 
 // 필요 도구
 UENUM(BlueprintType)
-enum class ECPHarvestTool : uint8 { None, Axe, Pickaxe };
+enum class ECPHarvestTool : uint8 { None, Axe, Pickaxe, Hoe };

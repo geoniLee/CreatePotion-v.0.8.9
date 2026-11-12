@@ -128,6 +128,12 @@ private:
     
     // 이동 입력·가속·실제 이동 중 하나라도 있으면 정지 채집을 차단
     bool HasMovementInputOrMotion() const;
+    
+    // 도구를 붙일 메시 선택: 소켓이 있는 보이는 메시 우선, 없으면 기본 메시
+    USkeletalMeshComponent* FindToolAttachMesh(FName Socket) const;
+    
+    // 몽타주를 재생할 메시 선택: 몽타주와 스켈레톤이 같은 보이는 메시 우선, 없으면 기본 메시
+    USkeletalMeshComponent* FindMontagePlayMesh(const UAnimMontage* Montage) const;
 
     UPROPERTY(Transient)
     TObjectPtr<UStaticMeshComponent> ToolMesh;

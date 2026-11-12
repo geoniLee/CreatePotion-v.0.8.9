@@ -127,14 +127,15 @@ void UCPToolHarvestComponent::SelectTool(int32 Index)
     ACharacter* Character = Cast<ACharacter>(GetOwner());
     USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
     
+    USkeletalMeshComponent* AttachMesh = FindToolAttachMesh(Tool.Socket);
     if (!Mesh || !ToolMesh || Tool.Tool == ECPHarvestTool::None || !Tool.Mesh || !Tool.Montage
-        || !Mesh->DoesSocketExist(Tool.Socket) || !FMath::IsFinite(Tool.Damage) || Tool.Damage <= 0.f
+        || !AttachMesh || !FMath::IsFinite(Tool.Damage) || Tool.Damage <= 0.f
         || !FMath::IsFinite(Tool.Reach) || Tool.Reach <= 0.f
         || !FMath::IsFinite(Tool.RepeatInterval) || Tool.RepeatInterval <= 0.f) return;
     
     UnequipTool();
     EquippedIndex = Index;
-    ToolMesh->AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Tool.Socket);
+    ToolMesh->AttachToComponent(AttachMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Tool.Socket);
     ToolMesh->SetStaticMesh(Tool.Mesh);
     ToolMesh->SetHiddenInGame(false);
 }
@@ -148,8 +149,7 @@ bool UCPToolHarvestComponent::TryStartSwing(UCPHarvestComponent* Target)
     float HitTime = 0.f;
     
     if (!FindHitNotifyTime(Tool.Montage, HitTime)) return false;
-    ACharacter* Character = Cast<ACharacter>(GetOwner());
-    USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
+    USkeletalMeshComponent* Mesh = FindMontagePlayMesh(Tool.Montage);
     UAnimInstance* Anim = Mesh ? Mesh->GetAnimInstance() : nullptr;
     if (!Anim) return false;
 
@@ -397,12 +397,11 @@ bool UCPToolHarvestComponent::CanUseToolOn(const UCPHarvestComponent* Target) co
         || !CanOperate() || HasMovementInputOrMotion()) return false;
     
     const FCPToolHarvestEquipment& Tool = Tools[EquippedIndex];
-    const ACharacter* Character = Cast<ACharacter>(GetOwner());
-    const USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
+    const USkeletalMeshComponent* Mesh = FindMontagePlayMesh(Tool.Montage);
     float HitTime = 0.f;
     
     if (!IsValid(Mesh) || !Mesh->GetAnimInstance() || !IsValid(Tool.Mesh)
-        || !IsValid(Tool.Montage) || !Mesh->DoesSocketExist(Tool.Socket)
+        || !IsValid(Tool.Montage) || !FindToolAttachMesh(Tool.Socket)
         || !FMath::IsFinite(Tool.RepeatInterval) || Tool.RepeatInterval <= 0.f
         || !FindHitNotifyTime(Tool.Montage, HitTime)) return false;
     
@@ -428,6 +427,38 @@ bool UCPToolHarvestComponent::HasMovementInputOrMotion() const
     const UCharacterMovementComponent* Movement = Character->GetCharacterMovement();
     return Movement && (!Movement->GetCurrentAcceleration().IsNearlyZero(0.01f)
         || Movement->IsFalling());
+}
+
+USkeletalMeshComponent* UCPToolHarvestComponent::FindToolAttachMesh(FName Socket) const
+{
+    const ACharacter* Character = Cast<ACharacter>(GetOwner());
+    USkeletalMeshComponent* Main = Character ? Character->GetMesh() : nullptr;
+    if (!Main) return nullptr;
+
+    TInlineComponentArray<USkeletalMeshComponent*> Meshes(Character);
+    for (USkeletalMeshComponent* Candidate : Meshes)
+    {
+        if (Candidate != Main && Candidate->IsVisible() && Candidate->DoesSocketExist(Socket)) return Candidate;
+    }
+
+    return Main->DoesSocketExist(Socket) ? Main : nullptr;
+}
+
+USkeletalMeshComponent* UCPToolHarvestComponent::FindMontagePlayMesh(const UAnimMontage* Montage) const
+{
+    const ACharacter* Character = Cast<ACharacter>(GetOwner());
+    USkeletalMeshComponent* Main = Character ? Character->GetMesh() : nullptr;
+    if (!Main || !Montage) return Main;
+
+    TInlineComponentArray<USkeletalMeshComponent*> Meshes(Character);
+    for (USkeletalMeshComponent* Candidate : Meshes)
+    {
+        const USkeletalMesh* Asset = Candidate->GetSkeletalMeshAsset();
+        if (Candidate != Main && Candidate->IsVisible() && Candidate->GetAnimInstance()
+            && Asset && Asset->GetSkeleton() == Montage->GetSkeleton()) return Candidate;
+    }
+
+    return Main;
 }
 
 void UCPToolHarvestComponent::EndPlay(const EEndPlayReason::Type Reason)

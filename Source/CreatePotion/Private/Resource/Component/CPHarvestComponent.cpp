@@ -136,7 +136,7 @@ void UCPHarvestComponent::PlayHarvestPresentation(AActor* Interactor)
     if (Anim && HarvestMontage) Anim->Montage_Play(HarvestMontage);
 }
 
-FVector UCPHarvestComponent::FindToolImpactPoint(const FVector& From) const
+FVector UCPHarvestComponent::FindToolImpactPoint(const FVector& From, const FVector& Outside) const
 {
     const AActor* Owner = GetOwner();
     if (!IsValid(Owner)) return From;
@@ -145,13 +145,22 @@ FVector UCPHarvestComponent::FindToolImpactPoint(const FVector& From) const
     float BestDistSq = BIG_NUMBER;
     
     TInlineComponentArray<UPrimitiveComponent*> Primitives(Owner);
-    for (const UPrimitiveComponent* Primitive : Primitives)
+    for (UPrimitiveComponent* Primitive : Primitives)
     {
         if (!IsValid(Primitive) || !Primitive->IsCollisionEnabled()) continue;
         
         FVector Point;
-        // 음수: 물리 바디 없음, 0: From이 충돌 내부
-        if (Primitive->GetClosestPointOnCollision(From, Point) < 0.f) continue;
+        // 음수: 물리 바디 없음, 0: From이 충돌 내부(이때 Point는 From 그대로)
+        const float Distance = Primitive->GetClosestPointOnCollision(From, Point);
+        if (Distance < 0.f) continue;
+        
+        if (Distance <= KINDA_SMALL_NUMBER)
+        {
+            // 도구 중심이 채집물 안에 들어간 경우: 바깥에서 안으로 선을 그어 겉면을 찾는다
+            FHitResult Hit;
+            if (Primitive->LineTraceComponent(Hit, Outside, From, FCollisionQueryParams::DefaultQueryParam))
+                Point = Hit.ImpactPoint;
+        }
         
         const float DistSq = FVector::DistSquared(From, Point);
         if (DistSq < BestDistSq)
@@ -165,7 +174,7 @@ FVector UCPHarvestComponent::FindToolImpactPoint(const FVector& From) const
 }
 
 void UCPHarvestComponent::PlayToolPresentation(const UCPResourceDefinition* Definition, const FVector& ImpactPoint,
-    const FVector& ImpactFrom, bool bBroken) const
+    const FVector& FaceToward, bool bBroken) const
 {
     UWorld* World = GetWorld();
     if (!World || !IsValid(Definition)) return;
@@ -173,8 +182,8 @@ void UCPHarvestComponent::PlayToolPresentation(const UCPResourceDefinition* Defi
     UNiagaraSystem* FX = bBroken && Definition->ToolBreakFX ? Definition->ToolBreakFX : Definition->ToolHitFX;
     USoundBase* Sound = bBroken && Definition->ToolBreakSound ? Definition->ToolBreakSound : Definition->ToolHitSound;
     
-    // 이펙트 X축이 표면에서 도구 쪽(바깥)을 향하게 한다
-    const FVector Outward = (ImpactFrom - ImpactPoint).GetSafeNormal();
+    // 이펙트 X축이 표면에서 플레이어 쪽(바깥)을 향하게 한다
+    const FVector Outward = (FaceToward - ImpactPoint).GetSafeNormal();
     const FRotator Facing = Outward.IsNearlyZero() ? FRotator::ZeroRotator : Outward.Rotation();
     
     if (FX)
@@ -318,7 +327,8 @@ void UCPHarvestComponent::UpdateToolPrompt()
 {
     if (!IsToolResource()) return;
     const TCHAR* ToolName = ResourceDefinition->RequiredTool == ECPHarvestTool::Axe ? TEXT("도끼")
-        : ResourceDefinition->RequiredTool == ECPHarvestTool::Pickaxe ? TEXT("곡괭이") : TEXT("설정 오류");
+        : ResourceDefinition->RequiredTool == ECPHarvestTool::Pickaxe ? TEXT("곡괭이")
+        : ResourceDefinition->RequiredTool == ECPHarvestTool::Hoe ? TEXT("호미") : TEXT("설정 오류");
     InteractionPrompt = FText::FromString(FString::Printf(TEXT(" %s 필요\n %.0f / %.0f"),
         ToolName, CurrentResourceHealth, GetResourceMaxHealth()));
 }
@@ -340,7 +350,11 @@ bool UCPHarvestComponent::ApplyToolHit(AActor* Interactor, ECPHarvestTool Tool, 
     
     // 채집 확정 시 노드가 풀로 반환되며 정의가 비워지므로 연출에 쓸 값을 먼저 보관한다
     const UCPResourceDefinition* Definition = ResourceDefinition;
-    const FVector ImpactPoint = FindToolImpactPoint(ImpactFrom);
+    
+    // 플레이어 위치를 도구 높이로 옮긴 점. 채집물 바깥 기준점이자 이펙트가 향할 곳이다
+    const FVector InteractorLocation = Interactor->GetActorLocation();
+    const FVector Outside(InteractorLocation.X, InteractorLocation.Y, ImpactFrom.Z);
+    const FVector ImpactPoint = FindToolImpactPoint(ImpactFrom, Outside);
     
     const float Previous = CurrentResourceHealth;
     const uint32 Revision = ResourceRevision;
@@ -350,14 +364,14 @@ bool UCPHarvestComponent::ApplyToolHit(AActor* Interactor, ECPHarvestTool Tool, 
     {
         UpdateToolPrompt();
         RefreshUI();
-        PlayToolPresentation(Definition, ImpactPoint, ImpactFrom, false);
+        PlayToolPresentation(Definition, ImpactPoint, Outside, false);
         
         return true;
     }
     
     if (CommitHarvest(Interactor))
     {
-        PlayToolPresentation(Definition, ImpactPoint, ImpactFrom, true);
+        PlayToolPresentation(Definition, ImpactPoint, Outside, true);
         return true;
     }
     
