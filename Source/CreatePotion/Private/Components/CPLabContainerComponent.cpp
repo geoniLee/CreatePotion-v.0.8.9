@@ -18,11 +18,17 @@ UCPLabContainerComponent::UCPLabContainerComponent()
 
 bool UCPLabContainerComponent::CanAcceptInstance(const FCPItemInstance& InInstance, int32 IgnoreGridIndex) const
 {
+	// 포션은 재료로 투입 불가
+	if (bRejectPotions && InInstance.IsPotion())
+	{
+		return false;
+	}
+	
 	if (!bUniqueIngredients || !InInstance.SourceItemData)
 	{
 		return true;
 	}
-
+	
 	// 같은 재료가 이미 다른 칸에 있으면 거부
 	for (const FContainerItem& Item : ContainerItems)
 	{
