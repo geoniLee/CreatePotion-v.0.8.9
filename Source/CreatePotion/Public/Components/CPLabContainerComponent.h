@@ -22,4 +22,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container|Settings")
 	bool bUniqueIngredients = true;
 
+	// true면 포션(bIsPotion)은 넣을 수 없음
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container|Settings")
+	bool bRejectPotions = true;
+	
 };

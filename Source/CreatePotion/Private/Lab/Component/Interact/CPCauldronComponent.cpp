@@ -186,35 +186,33 @@ bool UCPCauldronComponent::CreatePotion()
 	UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
 	UCPCodexSubsystem* CodexSubsystem = GameInstance ? GameInstance->GetSubsystem<UCPCodexSubsystem>() : nullptr;
 	
-	if (CodexSubsystem){
-		for (const FGameplayTag& ResultTag : CombinedTags){
-			CodexSubsystem->DiscoverTag(ResultTag);
-		}
-		if (CodexSubsystem->RecordPotion(EffectTags)){
-			// 처음 제작한 조합이면 도감 알림 (GameMode와 같은 사전 순 정렬로 이름 생성)
-			FCPItemInstance NewPotion;
-			NewPotion.SourceItemData = LabGameMode->GetPotionItemData();
-			NewPotion.CurrentEffects = EffectTags;
-			NewPotion.CurrentEffects.Sort([](const FGameplayTag& A, const FGameplayTag& B)
-			{
-				return A.ToString() < B.ToString();
-			});
-			// 포션이 튀어나오는 시점(PotionSpawnDelay 후)에 도감 알림
+	if (CodexSubsystem)
+	{
+		// 태그 발견 즉시 기록, 알림은 포션이 튀어나오는 시점에
+		const TArray<FGameplayTag> NewTags = CodexSubsystem->DiscoverTags(CombinedTags, false);
+		
+		// 제작 조합 기록은 유지
+		CodexSubsystem->RecordPotion(EffectTags);
+		
+		// 포션이 튀어나오는 시점(PotionSpawnDelay 후)에 도감 알림
+		if (NewTags.Num() > 0)
+		{
 			if (PotionSpawnDelay > 0.f && World){
 				TWeakObjectPtr<UCPCodexSubsystem> WeakCodex = CodexSubsystem;
 				FTimerHandle NotifyTimerHandle;
 				World->GetTimerManager().SetTimer(NotifyTimerHandle,
-					FTimerDelegate::CreateWeakLambda(this, [WeakCodex, NewPotion]()
+					FTimerDelegate::CreateWeakLambda(this, [WeakCodex, NewTags]()
 					{
 						if (WeakCodex.IsValid()){
-							WeakCodex->OnPotionCodexRegistered.Broadcast(NewPotion);
+							WeakCodex->OnCodexTagsDiscovered.Broadcast(NewTags);
 						}
 					}),
 					PotionSpawnDelay, false);
 			}else{
-				CodexSubsystem->OnPotionCodexRegistered.Broadcast(NewPotion);
+				CodexSubsystem->OnCodexTagsDiscovered.Broadcast(NewTags);
 			}
 		}
+		
 	}
 	
 	IngredientInstances.Reset();
