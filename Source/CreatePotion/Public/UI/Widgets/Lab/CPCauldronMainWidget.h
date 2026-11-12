@@ -8,6 +8,7 @@
 #include "CPCauldronMainWidget.generated.h"
 
 class UButton;
+class UTextBlock;
 class UCPItemSlotWidget;
 class UCPCauldronComponent;
 class UTexture2D;
@@ -40,6 +41,10 @@ public:
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Lab|Cauldron")
 	void OnCreatePotionClicked();
 
+	// 제작 배수 설정 (1 ~ 최대 제작 가능 수로 Clamp 후 UI 갱신)
+	UFUNCTION(BlueprintCallable, Category = "Lab|Cauldron")
+	void SetCraftCount(int32 NewCount);
+
 	// 포션 제작 시도 후 브로드캐스트
 	UPROPERTY(BlueprintAssignable, Category = "Lab|Cauldron")
 	FOnCreatePotionFinished OnCreatePotionFinished;
@@ -57,9 +62,38 @@ private:
 	UFUNCTION()
 	void OnCreatePotionButtonClicked();
 
+	UFUNCTION()
+	void OnDecreaseCountClicked();
+
+	UFUNCTION()
+	void OnIncreaseCountClicked();
+
+	// 인벤토리 보유량이 바뀌면 최대 제작 수 / 예상 결과 갱신
+	UFUNCTION()
+	void HandleInventoryUpdated();
+
+	// CraftCount 재Clamp, 텍스트 갱신, 화살표 버튼 활성/비활성
+	void RefreshCraftCount();
+
+	UCPItemContainerComponent* GetPlayerInventory() const;
+
 protected:
 	UPROPERTY(meta = (BindWidgetOptional))
 	UButton* CreatePotionButton;
+
+	// 제작 수량 선택 (◀ ▶)
+	UPROPERTY(meta = (BindWidgetOptional))
+	UButton* DecreaseCountButton;
+
+	UPROPERTY(meta = (BindWidgetOptional))
+	UButton* IncreaseCountButton;
+
+	UPROPERTY(meta = (BindWidgetOptional))
+	UTextBlock* CraftCountText;
+
+	// 현재 선택된 제작 배수
+	UPROPERTY(BlueprintReadOnly, Category = "Lab|Cauldron")
+	int32 CraftCount = 1;
 
 	// 예상 결과 표시 슬롯 (WBP에서 WBP_ItemSlot을 이 이름으로 배치)
 	UPROPERTY(meta = (BindWidgetOptional))
