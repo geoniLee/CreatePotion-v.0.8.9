@@ -395,28 +395,19 @@ bool UCPItemContainerComponent::PopItemFromContainer(int32 TargetGridIndex, FCon
 bool UCPItemContainerComponent::AutoInsertItemToTargetContainer(int32 SourceGridIndex, UCPItemContainerComponent* TargetContainer)
 {
     // 옮기려는 컨테이너가 유효하지 않거나 자기 자신에게 옮기는 시도라면 무시
-    if (!TargetContainer || TargetContainer == this)
-    {
-        UE_LOG(LogContainer, Log, TEXT("대상 컨테이너가 유효하지 않습니다."))
-        return false;
-    }
+    if (!TargetContainer || TargetContainer == this) return false;
 
     // 옮길 아이템 찾기
     FContainerItem* ItemToMove = nullptr;
-    for (FContainerItem& Item : ContainerItems)
-    {
-        if (Item.GridIndex == SourceGridIndex)
-        {
+    for (FContainerItem& Item : ContainerItems){
+        if (Item.GridIndex == SourceGridIndex){
             ItemToMove = &Item;
             break;
         }
     }
 
     // 아이템이 없거나 데이터가 비어있으면 실패
-    if (!ItemToMove || !ItemToMove->Instance.SourceItemData)
-    {
-        return false;
-    }
+    if (!ItemToMove || !ItemToMove->Instance.SourceItemData) return false;
 
     // 안전하게 데이터 복사해두기 (배열이 수정될 수 있으므로)
     UCPForageableItemData* DataAsset = ItemToMove->Instance.SourceItemData;
@@ -557,22 +548,12 @@ bool UCPItemContainerComponent::TryPlaceHoldingItem(UCPItemContainerComponent* H
 
 bool UCPItemContainerComponent::AreInstancesStackable(const FCPItemInstance& A, const FCPItemInstance& B)
 {
-    if (A.SourceItemData != B.SourceItemData)
-    {
-        return false;
-    }
+    if (A.SourceItemData != B.SourceItemData) return false;
 
-    if (A.CurrentEffects.Num() != B.CurrentEffects.Num())
-    {
-        return false;
-    }
+    if (A.CurrentEffects.Num() != B.CurrentEffects.Num()) return false;
 
-    for (const FGameplayTag& Tag : A.CurrentEffects)
-    {
-        if (!B.CurrentEffects.Contains(Tag))
-        {
-            return false;
-        }
+    for (const FGameplayTag& Tag : A.CurrentEffects){
+        if (!B.CurrentEffects.Contains(Tag)) return false;
     }
 
     // 모든 비교 후 동일하다면 Stack 가능하다고 true 리턴

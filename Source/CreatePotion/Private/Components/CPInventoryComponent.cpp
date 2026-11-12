@@ -10,6 +10,7 @@
 #include "GameInstance/Subsystem/CPContainerSubsystem.h"
 #include "UI/Widgets/Common/Container/CPContainerMainWidget.h"
 #include "Components/CPHandItemContainerComponent.h"
+#include "Lab/Actor/CPThrowablePropBase.h"
 
 UCPInventoryComponent::UCPInventoryComponent()
 {
@@ -205,32 +206,39 @@ void UCPInventoryComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void UCPInventoryComponent::ReturnHeldItemToInventory()
 {
 	AActor* Owner = GetOwner();
-	if (!Owner)
-	{
-		return;
-	}
+	if (!Owner) return;
 
 	UCPHandItemContainerComponent* HandContainer = Owner->FindComponentByClass<UCPHandItemContainerComponent>();
-	if (!HandContainer || HandContainer->ContainerItems.Num() == 0)
-	{
-		return; // 손에 든 게 없으면 아무 것도 안함
-	}
+	// 손에 든 게 없으면 아무 것도 안함
+	if (!HandContainer || HandContainer->ContainerItems.Num() == 0) return;
 
 	// 레벨 전환때 안전하게 UI 갱신 델리게이트를 끊기
 	OnContainerUpdated.Clear();
 
-	for (const FContainerItem& Held : HandContainer->ContainerItems)
-	{
-		if (!Held.Instance.IsValid())
-		{
-			continue;
-		}
+	UWorld* World = GetWorld();
+	if (!World) return;
+	
+	for (const FContainerItem& Held : HandContainer->ContainerItems){
+		if (!Held.Instance.IsValid()) continue;
 
 		int32 Leftover = TryGetItemFromInstance(Held.Instance, Held.Stacked);
-		if (Leftover > 0)
-		{
-			UE_LOG(LogContainer, Warning, TEXT("[Inventory] 레벨 전환 중 인벤토리 공간 부족, [%s] %d개 유실"),
-				*Held.Instance.GetDisplayName().ToString(), Leftover);
+		if (Leftover <= 0) continue;
+		
+		if (World->bIsTearingDown) continue;
+		
+		UCPForageableItemData* ItemData = Held.Instance.SourceItemData;
+		const TSubclassOf<ACPThrowablePropBase> PropClass = ItemData->AlchemyPropClass.LoadSynchronous();
+		if (!PropClass) continue;
+		
+		const FVector BaseLocation = Owner->GetActorLocation() + Owner->GetActorForwardVector() * 100.f;
+		for (int32 i = 0; i < Leftover; ++i){
+			const FVector SpawnLocation = BaseLocation +
+				FVector(FMath::RandRange(-50.f, 50.f), FMath::RandRange(-50.f, 50.f), 10.f);
+			
+			ACPThrowablePropBase* DroppedProp = World->SpawnActor<ACPThrowablePropBase>(PropClass, SpawnLocation, FRotator::ZeroRotator);
+			if (!DroppedProp) continue;
+			
+			DroppedProp->InitializeFromItemData(ItemData, Held.Instance.CurrentEffects);
 		}
 	}
 

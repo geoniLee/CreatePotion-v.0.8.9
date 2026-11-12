@@ -314,13 +314,11 @@ void UCPShopPurchasePopupWidget::RefreshDisplay()
 
 void UCPShopPurchasePopupWidget::OnConfirmClicked()
 {
-	if (CurrentMode == EShopPopupMode::Split)
-	{
+	if (CurrentMode == EShopPopupMode::Split){
 		ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer());
 		if (!PC || !PlayerContainerForSale) return;
 
-		if (PC->IsHoldingItem())
-		{
+		if (PC->IsHoldingItem()){
 			if (ErrorMessageText) ErrorMessageText->SetText(FText::FromString(TEXT("이미 아이템을 들고 있습니다.")));
 			return;
 		}
@@ -329,10 +327,8 @@ void UCPShopPurchasePopupWidget::OnConfirmClicked()
 			[this](const FContainerItem& It) { return It.GridIndex == ShopGridIndex; });
 
 		// 팝업이 떠 있는 동안 수량이 바뀐 경우 대비
-		if (!Item || !Item->Instance.IsValid() || CurrentQuantity < 1 || CurrentQuantity >= Item->Stacked)
-		{
-			if (ErrorMessageText)
-			{
+		if (!Item || !Item->Instance.IsValid() || CurrentQuantity < 1 || CurrentQuantity >= Item->Stacked){
+			if (ErrorMessageText){
 				ErrorMessageText->SetText(FText::FromString(TEXT("나눌 수 없는 수량입니다.")));
 			}
 			return;
@@ -349,29 +345,56 @@ void UCPShopPurchasePopupWidget::OnConfirmClicked()
 		return;
 	}
 
-	if (CurrentMode == EShopPopupMode::Buy)
-	{
+	if (CurrentMode == EShopPopupMode::Buy){
 		if (!ShopContainer || !PlayerInventory) return;
 
 		FContainerItem* ShopItem = ShopContainer->ContainerItems.FindByPredicate(
 			[this](const FContainerItem& It) { return It.GridIndex == ShopGridIndex; });
-		if (!ShopItem || !ShopItem->Instance.SourceItemData) return;
-
-		int32 TotalPrice = ShopItem->Instance.SourceItemData->BuyPrice * CurrentQuantity;
-
-		if (!PlayerInventory->TrySpendMoney(TotalPrice))
-		{
-			if (ErrorMessageText)
-			{
-				ErrorMessageText->SetText(FText::FromString(TEXT("소지 금액이 부족합니다.")));
+		if (!ShopItem || !ShopItem->Instance.IsValid()) return;
+		
+		// 팝업을 연 뒤 재고가 달라진 경우(상점 초기화 등)
+		if (CurrentQuantity <= 0 || CurrentQuantity > ShopItem->Stacked){
+			if (ErrorMessageText){
+				ErrorMessageText->SetText(FText::FromString(TEXT("구매 가능한 수량이 아닙니다.")));
 			}
-
+			return;
+		}
+		
+		const FCPItemInstance PurchaseInstance = ShopItem->Instance;
+		const int32 PurchaseCount = CurrentQuantity;
+		const int32 TotalPrice = PurchaseInstance.SourceItemData->BuyPrice * PurchaseCount;
+		
+		// 구매 후 가방에 배치 가능한지 확인한다.
+		UCPItemContainerComponent* PurchasePreview = NewObject<UCPItemContainerComponent>(this);
+		
+		PurchasePreview->ContainerType = PlayerInventory->ContainerType;
+		PurchasePreview->Columns = PlayerInventory->Columns;
+		PurchasePreview->Rows = PlayerInventory->Rows;
+		PurchasePreview->MaxSlots = PlayerInventory->MaxSlots;
+		PurchasePreview->MaxStack = PlayerInventory->MaxStack;
+		PurchasePreview->ContainerItems = PlayerInventory->ContainerItems;
+		
+		const int32 Leftover = PurchasePreview->TryGetItemFromInstance(PurchaseInstance, PurchaseCount);
+		
+		if (Leftover > 0){
+			if (ErrorMessageText){
+				ErrorMessageText->SetText(FText::FromString(TEXT("가방 공간이 부족합니다.")));
+			}
 			return;
 		}
 
-		FCPItemInstance PurchasedInstance = ShopItem->Instance;
-		ShopContainer->RemoveItemFromContainer(ShopGridIndex, CurrentQuantity);
-		PlayerInventory->TryGetItemFromInstance(PurchasedInstance, CurrentQuantity);
+		if (!PlayerInventory->TrySpendMoney(TotalPrice)){
+			if (ErrorMessageText){
+				ErrorMessageText->SetText(FText::FromString(TEXT("소지 금액이 부족합니다.")));
+			}
+			return;
+		}
+
+		ShopContainer->RemoveItemFromContainer(ShopGridIndex, PurchaseCount);
+		
+		// 구매한 아이템이 배치된 결과를 적용한다
+		PlayerInventory->ContainerItems = MoveTemp(PurchasePreview->ContainerItems);
+		PlayerInventory->OnContainerUpdated.Broadcast();
 	}
 	else // Sell
 	{
