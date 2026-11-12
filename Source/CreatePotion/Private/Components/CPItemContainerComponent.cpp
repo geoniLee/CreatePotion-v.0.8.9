@@ -9,11 +9,6 @@ UCPItemContainerComponent::UCPItemContainerComponent()
 	PrimaryComponentTick.bCanEverTick = false;
 }
 
-void UCPItemContainerComponent::BeginPlay()
-{
-	Super::BeginPlay();
-}
-
 int32 UCPItemContainerComponent::TryGetItemFromData(UCPForageableItemData* InItemData, int32 Count)
 {
     FCPItemInstance Instance;
@@ -23,17 +18,11 @@ int32 UCPItemContainerComponent::TryGetItemFromData(UCPForageableItemData* InIte
 
 int32 UCPItemContainerComponent::TryGetItemFromInstance(const FCPItemInstance& InInstance, int32 Count)
 {
-    if (!InInstance.SourceItemData || Count <= 0)
-    {
-        UE_LOG(LogContainer, Warning, TEXT("TryGetItem 실패: 아이템 데이터가 없거나 수량이 0 이하입니다."));
-        return Count;
-    }
+    if (!InInstance.SourceItemData || Count <= 0) return Count;
 
     // 이미 기존 아이템이 존재하는지 확인 후, 존재한다면 Stack
-    for (FContainerItem& Item : ContainerItems)
-    {
-        if (AreInstancesStackable(Item.Instance, InInstance) && Item.Stacked < MaxStack)
-        {
+    for (FContainerItem& Item : ContainerItems){
+        if (AreInstancesStackable(Item.Instance, InInstance) && Item.Stacked < MaxStack){
             int32 SpaceLeft = MaxStack - Item.Stacked;
             int32 AmountToAdd = FMath::Min(Count, SpaceLeft);
             int32 OldStacked = Item.Stacked;
@@ -41,12 +30,8 @@ int32 UCPItemContainerComponent::TryGetItemFromInstance(const FCPItemInstance& I
             Item.Stacked += AmountToAdd;
             Count -= AmountToAdd;
 
-            UE_LOG(LogContainer, Log, TEXT("아이템 겹치기: [%s] GridIndex [%d]에 %d개 추가 (%d -> %d)"),
-                *InInstance.SourceItemData->DisplayName.ToString(),
-                Item.GridIndex, AmountToAdd, OldStacked, Item.Stacked);
-
-            if (Count <= 0) // 남은 수량이 없으면 = 완벽하게 다 Stack되었으면
-            {
+            // 남은 수량이 없으면 = 완벽하게 다 Stack되었으면
+            if (Count <= 0){
                 OnContainerUpdated.Broadcast(); // 컨테이너 UI 업데이트
                 return 0;
             }
@@ -54,45 +39,31 @@ int32 UCPItemContainerComponent::TryGetItemFromInstance(const FCPItemInstance& I
     }
 
     // 남은 수량이 있다면 새로운 칸에 분할해서 넣기
-    while (Count > 0)
-    {
+    while (Count > 0){
         int32 AmountToAdd = FMath::Min(Count, MaxStack);
         int32 FoundIndex = -1;
         bool bHasSpace = false;
-        bool bIsRotated = false;
 
         // 컨테이너 타입에 따라 빈 공간을 찾는 방식을 다르게 적용
-        if (ContainerType == EContainerType::Grid2D)
-        {
-            FoundIndex = FindGridSpace(InInstance.SourceItemData, bIsRotated);
+        if (ContainerType == EContainerType::Grid2D){
+            FoundIndex = FindGridSpace(InInstance.SourceItemData);
             bHasSpace = (FoundIndex != -1);     // FoundIndex가 -1이 아니면 자리를 찾은 것
         }
-        else if (ContainerType == EContainerType::Slot1D)
-        {
+        else if (ContainerType == EContainerType::Slot1D){
             bHasSpace = FindSlotSpace(FoundIndex);
         }
 
         // 공간이 충분하면 아이템을 컨테이너에 넣기
-        if (bHasSpace)
-        {
+        if (bHasSpace){
             FContainerItem NewItem;
             NewItem.Instance = InInstance;
             NewItem.Stacked = AmountToAdd;
             NewItem.GridIndex = FoundIndex;
-            NewItem.bIsRotated = bIsRotated;
 
             ContainerItems.Add(NewItem);
             Count -= AmountToAdd;
-
-            UE_LOG(LogContainer, Log, TEXT("새 아이템 획득 성공! [%s] GridIndex [%d]에 %d개 위치함 (회전: %d)"),
-                *InInstance.SourceItemData->DisplayName.ToString(), FoundIndex, AmountToAdd, bIsRotated);
         }
-        else
-        {
-            UE_LOG(LogContainer, Warning, TEXT("컨테이너 공간 부족으로 인해 [%s] 남은 %d개를 반환"),
-                *InInstance.SourceItemData->DisplayName.ToString(), Count);
-            break;
-        }
+        else break;
     }
     // UI 업데이트 Broadcast
     OnContainerUpdated.Broadcast();
@@ -175,45 +146,20 @@ int32 UCPItemContainerComponent::FindItemArrayIndexCoveringGridIndex(int32 Query
     return INDEX_NONE;
 }
 
-int32 UCPItemContainerComponent::FindGridSpace(UCPForageableItemData* ItemData, bool& bOutIsRotated)
+int32 UCPItemContainerComponent::FindGridSpace(UCPForageableItemData* ItemData)
 {
-    if (!ItemData)
-    {
-        return -1;
-    }
+    if (!ItemData) return INDEX_NONE;
 
     int32 ItemW = ItemData->ContainerSizeX;
     int32 ItemH = ItemData->ContainerSizeY;
     int32 TotalSlots = Columns * Rows;
 
     // 정방향으로 가방 맨 앞부터 끝까지 빈 곳이 있나 찾기
-    for (int32 i = 0; i < TotalSlots; ++i)
-    {
-        bool bIsGridEnough = IsGridSpaceEnough(i, ItemW, ItemH);
-        if (bIsGridEnough)
-        {
-            bOutIsRotated = false;
-            return i; // Grid Index를 반환하여 해당 Index에 아이템을 배치하라고 Return
-        }
+    for (int32 i = 0; i < TotalSlots; ++i){
+        if (IsGridSpaceEnough(i, ItemW, ItemH)) return i;
     }
 
-    // 만약 정방향 자리가 없고 가로/세로 길이가 다른 아이템이라면
-    if (ItemW != ItemH)
-    {
-        for (int32 i = 0; i < TotalSlots; ++i)
-        {
-            // ItemW와 ItemH의 자리를 바꿔서(회전해서) 검사
-            if (IsGridSpaceEnough(i, ItemH, ItemW))
-            {
-                bOutIsRotated = true; // 회전해서 넣어야 한다고 회전값을 true로 변경
-                return i; // Grid Index를 반환하여 해당 Index에 아이템을 배치하라고 Return
-            }
-        }
-    }
-
-    // 모든 공간을 찾았는데도 자리가 없으면 실패
-    bOutIsRotated = false;
-    return -1; // Grid Index가 -1이면 자리가 없는 경우 = 임시 인벤토리로
+    return INDEX_NONE; // Grid Index가 -1이면 자리가 없는 경우 = 임시 인벤토리로
 }
 
 bool UCPItemContainerComponent::SetMaxSlots(int32 NewMaxSlots)

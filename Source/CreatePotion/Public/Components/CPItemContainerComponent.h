@@ -38,7 +38,7 @@ public:
     int32 FindItemArrayIndexCoveringGridIndex(int32 QueryIndex) const;
 
     // 2D 그리드 검색 (아이템 고유 크기 사용)
-    int32 FindGridSpace(UCPForageableItemData* ItemData, bool& bOutIsRotated);
+    int32 FindGridSpace(UCPForageableItemData* ItemData);
 
     UFUNCTION(BlueprintCallable, Category = "Container|Action")
     bool RemoveItemFromContainer(int32 TargetGridIndex, int32 AmountToRemove);
@@ -76,8 +76,6 @@ public:
     // 실제로 바뀌지 않았거나(한계 도달) 없어지는 칸에 아이템이 있으면 false 반환
     UFUNCTION(BlueprintCallable, Category = "Container|Settings")
     bool SetMaxSlots(int32 NewMaxSlots);
-protected:
-	virtual void BeginPlay() override;
 
 private:
     // 1D 슬롯 검색 (크기 무시, 무조건 1칸)

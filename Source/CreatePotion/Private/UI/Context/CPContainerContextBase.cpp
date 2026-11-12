@@ -24,10 +24,7 @@
 bool UCPContainerContextBase::HandleLeftClickOnly(UCPGridSlotWidgetBase* ClickedSlot)
 {
     ACPPlayerController* PC = Cast<ACPPlayerController>(ClickedSlot->GetOwningPlayer());
-    if (!PC)
-    {
-        return false;
-    }
+    if (!PC) return false;
 
     if (!PC->IsHoldingItem()) // 무언가 들고 있는게 없으면
     {
@@ -35,41 +32,33 @@ bool UCPContainerContextBase::HandleLeftClickOnly(UCPGridSlotWidgetBase* Clicked
         UCPItemSlotWidget* ItemSlot = Cast<UCPItemSlotWidget>(ClickedSlot);
         
         // (다운캐스팅 실패 or 다운캐스팅 이후에 ItemDA가 없으면) = 빈 슬롯이면
-        if (!ItemSlot || !ItemSlot->CachedItemData.Instance.SourceItemData)
-        {
-            return false; // 빈 슬롯이면 false를 리턴하며 아무 것도 하지 않음
-        }
+        if (!ItemSlot || !ItemSlot->CachedItemData.Instance.SourceItemData) return false;
 
         FContainerItem PoppedItem;
-        if (ClickedSlot->OwnerContainer->PopItemFromContainer(ClickedSlot->SlotGridIndex, PoppedItem))
-        {
+        if (ClickedSlot->OwnerContainer->PopItemFromContainer(ClickedSlot->SlotGridIndex, PoppedItem)){
             PC->BeginHoldingItem(PoppedItem, ClickedSlot->OwnerContainer, ClickedSlot->SlotGridIndex);
         }
         return true;
     }
-    else // 무언가 들고 있었으면
-    {
-        if (ClickedSlot->OwnerContainer->TargetContext == EUITargetContext::Drop) // Drop 컨테이너일 경우
-        {
+    else{
+        // Drop 컨테이너일 경우
+        if (ClickedSlot->OwnerContainer->TargetContext == EUITargetContext::Drop){
             // 변신 중에는 드랍을 차단하고 커서에 든 아이템을 유지한다.
             const UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(PC->GetPawn());
             if (ASC && ASC->HasMatchingGameplayTag(FGameplayTag::RequestGameplayTag(TEXT("State.Effect.Slime")))) return true;
 
             FContainerItem& HeldItem = PC->LeftClickPickedContainer->ContainerItems[0];
 
-            if (HeldItem.Instance.IsValid())
-            {
+            if (HeldItem.Instance.IsValid()){
                 SpawnDroppedProp(HeldItem.Instance.SourceItemData, 1, PC->GetPawn(), HeldItem.Instance.CurrentEffects);
                 HeldItem.Stacked -= 1;
             }
 
             // 버린 이후에 개수가 0이면 
-            if (HeldItem.Stacked <= 0)
-            {
+            if (HeldItem.Stacked <= 0){
                 PC->ResetHoldingItem();
             }
-            else // 0이 아니면
-            {
+            else{
                 PC->LeftClickPickedContainer->OnContainerUpdated.Broadcast(); // 남은 수량으로 손 아이콘 갱신
             }
 
@@ -80,8 +69,7 @@ bool UCPContainerContextBase::HandleLeftClickOnly(UCPGridSlotWidgetBase* Clicked
         // 기존 아이템과 스왑 또는 배치하는 함수
 
         // 다 내려놓았을 땐 PC의 "현재 들고 있는 정보"를 초기화
-        if (bIsPlacedAll) 
-        {
+        if (bIsPlacedAll){
             PC->ResetHoldingItem();
         }
 
@@ -89,37 +77,20 @@ bool UCPContainerContextBase::HandleLeftClickOnly(UCPGridSlotWidgetBase* Clicked
     }
 }
 
-bool UCPContainerContextBase::HandleLeftDoubleClick(UCPGridSlotWidgetBase* ClickedSlot)
-{
-    UE_LOG(LogContainer, Log, TEXT("Left double Click"));
-    return true;
-}
-
 bool UCPContainerContextBase::HandleCtrlLeftClick(UCPGridSlotWidgetBase* ClickedSlot)
 {
     ACPPlayerController* PC = Cast<ACPPlayerController>(ClickedSlot->GetOwningPlayer());
-    if (!PC || !PC->CurrentInteractingContainer)
-    {
-        return false;
-    }
+    if (!PC || !PC->CurrentInteractingContainer) return false;
 
-    if (!IsSlotFromInventory(ClickedSlot, PC))
-    {
-        return false;
-    }
+    if (!IsSlotFromInventory(ClickedSlot, PC)) return false;
 
     UCPItemSlotWidget* ItemSlot = Cast<UCPItemSlotWidget>(ClickedSlot);
-    if (!ItemSlot || !ItemSlot->CachedItemData.Instance.SourceItemData)
-    {
-        return false;
-    }
+    if (!ItemSlot || !ItemSlot->CachedItemData.Instance.SourceItemData) return false;
 
     UCPItemContainerComponent* TargetContainer = PC->CurrentInteractingContainer;
 
-    if (TargetContainer->TargetContext == EUITargetContext::Shop)
-    {
-        if (UCPShopPurchasePopupWidget* Popup = PC->GetOrCreateShopPopup())
-        {
+    if (TargetContainer->TargetContext == EUITargetContext::Shop){
+        if (UCPShopPurchasePopupWidget* Popup = PC->GetOrCreateShopPopup()){
             Popup->OpenForSale(ClickedSlot->OwnerContainer, ClickedSlot->SlotGridIndex, TargetContainer, PC->CachedInventoryComponent);
         }
         return true;
@@ -131,19 +102,13 @@ bool UCPContainerContextBase::HandleCtrlLeftClick(UCPGridSlotWidgetBase* Clicked
 bool UCPContainerContextBase::HandleShiftLeftClick(UCPGridSlotWidgetBase* ClickedSlot)
 {
     ACPPlayerController* PC = Cast<ACPPlayerController>(ClickedSlot->GetOwningPlayer());
-    if (!PC || PC->IsHoldingItem())
-    {
-        return false; // 이미 들고 있으면 나누기 불가
-    }
+    // 이미 들고 있는 경우
+    if (!PC || PC->IsHoldingItem()) return false; 
 
     UCPItemSlotWidget* ItemSlot = Cast<UCPItemSlotWidget>(ClickedSlot);
-    if (!ItemSlot || !ItemSlot->CachedItemData.Instance.IsValid() || ItemSlot->CachedItemData.Stacked < 2)
-    {
-        return false; // 빈 칸이거나 1개짜리는 나누기 기능 제외
-    }
+    if (!ItemSlot || !ItemSlot->CachedItemData.Instance.IsValid() || ItemSlot->CachedItemData.Stacked < 2) return false;
 
-    if (UCPShopPurchasePopupWidget* Popup = PC->GetOrCreateShopPopup())
-    {
+    if (UCPShopPurchasePopupWidget* Popup = PC->GetOrCreateShopPopup()){
         Popup->OpenForSplit(ClickedSlot->OwnerContainer, ClickedSlot->SlotGridIndex);
     }
     return true;
@@ -158,26 +123,17 @@ bool UCPContainerContextBase::HandleAltLeftClick(UCPGridSlotWidgetBase* ClickedS
     const UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(PC->GetPawn());
     if (ASC && ASC->HasMatchingGameplayTag(FGameplayTag::RequestGameplayTag(TEXT("State.Effect.Slime")))) return true;
 
-    if (!IsUsingInventoryOnly(PC))
-    {
-        return false;
-    }
+    if (!IsUsingInventoryOnly(PC)) return false;
 
     UCPItemSlotWidget* ItemSlot = Cast<UCPItemSlotWidget>(ClickedSlot);
-    if (!ItemSlot || !ItemSlot->CachedItemData.Instance.SourceItemData)
-    {
-        return false; // 빈 슬롯
-    }
+    if (!ItemSlot || !ItemSlot->CachedItemData.Instance.SourceItemData) return false; // 빈 슬롯
 
     // 삭제되기 전에 미리 값으로 떠둠 (RemoveItemFromContainer가 배열 항목을 지울 수 있으므로)
     UCPForageableItemData* ItemData = ItemSlot->CachedItemData.Instance.SourceItemData;
     TArray<FGameplayTag> EffectTags = ItemSlot->CachedItemData.Instance.CurrentEffects;
 
     // 스택 전체가 아니라 딱 1개만 차감
-    if (!ClickedSlot->OwnerContainer->RemoveItemFromContainer(ClickedSlot->SlotGridIndex, 1))
-    {
-        return false;
-    }
+    if (!ClickedSlot->OwnerContainer->RemoveItemFromContainer(ClickedSlot->SlotGridIndex, 1)) return false;
 
     // TODO[Container] : 일단은 1개만 버리도록
     SpawnDroppedProp(ItemData, 1, PC->GetPawn(), EffectTags);
@@ -203,25 +159,18 @@ bool UCPContainerContextBase::IsSlotFromInventory(UCPGridSlotWidgetBase* Clicked
 
 void UCPContainerContextBase::SpawnDroppedProp(UCPForageableItemData* ItemData, int32 Count, AActor* NearActor, const TArray<FGameplayTag>& EffectTags) const
 {
-    if (!ItemData || !NearActor || Count <= 0)
-    {
-        return;
-    }
+    if (!ItemData || !NearActor || Count <= 0) return;
 
     // TSoftReference를 실제 메모리에 올리기
     TSubclassOf<ACPThrowablePropBase> PropClass = ItemData->AlchemyPropClass.LoadSynchronous();
-    if (!PropClass)
-    {
+    if (!PropClass){
         UE_LOG(LogContainer, Warning, TEXT("[Drop] [%s]의 AlchemyPropClass가 설정되지 않음"),
             *ItemData->DisplayName.ToString());
         return;
     }
 
     UWorld* World = NearActor->GetWorld();
-    if (!World)
-    {
-        return;
-    }
+    if (!World) return;
 
     FVector BaseLocation = NearActor->GetActorLocation() + NearActor->GetActorForwardVector() * 100.f;
 
@@ -232,15 +181,12 @@ void UCPContainerContextBase::SpawnDroppedProp(UCPForageableItemData* ItemData, 
     // 
     // Prop에 Count 개수가 반영되면 추후 일괄 버리기 기능으로 Count 개수가 합쳐진 1개의 Prop만 드롭되도록 
     bool bPlayedDropSound = false;
-    for (int32 i = 0; i < Count; ++i)
-    {
+    for (int32 i = 0; i < Count; ++i){
         FVector SpawnLoc = BaseLocation + FVector(FMath::RandRange(-50.f, 50.f), FMath::RandRange(-50.f, 50.f), 10.f);
 
-        if (ACPThrowablePropBase* SpawnedProp = World->SpawnActor<ACPThrowablePropBase>(PropClass, SpawnLoc, FRotator::ZeroRotator))
-        {
+        if (ACPThrowablePropBase* SpawnedProp = World->SpawnActor<ACPThrowablePropBase>(PropClass, SpawnLoc, FRotator::ZeroRotator)){
             SpawnedProp->InitializeFromItemData(ItemData, EffectTags);
-            if (!bPlayedDropSound)
-            {
+            if (!bPlayedDropSound){
                 const UCPInventoryComponent* Inventory = NearActor->FindComponentByClass<UCPInventoryComponent>();
                 if (Inventory && Inventory->ItemDropSound) UGameplayStatics::PlaySoundAtLocation(NearActor, Inventory->ItemDropSound, SpawnLoc);
                 bPlayedDropSound = true;
@@ -257,18 +203,12 @@ void UCPContainerContextBase::SpawnDroppedProp(UCPForageableItemData* ItemData, 
 
 bool UCPContainerContextBase::TrySellItemToShop(UCPItemContainerComponent* PlayerContainer, int32 SlotGridIndex, UCPItemContainerComponent* ShopContainer, UCPInventoryComponent* PlayerInventory) const
 {
-    if (!PlayerContainer || !ShopContainer || !PlayerInventory)
-    {
-        return false;
-    }
+    if (!PlayerContainer || !ShopContainer || !PlayerInventory) return false;
 
     FContainerItem* Item = PlayerContainer->ContainerItems.FindByPredicate(
         [SlotGridIndex](const FContainerItem& It) { return It.GridIndex == SlotGridIndex; });
 
-    if (!Item || !Item->Instance.SourceItemData)
-    {
-        return false;
-    }
+    if (!Item || !Item->Instance.SourceItemData) return false;
 
     UCPForageableItemData* ItemData = Item->Instance.SourceItemData;
     int32 SellCount = Item->Stacked;             // 스택 전체를 한 번에 판매
@@ -280,10 +220,8 @@ bool UCPContainerContextBase::TrySellItemToShop(UCPItemContainerComponent* Playe
     int32 Leftover = ShopContainer->TryGetItemFromInstance(InstanceCopy, SellCount);
     int32 ActuallySold = SellCount - Leftover;
 
-    if (ActuallySold <= 0)
-    {
-        return false; // 상점 재고 칸이 가득 차서 하나도 못 넘긴 경우
-    }
+    // 상점 재고 칸이 가득 차서 하나도 못 넘긴 경우
+    if (ActuallySold <= 0) return false;
 
     PlayerContainer->RemoveItemFromContainer(SlotGridIndex, ActuallySold);
     PlayerInventory->TryGetMoney(SellPricePerUnit * ActuallySold);
@@ -294,19 +232,12 @@ bool UCPContainerContextBase::TrySellItemToShop(UCPItemContainerComponent* Playe
 bool UCPContainerContextBase::HandleShowItemDetail(UCPGridSlotWidgetBase* ClickedSlot) const
 {
     ACPPlayerController* PC = Cast<ACPPlayerController>(ClickedSlot->GetOwningPlayer());
-    if (!PC)
-    {
-        return false;
-    }
+    if (!PC) return false;
 
     UCPItemSlotWidget* ItemSlot = Cast<UCPItemSlotWidget>(ClickedSlot);
-    if (!ItemSlot || !ItemSlot->CachedItemData.Instance.IsValid())
-    {
-        return false; // 빈 슬롯이면 표시할 게 없음
-    }
+    if (!ItemSlot || !ItemSlot->CachedItemData.Instance.IsValid()) return false;
 
-    if (UCPItemDetailPopupWidget* Popup = PC->GetOrCreateItemDetailPopup())
-    {
+    if (UCPItemDetailPopupWidget* Popup = PC->GetOrCreateItemDetailPopup()){
         Popup->ShowDetail(ItemSlot->CachedItemData.Instance);
         return true;
     }
