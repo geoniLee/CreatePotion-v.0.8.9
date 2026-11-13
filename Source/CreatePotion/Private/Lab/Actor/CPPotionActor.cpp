@@ -51,7 +51,6 @@ void ACPPotionActor::ApplySpawnImpulse(const FVector& SpawnImpulse)
     
     StaticMeshComponent->SetLinearDamping(PostImpactLinearDamping);
     StaticMeshComponent->SetAngularDamping(PostImpactAngularDamping);
-    StaticMeshComponent->SetSimulatePhysics(true);
     StaticMeshComponent->WakeAllRigidBodies();
     StaticMeshComponent->AddImpulse(SpawnImpulse);
     
