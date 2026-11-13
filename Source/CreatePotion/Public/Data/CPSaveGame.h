@@ -6,6 +6,7 @@
 #include "GameInstance/Subsystem/CPCodexSubsystem.h"
 #include "GameInstance/Subsystem/CPContainerSubsystem.h"
 #include "GameInstance/Subsystem/CPNPCSubsystem.h"
+#include "GameInstance/Subsystem/CPToolProgressSubsystem.h"
 #include "Quest/QuestManager.h"
 #include "Resource/CPResourceType.h"
 #include "CPSaveGame.generated.h"
@@ -44,6 +45,10 @@ public:
 	// 가마솥 상태 정보
 	UPROPERTY()
 	FCPCauldronSaveData CauldronData;
+	
+	// 도구 해금·레벨 상태 정보
+	UPROPERTY()
+	FCPToolProgressSaveData ToolData;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Save")
 	FName LevelName;

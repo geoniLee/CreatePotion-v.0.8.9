@@ -18,6 +18,21 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FCPToolUseProgress, float, Progress)
 // 이번 사용에서 실제 피해가 적용되었는지와 함께 진행 표시를 종료
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FCPToolUseFinished, bool, bApplied);
 
+// 도구 한 레벨의 외형과 데미지
+USTRUCT(BlueprintType)
+struct FCPToolHarvestLevel
+{
+    GENERATED_BODY()
+
+    // 이 레벨에서 손에 드는 메시
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    TObjectPtr<UStaticMesh> Mesh;
+
+    // 이 레벨의 타격당 기본 데미지
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin="0.01"))
+    float Damage = 25.f;
+};
+
 USTRUCT(BlueprintType)
 struct FCPToolHarvestEquipment
 {
@@ -26,17 +41,19 @@ struct FCPToolHarvestEquipment
     UPROPERTY(EditAnywhere, BlueprintReadOnly)
     ECPHarvestTool Tool = ECPHarvestTool::Axe;
     
+    // 레벨별 외형·데미지(0번이 레벨 1, 개수가 최대 레벨)
     UPROPERTY(EditAnywhere, BlueprintReadOnly)
-    TObjectPtr<UStaticMesh> Mesh;
+    TArray<FCPToolHarvestLevel> Levels;
+    
+    // 새 게임에서 이 도구의 시작 레벨(0은 미해금)
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin="0"))
+    int32 StartLevel = 0;
     
     UPROPERTY(EditAnywhere, BlueprintReadOnly)
     FName Socket = TEXT("hand_r");
     
     UPROPERTY(EditAnywhere, BlueprintReadOnly)
     TObjectPtr<UAnimMontage> Montage;
-    
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin="0.01"))
-    float Damage = 25.f;
     
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin="1"))
     float Reach = 200.f;
@@ -134,6 +151,15 @@ private:
     
     // 몽타주를 재생할 메시 선택: 몽타주와 스켈레톤이 같은 보이는 메시 우선, 없으면 기본 메시
     USkeletalMeshComponent* FindMontagePlayMesh(const UAnimMontage* Montage) const;
+    
+    // Tools[Index] 도구의 현재 레벨(0은 미해금, 설정된 레벨 수를 넘지 않음)
+    int32 GetLevelOf(int32 Index) const;
+
+    // Tools[Index] 도구의 현재 레벨 설정(미해금이면 nullptr)
+    const FCPToolHarvestLevel* FindLevelData(int32 Index) const;
+
+    // 도구 레벨이 바뀌면 장착 중인 도구의 메시를 맞추거나 해제
+    void HandleToolLevelChanged(ECPHarvestTool Tool, int32 NewLevel);
 
     UPROPERTY(Transient)
     TObjectPtr<UStaticMeshComponent> ToolMesh;
@@ -159,6 +185,9 @@ private:
     
     // 풀 재사용으로 대상의 자원 수명이 바뀌었는지 판별
     uint32 SwingTargetRevision = 0;
+    
+    // 도구 레벨 변경 알림의 구독 핸들
+    FDelegateHandle ToolLevelChangedHandle;
     
     TArray<uint32> BindingHandles;
     int32 EquippedIndex = INDEX_NONE;

@@ -21,6 +21,7 @@
 #include "UnrealClient.h"
 #include "Character/Animation/CPAnimNotify_ToolHarvestHit.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameInstance/Subsystem/CPToolProgressSubsystem.h"
 
 UCPToolHarvestComponent::UCPToolHarvestComponent()
 {
@@ -38,6 +39,16 @@ void UCPToolHarvestComponent::BeginPlay()
     ToolMesh->SetGenerateOverlapEvents(false);
     ToolMesh->SetHiddenInGame(true);
     ToolMesh->RegisterComponent();
+    
+    UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+    if (UCPToolProgressSubsystem* Progress = GI ? GI->GetSubsystem<UCPToolProgressSubsystem>() : nullptr)
+    {
+        for (const FCPToolHarvestEquipment& Tool : Tools)
+            Progress->RegisterStartLevel(Tool.Tool, Tool.StartLevel);
+        
+        ToolLevelChangedHandle = Progress->OnToolLevelChanged.AddUObject(
+            this, &UCPToolHarvestComponent::HandleToolLevelChanged);
+    }
 }
 
 bool UCPToolHarvestComponent::CanOperate() const
@@ -124,19 +135,21 @@ void UCPToolHarvestComponent::SelectTool(int32 Index)
     if (EquippedIndex == Index) { UnequipTool(); return; }
     
     const FCPToolHarvestEquipment& Tool = Tools[Index];
+    // 미해금(레벨 0)이면 nullptr이라 아래 검사에서 장착이 거부된다
+    const FCPToolHarvestLevel* LevelData = FindLevelData(Index);
     ACharacter* Character = Cast<ACharacter>(GetOwner());
     USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
     
     USkeletalMeshComponent* AttachMesh = FindToolAttachMesh(Tool.Socket);
-    if (!Mesh || !ToolMesh || Tool.Tool == ECPHarvestTool::None || !Tool.Mesh || !Tool.Montage
-        || !AttachMesh || !FMath::IsFinite(Tool.Damage) || Tool.Damage <= 0.f
+    if (!Mesh || !ToolMesh || Tool.Tool == ECPHarvestTool::None || !LevelData || !LevelData->Mesh
+        || !Tool.Montage || !AttachMesh || !FMath::IsFinite(LevelData->Damage) || LevelData->Damage <= 0.f
         || !FMath::IsFinite(Tool.Reach) || Tool.Reach <= 0.f
         || !FMath::IsFinite(Tool.RepeatInterval) || Tool.RepeatInterval <= 0.f) return;
     
     UnequipTool();
     EquippedIndex = Index;
     ToolMesh->AttachToComponent(AttachMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Tool.Socket);
-    ToolMesh->SetStaticMesh(Tool.Mesh);
+    ToolMesh->SetStaticMesh(LevelData->Mesh);
     ToolMesh->SetHiddenInGame(false);
 }
 
@@ -304,9 +317,12 @@ void UCPToolHarvestComponent::ApplySwingHit(USkeletalMeshComponent* SourceMesh, 
     }
     
     const FCPToolHarvestEquipment Tool = Tools[EquippedIndex];
+    const int32 ToolLevel = GetLevelOf(EquippedIndex);
+    // 미해금이면 데미지 0으로 넘겨 아래 검사에서 걸러지게 한다
+    const float ToolDamage = ToolLevel > 0 ? Tool.Levels[ToolLevel - 1].Damage : 0.f;
     const UCPInteractionComponent* Interaction = GetOwner()->FindComponentByClass<UCPInteractionComponent>();
     if (!Interaction || !Interaction->CanReachToolTarget(Harvest->GetOwner(), Tool.Reach)
-        || !Harvest->CanReceiveToolHit(Tool.Tool, Tool.Damage))
+        || !Harvest->CanReceiveToolHit(Tool.Tool, ToolLevel, ToolDamage))
     {
         bAttackHeld = false;
         EndUseProgress(false);
@@ -316,7 +332,7 @@ void UCPToolHarvestComponent::ApplySwingHit(USkeletalMeshComponent* SourceMesh, 
     const int32 HitInstanceId = MontageInstanceId;
     // 손에 든 도구 메시 중심을 기준으로 채집물 표면의 타격 지점을 찾는다
     const FVector ImpactFrom = ToolMesh ? ToolMesh->Bounds.Origin : GetOwner()->GetActorLocation();
-    const bool bApplied = Harvest->ApplyToolHit(GetOwner(), Tool.Tool, Tool.Damage, ImpactFrom);
+    const bool bApplied = Harvest->ApplyToolHit(GetOwner(), Tool.Tool, ToolLevel, ToolDamage, ImpactFrom);
     
     if (MontageInstanceId != HitInstanceId) return;
     if (!bApplied) bAttackHeld = false;
@@ -397,16 +413,18 @@ bool UCPToolHarvestComponent::CanUseToolOn(const UCPHarvestComponent* Target) co
         || !CanOperate() || HasMovementInputOrMotion()) return false;
     
     const FCPToolHarvestEquipment& Tool = Tools[EquippedIndex];
+    const FCPToolHarvestLevel* LevelData = FindLevelData(EquippedIndex);
     const USkeletalMeshComponent* Mesh = FindMontagePlayMesh(Tool.Montage);
     float HitTime = 0.f;
     
-    if (!IsValid(Mesh) || !Mesh->GetAnimInstance() || !IsValid(Tool.Mesh)
+    if (!IsValid(Mesh) || !Mesh->GetAnimInstance() || !LevelData || !IsValid(LevelData->Mesh)
         || !IsValid(Tool.Montage) || !FindToolAttachMesh(Tool.Socket)
         || !FMath::IsFinite(Tool.RepeatInterval) || Tool.RepeatInterval <= 0.f
         || !FindHitNotifyTime(Tool.Montage, HitTime)) return false;
     
     const UCPInteractionComponent* Interaction = GetOwner()->FindComponentByClass<UCPInteractionComponent>();
-    return Interaction && Target->CanReceiveToolHit(Tool.Tool, Tool.Damage)
+    return Interaction
+        && Target->CanReceiveToolHit(Tool.Tool, GetLevelOf(EquippedIndex), LevelData->Damage)
         && Interaction->CanReachToolTarget(Target->GetOwner(), Tool.Reach);
 }
 
@@ -461,10 +479,44 @@ USkeletalMeshComponent* UCPToolHarvestComponent::FindMontagePlayMesh(const UAnim
     return Main;
 }
 
+int32 UCPToolHarvestComponent::GetLevelOf(int32 Index) const
+{
+    if (!Tools.IsValidIndex(Index)) return 0;
+
+    const UWorld* World = GetWorld();
+    const UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
+    const UCPToolProgressSubsystem* Progress = GI ? GI->GetSubsystem<UCPToolProgressSubsystem>() : nullptr;
+
+    return Progress
+        ? FMath::Clamp(Progress->GetToolLevel(Tools[Index].Tool), 0, Tools[Index].Levels.Num()) : 0;
+}
+
+const FCPToolHarvestLevel* UCPToolHarvestComponent::FindLevelData(int32 Index) const
+{
+    const int32 Level = GetLevelOf(Index);
+    return Level > 0 ? &Tools[Index].Levels[Level - 1] : nullptr;
+}
+
+void UCPToolHarvestComponent::HandleToolLevelChanged(ECPHarvestTool Tool, int32 NewLevel)
+{
+    if (!Tools.IsValidIndex(EquippedIndex) || Tools[EquippedIndex].Tool != Tool) return;
+
+    // NewLevel 대신 설정된 레벨 수로 제한한 값을 다시 읽는다
+    const FCPToolHarvestLevel* LevelData = FindLevelData(EquippedIndex);
+    if (!LevelData || !LevelData->Mesh) { UnequipTool(); return; }
+
+    if (ToolMesh) ToolMesh->SetStaticMesh(LevelData->Mesh);
+}
+
 void UCPToolHarvestComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
     UnequipTool();
     ReleaseInput();
+    
+    UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+    if (UCPToolProgressSubsystem* Progress = GI ? GI->GetSubsystem<UCPToolProgressSubsystem>() : nullptr)
+        Progress->OnToolLevelChanged.Remove(ToolLevelChangedHandle);
+    ToolLevelChangedHandle.Reset();
     
     if (ToolMesh) { ToolMesh->DestroyComponent(); ToolMesh = nullptr; }
     
