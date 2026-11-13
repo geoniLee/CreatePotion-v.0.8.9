@@ -10,6 +10,7 @@
 #include "GameInstance/Subsystem/CPCodexSubsystem.h"
 #include "GameInstance/Subsystem/CPTimeSubsystem.h"
 #include "Kismet/GameplayStatics.h"
+#include "Lab/Actor/CPThrowablePropBase.h"
 #include "Templates/UnrealTemplate.h"
 #include "Resource/Harvest/CPHarvestProfile.h"
 #include "Resource/Harvest/CPHarvestTimingSession.h"
@@ -158,12 +159,24 @@ bool UCPHarvestComponent::CommitHarvest(AActor* Interactor)
     if (!FMath::IsFinite(SavedRespawn) || SavedRespawn < 0.f) return false;
     
     bHarvestCommitted = true;
-    const int32 Leftover = Inventory->TryGetItemFromData(Item, Count);
     
-    if (Leftover != 0)
-    {
-        UE_LOG(LogTemp, Error, TEXT("Harvest inventory contract changed: leftover=%d"), Leftover);
-        return false;
+    FCPItemInstance HarvestedInstance;
+    HarvestedInstance.SourceItemData = Item;
+    
+    const int32 Leftover = Inventory->TryGetItemFromInstance(HarvestedInstance, Count);
+    
+    if (Leftover > 0){
+        const TSubclassOf<ACPThrowablePropBase> PropClass = Item->AlchemyPropClass.LoadSynchronous();
+        const FVector BaseLocation = Interactor->GetActorLocation() + Interactor->GetActorForwardVector() * 100.f;
+        
+        for (int32 i = 0; i < Leftover; ++i){
+            const FVector SpawnLocation = BaseLocation + 
+                FVector(FMath::RandRange(-50.f, 50.f), FMath::RandRange(-50.f, 50.f), 10.f);
+            
+            ACPThrowablePropBase* DroppedProp = World->SpawnActor<ACPThrowablePropBase>(PropClass, SpawnLocation, FRotator::ZeroRotator);
+            if (!DroppedProp) continue;
+            DroppedProp->InitializeFromItemData(Item, HarvestedInstance.CurrentEffects);
+        }
     }
     
     State->MarkHarvested(SavedKey, SavedRespawn);
