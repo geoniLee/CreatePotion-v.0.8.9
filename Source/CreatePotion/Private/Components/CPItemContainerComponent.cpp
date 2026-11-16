@@ -25,7 +25,6 @@ int32 UCPItemContainerComponent::TryGetItemFromInstance(const FCPItemInstance& I
         if (AreInstancesStackable(Item.Instance, InInstance) && Item.Stacked < MaxStack){
             int32 SpaceLeft = MaxStack - Item.Stacked;
             int32 AmountToAdd = FMath::Min(Count, SpaceLeft);
-            int32 OldStacked = Item.Stacked;
 
             Item.Stacked += AmountToAdd;
             Count -= AmountToAdd;
@@ -112,6 +111,70 @@ bool UCPItemContainerComponent::IsGridSpaceEnough(int32 TargetIndex, int32 ItemW
 
     // 경계선도 안 넘고, 겹치는 아이템도 없다면 true를 반환하여 빈 공간임을 알림
     return true;
+}
+
+bool UCPItemContainerComponent::CanStoreItem(const FCPItemInstance& InInstance)
+{
+    for (const FContainerItem& Item : ContainerItems){
+        if (!AreInstancesStackable(Item.Instance, InInstance)) continue;
+        if (Item.Stacked >= MaxStack) continue;
+        return true;
+    }
+    
+    if (ContainerType == EContainerType::Grid2D){
+        return FindGridSpace(InInstance.SourceItemData) != INDEX_NONE;
+    }
+    else if (ContainerType == EContainerType::Slot1D){
+        int32 FoundIndex = INDEX_NONE;
+        return FindSlotSpace(FoundIndex);
+    }
+    return false;
+}
+
+void UCPItemContainerComponent::InitializeContainer(const UCPItemContainerComponent& Source)
+{
+    ContainerType = Source.ContainerType;
+    Columns = Source.Columns;
+    Rows = Source.Rows;
+    MaxSlots = Source.MaxSlots;
+    MaxStack = Source.MaxStack;
+    ContainerItems = Source.ContainerItems;
+}
+
+void UCPItemContainerComponent::AddContainerItem(const FContainerItem& InItem)
+{
+    ContainerItems.Add(InItem);
+    OnContainerUpdated.Broadcast();
+}
+
+void UCPItemContainerComponent::ReplaceContainerItems(TArray<FContainerItem> InItems)
+{
+    ContainerItems = MoveTemp(InItems);
+    OnContainerUpdated.Broadcast();
+}
+
+void UCPItemContainerComponent::MoveContainerItemsFrom(UCPItemContainerComponent& Source)
+{
+    ContainerItems = MoveTemp(Source.ContainerItems);
+    OnContainerUpdated.Broadcast();
+}
+
+void UCPItemContainerComponent::ClearContainerItems()
+{
+    ContainerItems.Empty();
+    OnContainerUpdated.Broadcast();
+}
+
+void UCPItemContainerComponent::ResetContainerItems()
+{
+    ContainerItems.Reset();
+    OnContainerUpdated.Broadcast();
+}
+
+void UCPItemContainerComponent::SetContainerItemStack(int32 ArrayIndex, int32 NewStack)
+{
+    ContainerItems[ArrayIndex].Stacked = NewStack;
+    OnContainerUpdated.Broadcast();
 }
 
 int32 UCPItemContainerComponent::FindItemArrayIndexCoveringGridIndex(int32 QueryIndex) const

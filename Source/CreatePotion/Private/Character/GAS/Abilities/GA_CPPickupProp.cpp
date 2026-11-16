@@ -71,37 +71,7 @@ void UGA_CPPickupProp::ActivateAbility(const FGameplayAbilitySpecHandle Handle, 
             return;
         }
         
-        bool bCanStore = false;
-        // 기존 스택에 추가할 수 있는지 확인
-        for (const FContainerItem& ExistingItem : Inventory->ContainerItems){
-            if (!UCPItemContainerComponent::AreInstancesStackable(ExistingItem.Instance, InventoryInstance)) continue;
-            if (ExistingItem.Stacked >= Inventory->MaxStack) continue;
-            
-            bCanStore = true;
-            break;
-        }
-        
-        // 격자형 컨테이너의 빈 공간 확인
-        if (!bCanStore && Inventory->ContainerType == EContainerType::Grid2D){
-            bCanStore = Inventory->FindGridSpace(InventoryInstance.SourceItemData) != INDEX_NONE;
-        }
-        
-        // 슬롯형 컨테이너의 빈 공간 확인
-        if (!bCanStore && Inventory->ContainerType == EContainerType::Slot1D){
-            for (int32 SlotIndex = 0; SlotIndex < Inventory->MaxSlots; ++SlotIndex){
-                const bool bIsOccupied = Inventory->ContainerItems.ContainsByPredicate(
-                    [SlotIndex](const FContainerItem& ExistingItem)
-                    {
-                        return ExistingItem.GridIndex == SlotIndex;
-                    });
-                if (bIsOccupied) continue;
-                
-                bCanStore = true;
-                break;
-            }
-        }
-        
-        if (!bCanStore){
+        if (!Inventory->CanStoreItem(InventoryInstance)){
             EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
             return;
         }

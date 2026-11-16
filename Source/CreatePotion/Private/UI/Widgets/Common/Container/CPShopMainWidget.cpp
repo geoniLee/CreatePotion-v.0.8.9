@@ -26,23 +26,15 @@ void UCPShopMainWidget::BindContainer(UCPItemContainerComponent* InContainer)
 
 void UCPShopMainWidget::UpdateUI()
 {
-	if (!TargetContainer || !ShopRowContainer || !ShopRowWidgetClass)
-	{
-		return;
-	}
+	if (!TargetContainer || !ShopRowContainer || !ShopRowWidgetClass) return;
 
 	ShopRowContainer->ClearChildren();
 
-	for (const FContainerItem& Item : TargetContainer->ContainerItems)
-	{
-		if (!Item.Instance.SourceItemData)
-		{
-			continue;
-		}
+	for (const FContainerItem& Item : TargetContainer->GetContainerItems()){
+		if (!Item.Instance.SourceItemData) continue;
 
 		UCPShopRowWidget* Row = CreateWidget<UCPShopRowWidget>(this, ShopRowWidgetClass);
-		if (Row)
-		{
+		if (Row){
 			Row->UpdateRow(Item);
 			Row->OwnerContainer = TargetContainer;
 			Row->OwnerShopWidget = this;   // 추가
@@ -54,13 +46,9 @@ void UCPShopMainWidget::UpdateUI()
 void UCPShopMainWidget::OpenPurchasePopup(UCPItemContainerComponent* ShopContainer, int32 GridIndex)
 {
 	ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer());
-	if (!PC || !PC->CachedInventoryComponent)
-	{
-		return;
-	}
+	if (!PC || !PC->CachedInventoryComponent) return;
 
-	if (UCPShopPurchasePopupWidget* Popup = PC->GetOrCreateShopPopup())
-	{
+	if (UCPShopPurchasePopupWidget* Popup = PC->GetOrCreateShopPopup()){
 		Popup->OpenForPurchase(ShopContainer, GridIndex, PC->CachedInventoryComponent);
 	}
 }

@@ -45,12 +45,12 @@ void UCPHandHeldItemWidget::TryBindHandContainer(UCPItemContainerComponent* InHa
 
 void UCPHandHeldItemWidget::OnHandContainerUpdated()
 {
-	if (!HandContainer || HandContainer->ContainerItems.Num() == 0){
+	if (!HandContainer || HandContainer->GetContainerItems().Num() == 0){
 		SetVisibility(ESlateVisibility::Collapsed);
 		return;
 	}
 
-	const FContainerItem& Held = HandContainer->ContainerItems[0];
+	const FContainerItem& Held = HandContainer->GetContainerItems()[0];
 	if (!Held.Instance.SourceItemData){
 		SetVisibility(ESlateVisibility::Collapsed);
 		return;

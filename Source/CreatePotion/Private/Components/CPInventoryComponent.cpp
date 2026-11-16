@@ -6,7 +6,6 @@
 #include "CreatePotion.h"   // 로그용 헤더
 
 #include "Character/CPPlayerController.h"
-#include "GameInstance/Subsystem/CPUIManagerSubsystem.h"
 #include "GameInstance/Subsystem/CPContainerSubsystem.h"
 #include "UI/Widgets/Common/Container/CPContainerMainWidget.h"
 #include "Components/CPHandItemContainerComponent.h"
@@ -90,43 +89,21 @@ void UCPInventoryComponent::TryBindInput()
 
 void UCPInventoryComponent::ToggleInventoryUI()
 {
-	if (!InventoryUIInstance)
-	{
-		return;
-	}
+	if (!InventoryUIInstance) return;
 
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	if (!PC)
-	{
-		return;
-	}
+	if (!PC) return;
 
 	if (InventoryUIInstance->GetVisibility() == ESlateVisibility::Collapsed ||
-		InventoryUIInstance->GetVisibility() == ESlateVisibility::Hidden)
-	{
-		InventoryUIInstance->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-
-		if (InventoryUIInstance->CachedUIManager)
-		{
-			InventoryUIInstance->CachedUIManager->PlayWidgetSound(InventoryUIInstance->OpenSound);
-			InventoryUIInstance->CachedUIManager->RegisterCreatedWidget(InventoryUIInstance);
-		}
-		
+		InventoryUIInstance->GetVisibility() == ESlateVisibility::Hidden){
+		InventoryUIInstance->ShowContainerUI();
 	}
-	else
-	{
-		if (ACPPlayerController* CPPC = Cast<ACPPlayerController>(PC))
-		{
+	else{
+		if (ACPPlayerController* CPPC = Cast<ACPPlayerController>(PC)){
 			CPPC->ReturnHeldItemToOrigin();
 		}
-
-		InventoryUIInstance->SetVisibility(ESlateVisibility::Collapsed);
-
-		if (InventoryUIInstance->CachedUIManager)
-		{
-			InventoryUIInstance->CachedUIManager->PlayWidgetSound(InventoryUIInstance->CloseSound);
-			InventoryUIInstance->CachedUIManager->UnregisterCreatedWidget(InventoryUIInstance);
-		}
+		
+		InventoryUIInstance->HideContainerUI();
 	}
 }
 
@@ -210,7 +187,7 @@ void UCPInventoryComponent::ReturnHeldItemToInventory()
 
 	UCPHandItemContainerComponent* HandContainer = Owner->FindComponentByClass<UCPHandItemContainerComponent>();
 	// 손에 든 게 없으면 아무 것도 안함
-	if (!HandContainer || HandContainer->ContainerItems.Num() == 0) return;
+	if (!HandContainer || HandContainer->GetContainerItems().Num() == 0) return;
 
 	// 레벨 전환때 안전하게 UI 갱신 델리게이트를 끊기
 	OnContainerUpdated.Clear();
@@ -218,7 +195,7 @@ void UCPInventoryComponent::ReturnHeldItemToInventory()
 	UWorld* World = GetWorld();
 	if (!World) return;
 	
-	for (const FContainerItem& Held : HandContainer->ContainerItems){
+	for (const FContainerItem& Held : HandContainer->GetContainerItems()){
 		if (!Held.Instance.IsValid()) continue;
 
 		int32 Leftover = TryGetItemFromInstance(Held.Instance, Held.Stacked);
@@ -241,8 +218,8 @@ void UCPInventoryComponent::ReturnHeldItemToInventory()
 			DroppedProp->InitializeFromItemData(ItemData, Held.Instance.CurrentEffects);
 		}
 	}
-
-	HandContainer->ContainerItems.Empty(); // Broadcast 없이 비우기만
+	
+	HandContainer->ClearContainerItems();
 }
 
 bool UCPInventoryComponent::TryGetMoney(int32 InAmount)
@@ -294,4 +271,13 @@ void UCPInventoryComponent::RestoreMoney(int32 InAmount)
 {
 	OwningMoney = FMath::Clamp(InAmount, 0, MaxMoney);
 	OnMoneyChanged.Broadcast(OwningMoney);
+}
+
+void UCPInventoryComponent::RestoreInventoryData(const FCPInventorySaveData& InSaveData)
+{
+	ContainerItems = InSaveData.ContainerItems;
+	TempInventoryItems = InSaveData.TempContainerItems;
+	RestoreMoney(InSaveData.OwningMoney);
+	
+	OnContainerUpdated.Broadcast();
 }

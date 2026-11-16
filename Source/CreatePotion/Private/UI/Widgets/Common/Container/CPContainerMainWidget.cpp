@@ -75,9 +75,28 @@ void UCPContainerMainWidget::HandleContainerLayoutChanged()
 
 void UCPContainerMainWidget::UpdateUI()
 {
-	if (TargetContainer && ContainerGrid)
-	{
-		ContainerGrid->UpdateGrid(TargetContainer->ContainerItems);
+	if (TargetContainer && ContainerGrid){
+		ContainerGrid->UpdateGrid(TargetContainer->GetContainerItems());
+	}
+}
+
+void UCPContainerMainWidget::ShowContainerUI()
+{
+	SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+	
+	if (CachedUIManager){
+		CachedUIManager->PlayWidgetSound(OpenSound);
+		CachedUIManager->RegisterCreatedWidget(this);
+	}
+}
+
+void UCPContainerMainWidget::HideContainerUI()
+{
+	SetVisibility(ESlateVisibility::Collapsed);
+	
+	if (CachedUIManager){
+		CachedUIManager->PlayWidgetSound(CloseSound);
+		CachedUIManager->UnregisterCreatedWidget(this);
 	}
 }
 

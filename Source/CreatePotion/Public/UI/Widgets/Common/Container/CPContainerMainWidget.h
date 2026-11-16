@@ -28,6 +28,9 @@ public:
 	// 아이템 획득/사용 시 UI를 새로고침하는 함수
 	UFUNCTION(BlueprintCallable, Category = "Container|UI")
 	virtual void UpdateUI();
+	
+	void ShowContainerUI();
+	void HideContainerUI();
 
 	void SetHighlightedGridIndex(int32 InGridIndex);
 

@@ -229,7 +229,7 @@ bool UCPCauldronComponent::CreatePotion()
 
 bool UCPCauldronComponent::CreatePotionFromSlots(UCPItemContainerComponent* SlotContainer)
 {
-	if (!SlotContainer || SlotContainer->ContainerItems.IsEmpty()) return false;
+	if (!SlotContainer || SlotContainer->GetContainerItems().IsEmpty()) return false;
 
 	IngredientInstances.Reset();
 	IngredientTags.Reset();
@@ -245,8 +245,7 @@ bool UCPCauldronComponent::CreatePotionFromSlots(UCPItemContainerComponent* Slot
 		return false;
 	}
 
-	SlotContainer->ContainerItems.Reset();
-	SlotContainer->OnContainerUpdated.Broadcast();
+	SlotContainer->ResetContainerItems();
 	OnCauldronPotionCreated.Broadcast();
 	return true;
 }
@@ -256,7 +255,7 @@ void UCPCauldronComponent::ReturnSlotItemsToInventory(UCPItemContainerComponent*
 	if (!SlotContainer || !Inventory) return;
 
 	// RemoveItemFromContainer가 배열을 수정하므로 복사본으로 순회
-	const TArray<FContainerItem> ItemsCopy = SlotContainer->ContainerItems;
+	const TArray<FContainerItem> ItemsCopy = SlotContainer->GetContainerItems();
 	for (const FContainerItem& Item : ItemsCopy){
 		const int32 Leftover = Inventory->TryGetItemFromInstance(Item.Instance, Item.Stacked);
 		const int32 Moved = Item.Stacked - Leftover;
@@ -270,7 +269,7 @@ bool UCPCauldronComponent::GetExpectedPotionFromSlots(UCPItemContainerComponent*
 {
 	OutPotion = FCPItemInstance();
 	OutCount = 0;
-	if (!SlotContainer || SlotContainer->ContainerItems.IsEmpty()) return false;
+	if (!SlotContainer || SlotContainer->GetContainerItems().IsEmpty()) return false;
 
 	ACPLabGameMode* LabGameMode = Cast<ACPLabGameMode>(UGameplayStatics::GetGameMode(this));
 	UCPForageableItemData* PotionData = LabGameMode ? LabGameMode->GetPotionItemData() : nullptr;
@@ -308,7 +307,7 @@ void UCPCauldronComponent::AddIngredientsFromSlots(const UCPItemContainerCompone
 	if (!SlotContainer) return;
 
 	// 태그 조합은 투입 순서에 영향을 받으므로 슬롯 순서(GridIndex)대로 투입
-	TArray<FContainerItem> SortedItems = SlotContainer->ContainerItems;
+	TArray<FContainerItem> SortedItems = SlotContainer->GetContainerItems();
 	SortedItems.Sort([](const FContainerItem& A, const FContainerItem& B){ return A.GridIndex < B.GridIndex; });
 	for (const FContainerItem& Item : SortedItems){
 		for (int32 Count = 0; Count < Item.Stacked; ++Count){

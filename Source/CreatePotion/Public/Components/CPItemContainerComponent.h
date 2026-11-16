@@ -33,6 +33,18 @@ public:
 
     // 특정 인덱스에 특정 크기(Width, Height)의 아이템을 넣을 수 있는지 2D 충돌 검사
     bool IsGridSpaceEnough(int32 TargetIndex, int32 ItemWidth, int32 ItemHeight) const;
+    
+    bool CanStoreItem(const FCPItemInstance& InInstance);
+    const TArray<FContainerItem>& GetContainerItems() const { return ContainerItems; }
+    
+    void InitializeContainer(const UCPItemContainerComponent& Source);
+    
+    void AddContainerItem(const FContainerItem& InItem);
+    void ReplaceContainerItems(TArray<FContainerItem> InItems);
+    void MoveContainerItemsFrom(UCPItemContainerComponent& Source);
+    void ClearContainerItems();
+    void ResetContainerItems();
+    void SetContainerItemStack(int32 ArrayIndex, int32 NewStack);
 
     // 아이템 Swap이 가능한지를 체크하는 함수
     int32 FindItemArrayIndexCoveringGridIndex(int32 QueryIndex) const;
@@ -108,9 +120,6 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container|Settings", meta = (EditCondition = "ContainerType == EContainerType::Grid2D"))
     int32 Rows = 6;
 
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container")
-    TArray<FContainerItem> ContainerItems;
-
     // TODO : 재료 별 최대 스택 개수는 아이템 DataAsset에서 가져올 수 있도록
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Container")
     int32 MaxStack = 10;
@@ -130,4 +139,8 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container|UI")
     TSubclassOf<UCPContainerMainWidget> ContainerUIClass;
 #pragma endregion
+    
+protected:
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container")
+    TArray<FContainerItem> ContainerItems;
 };

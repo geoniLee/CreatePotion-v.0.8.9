@@ -107,17 +107,11 @@ void UCPShopPurchasePopupWidget::OnQuantityTextCommitted(const FText& NewText, E
 
 void UCPShopPurchasePopupWidget::OpenForPurchase(UCPItemContainerComponent* InShopContainer, int32 InGridIndex, UCPInventoryComponent* InPlayerInventory)
 {
-	if (!InShopContainer || !InPlayerInventory)
-	{
-		return;
-	}
+	if (!InShopContainer || !InPlayerInventory) return;
 
-	FContainerItem* ShopItem = InShopContainer->ContainerItems.FindByPredicate(
+	const FContainerItem* ShopItem = InShopContainer->GetContainerItems().FindByPredicate(
 		[InGridIndex](const FContainerItem& It) { return It.GridIndex == InGridIndex; });
-	if (!ShopItem || !ShopItem->Instance.SourceItemData)
-	{
-		return;
-	}
+	if (!ShopItem || !ShopItem->Instance.SourceItemData) return;
 
 	CurrentMode = EShopPopupMode::Buy;
 	ShopContainer = InShopContainer;
@@ -127,21 +121,18 @@ void UCPShopPurchasePopupWidget::OpenForPurchase(UCPItemContainerComponent* InSh
 	CurrentQuantity = 1;
 	ChangeConfirmText();
 
-	if (ModeTitleText)
-	{
+	if (ModeTitleText){
 		ModeTitleText->SetText(FText::FromString(TEXT("구매하기")));
 	}
 
-	if (QuantitySlider)
-	{
+	if (QuantitySlider){
 		QuantitySlider->SetMinValue(1.f);
 		QuantitySlider->SetMaxValue(static_cast<float>(ShopItem->Stacked));		// 현재 재고
 		QuantitySlider->SetValue(1.f);
 		QuantitySlider->SetStepSize(1.f);
 	}
 
-	if (ErrorMessageText)
-	{
+	if (ErrorMessageText){
 		ErrorMessageText->SetText(FText::GetEmpty());
 	}
 
@@ -152,17 +143,11 @@ void UCPShopPurchasePopupWidget::OpenForPurchase(UCPItemContainerComponent* InSh
 
 void UCPShopPurchasePopupWidget::OpenForSale(UCPItemContainerComponent* InPlayerContainer, int32 InGridIndex, UCPItemContainerComponent* InShopContainer, UCPInventoryComponent* InPlayerInventory)
 {
-	if (!InPlayerContainer || !InShopContainer || !InPlayerInventory)
-	{
-		return;
-	}
+	if (!InPlayerContainer || !InShopContainer || !InPlayerInventory) return;
 
-	FContainerItem* PlayerItem = InPlayerContainer->ContainerItems.FindByPredicate(
+	const FContainerItem* PlayerItem = InPlayerContainer->GetContainerItems().FindByPredicate(
 		[InGridIndex](const FContainerItem& It) { return It.GridIndex == InGridIndex; });
-	if (!PlayerItem || !PlayerItem->Instance.SourceItemData)
-	{
-		return;
-	}
+	if (!PlayerItem || !PlayerItem->Instance.SourceItemData) return;
 
 	CurrentMode = EShopPopupMode::Sell;
 	PlayerContainerForSale = InPlayerContainer;
@@ -172,21 +157,18 @@ void UCPShopPurchasePopupWidget::OpenForSale(UCPItemContainerComponent* InPlayer
 	CurrentQuantity = 1;
 	ChangeConfirmText();
 
-	if (ModeTitleText)
-	{
+	if (ModeTitleText){
 		ModeTitleText->SetText(FText::FromString(TEXT("판매하기")));
 	}
 
-	if (QuantitySlider)
-	{
+	if (QuantitySlider){
 		QuantitySlider->SetMinValue(1.f);
 		QuantitySlider->SetMaxValue(static_cast<float>(PlayerItem->Stacked)); // 내가 가진 수량이 최대치
 		QuantitySlider->SetValue(1.f);
 		QuantitySlider->SetStepSize(1.f);
 	}
 
-	if (ErrorMessageText)
-	{
+	if (ErrorMessageText){
 		ErrorMessageText->SetText(FText::GetEmpty());
 	}
 
@@ -194,27 +176,20 @@ void UCPShopPurchasePopupWidget::OpenForSale(UCPItemContainerComponent* InPlayer
 	RefreshDisplay();
 	PlaceNearCursor();
 
-	if (CachedUIManager)
-	{
+	if (CachedUIManager){
 		CachedUIManager->PlayWidgetSound(OpenSound);
 	}
 }
 
 void UCPShopPurchasePopupWidget::OpenForSplit(UCPItemContainerComponent* InSourceContainer, int32 InGridIndex)
 {
-	if (!InSourceContainer)
-	{
-		return;
-	}
+	if (!InSourceContainer) return;
 
-	FContainerItem* Item = InSourceContainer->ContainerItems.FindByPredicate(
+	const FContainerItem* Item = InSourceContainer->GetContainerItems().FindByPredicate(
 		[InGridIndex](const FContainerItem& It) { return It.GridIndex == InGridIndex; });
 
 	// 2개 이상일때만 정상 동작하도록 개수 제한
-	if (!Item || !Item->Instance.IsValid() || Item->Stacked < 2)
-	{
-		return;
-	}
+	if (!Item || !Item->Instance.IsValid() || Item->Stacked < 2) return;
 
 	CurrentMode = EShopPopupMode::Split;
 	PlayerContainerForSale = InSourceContainer;
@@ -224,21 +199,18 @@ void UCPShopPurchasePopupWidget::OpenForSplit(UCPItemContainerComponent* InSourc
 	CurrentQuantity = 1;
 	ChangeConfirmText();
 
-	if (ModeTitleText)
-	{
+	if (ModeTitleText){
 		ModeTitleText->SetText(FText::FromString(TEXT("나누기")));
 	}
 
-	if (QuantitySlider)
-	{
+	if (QuantitySlider){
 		QuantitySlider->SetMinValue(1.f);
 		QuantitySlider->SetMaxValue(static_cast<float>(Item->Stacked - 1)); // 전부 나누는 건 집기와 같으므로 제외
 		QuantitySlider->SetValue(1.f);
 		QuantitySlider->SetStepSize(1.f);
 	}
 
-	if (ErrorMessageText)
-	{
+	if (ErrorMessageText){
 		ErrorMessageText->SetText(FText::GetEmpty());
 	}
 
@@ -272,39 +244,30 @@ void UCPShopPurchasePopupWidget::OnQuantityChanged(float NewValue)
 void UCPShopPurchasePopupWidget::RefreshDisplay()
 {
 	UCPItemContainerComponent* SourceContainer = (CurrentMode == EShopPopupMode::Buy) ? ShopContainer : PlayerContainerForSale;
-	if (!SourceContainer)
-	{
-		return;
-	}
+	if (!SourceContainer) return;
 
 
-	FContainerItem* Item = SourceContainer->ContainerItems.FindByPredicate(
+	const FContainerItem* Item = SourceContainer->GetContainerItems().FindByPredicate(
 		[this](const FContainerItem& It) { return It.GridIndex == ShopGridIndex; });
 	if (!Item || !Item->Instance.SourceItemData) return;
 
 	UCPForageableItemData* Data = Item->Instance.SourceItemData;
 
-	if (ItemIcon)
-	{
-		if (UTexture2D* LoadedTexture = Data->Icon.LoadSynchronous())
-		{
+	if (ItemIcon){
+		if (UTexture2D* LoadedTexture = Data->Icon.LoadSynchronous()){
 			ItemIcon->SetBrushFromTexture(LoadedTexture, true);
 		}
 	}
 
-	if (QuantityInputBox)
-	{
+	if (QuantityInputBox){
 		QuantityInputBox->SetText(FText::AsNumber(CurrentQuantity));
 	}
 
-	if (TotalPriceText)
-	{
-		if (CurrentMode == EShopPopupMode::Split)
-		{
+	if (TotalPriceText){
+		if (CurrentMode == EShopPopupMode::Split){
 			TotalPriceText->SetVisibility(ESlateVisibility::Collapsed); // Split엔 가격 적용 X
 		}
-		else
-		{
+		else{
 			TotalPriceText->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 			int32 UnitPrice = (CurrentMode == EShopPopupMode::Buy) ? Data->BuyPrice : Data->GetSellPrice();
 			TotalPriceText->SetText(FText::AsNumber(UnitPrice * CurrentQuantity));
@@ -323,7 +286,7 @@ void UCPShopPurchasePopupWidget::OnConfirmClicked()
 			return;
 		}
 
-		FContainerItem* Item = PlayerContainerForSale->ContainerItems.FindByPredicate(
+		const FContainerItem* Item = PlayerContainerForSale->GetContainerItems().FindByPredicate(
 			[this](const FContainerItem& It) { return It.GridIndex == ShopGridIndex; });
 
 		// 팝업이 떠 있는 동안 수량이 바뀐 경우 대비
@@ -348,7 +311,7 @@ void UCPShopPurchasePopupWidget::OnConfirmClicked()
 	if (CurrentMode == EShopPopupMode::Buy){
 		if (!ShopContainer || !PlayerInventory) return;
 
-		FContainerItem* ShopItem = ShopContainer->ContainerItems.FindByPredicate(
+		const FContainerItem* ShopItem = ShopContainer->GetContainerItems().FindByPredicate(
 			[this](const FContainerItem& It) { return It.GridIndex == ShopGridIndex; });
 		if (!ShopItem || !ShopItem->Instance.IsValid()) return;
 		
@@ -366,13 +329,7 @@ void UCPShopPurchasePopupWidget::OnConfirmClicked()
 		
 		// 구매 후 가방에 배치 가능한지 확인한다.
 		UCPItemContainerComponent* PurchasePreview = NewObject<UCPItemContainerComponent>(this);
-		
-		PurchasePreview->ContainerType = PlayerInventory->ContainerType;
-		PurchasePreview->Columns = PlayerInventory->Columns;
-		PurchasePreview->Rows = PlayerInventory->Rows;
-		PurchasePreview->MaxSlots = PlayerInventory->MaxSlots;
-		PurchasePreview->MaxStack = PlayerInventory->MaxStack;
-		PurchasePreview->ContainerItems = PlayerInventory->ContainerItems;
+		PurchasePreview->InitializeContainer(*PlayerInventory);
 		
 		const int32 Leftover = PurchasePreview->TryGetItemFromInstance(PurchaseInstance, PurchaseCount);
 		
@@ -393,14 +350,13 @@ void UCPShopPurchasePopupWidget::OnConfirmClicked()
 		ShopContainer->RemoveItemFromContainer(ShopGridIndex, PurchaseCount);
 		
 		// 구매한 아이템이 배치된 결과를 적용한다
-		PlayerInventory->ContainerItems = MoveTemp(PurchasePreview->ContainerItems);
-		PlayerInventory->OnContainerUpdated.Broadcast();
+		PlayerInventory->MoveContainerItemsFrom(*PurchasePreview);
 	}
 	else // Sell
 	{
 		if (!PlayerContainerForSale || !ShopContainer || !PlayerInventory) return;
 
-		FContainerItem* PlayerItem = PlayerContainerForSale->ContainerItems.FindByPredicate(
+		const FContainerItem* PlayerItem = PlayerContainerForSale->GetContainerItems().FindByPredicate(
 			[this](const FContainerItem& It) { return It.GridIndex == ShopGridIndex; });
 		if (!PlayerItem || !PlayerItem->Instance.SourceItemData) return;
 
@@ -410,10 +366,8 @@ void UCPShopPurchasePopupWidget::OnConfirmClicked()
 		int32 Leftover = ShopContainer->TryGetItemFromInstance(InstanceCopy, CurrentQuantity);
 		int32 ActuallySold = CurrentQuantity - Leftover;
 
-		if (ActuallySold <= 0)
-		{
-			if (ErrorMessageText)
-			{
+		if (ActuallySold <= 0){
+			if (ErrorMessageText){
 				ErrorMessageText->SetText(FText::FromString(TEXT("상점 재고 공간이 부족합니다.")));
 			}
 			return;

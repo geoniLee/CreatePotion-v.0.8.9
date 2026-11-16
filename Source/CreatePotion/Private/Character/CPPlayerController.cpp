@@ -242,37 +242,23 @@ void ACPPlayerController::OnItemWheelScroll(const FInputActionValue& Value)
 
 void ACPPlayerController::EquipItemAtGridIndex(int32 GridIndex)
 {
-	if (!CachedInventoryComponent)
-	{
-		return;
-	}
+	if (!CachedInventoryComponent) return;
 
-	FContainerItem* FoundItem = CachedInventoryComponent->ContainerItems.FindByPredicate(
+	const FContainerItem* FoundItem = CachedInventoryComponent->GetContainerItems().FindByPredicate(
 		[GridIndex](const FContainerItem& It) { return It.GridIndex == GridIndex; });
 
-	if (!FoundItem || !FoundItem->Instance.SourceItemData)
-	{
-		return;
-	}
+	if (!FoundItem || !FoundItem->Instance.SourceItemData) return;
 
 	UWorld* World = GetWorld();
 	APawn* ControlledPawn = GetPawn();
-	if (!World || !ControlledPawn)
-	{
-		return;
-	}
+	if (!World || !ControlledPawn) return;
 
 	UCPCarryComponent* CarryComponent = ControlledPawn->FindComponentByClass<UCPCarryComponent>();
-	if (!CarryComponent)
-	{
-		return;
-	}
+	if (!CarryComponent) return;
 
 	// 그냥 손에 든 액터만 파괴
-	if (CarryComponent->HasHeldProp())
-	{
-		if (ACPThrowablePropBase* PrevProp = CarryComponent->GetHeldProp())
-		{
+	if (CarryComponent->HasHeldProp()){
+		if (ACPThrowablePropBase* PrevProp = CarryComponent->GetHeldProp()){
 			CarryComponent->DetachProp(PrevProp, PrevProp->GetActorLocation()); // 참조만 해제
 			PrevProp->Destroy(); // 인벤토리엔 원래 아이템이 그대로 있으니 손에 있던 액터만 파괴
 		}
@@ -280,20 +266,14 @@ void ACPPlayerController::EquipItemAtGridIndex(int32 GridIndex)
 
 	UCPForageableItemData* PotionData = FoundItem->Instance.SourceItemData;
 	UClass* PotionActorClass = PotionData->AlchemyPropClass.LoadSynchronous();
-	if (!PotionActorClass)
-	{
-		return;
-	}
+	if (!PotionActorClass) return;
 
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
 	ACPPotionActor* Potion = World->SpawnActor<ACPPotionActor>(
 		PotionActorClass, CarryComponent->GetComponentTransform(), SpawnParameters);
-	if (!Potion)
-	{
-		return;
-	}
+	if (!Potion) return;
 
 	Potion->InitializeFromItemData(PotionData, FoundItem->Instance.CurrentEffects);
 
@@ -301,8 +281,7 @@ void ACPPlayerController::EquipItemAtGridIndex(int32 GridIndex)
 	const bool bAttached = CarryComponent->AttachProp(Potion);
 	bIsEquippingFromInventory = false;
 
-	if (!bAttached)
-	{
+	if (!bAttached){
 		Potion->Destroy();
 		return;
 	}
@@ -431,23 +410,16 @@ void ACPPlayerController::SetContextHandlerForTargetContext(EUITargetContext InT
 
 bool ACPPlayerController::FindHeldItemSource(UCPItemContainerComponent*& OutContainer, int32& OutGridIndex) const
 {
-	if (!CurrentlyHeldPotionInstance.IsValid())
-	{
-		return false;
-	}
+	if (!CurrentlyHeldPotionInstance.IsValid()) return false;
 
 	// 원본이 있을 수 있는 후보 목록 - 인벤토리, HandHeld(=LeftClickPicked), 상호작용중인 컨테이너
 	TArray<UCPItemContainerComponent*> Candidates = { CachedInventoryComponent, LeftClickPickedContainer, CurrentInteractingContainer };
 
 	// 원본이 있을 수 있는 후보에서 재료 찾기
-	for (UCPItemContainerComponent* Container : Candidates)
-	{
-		if (!Container)
-		{
-			continue;
-		}
+	for (UCPItemContainerComponent* Container : Candidates){
+		if (!Container) continue;
 
-		if (const FContainerItem* Found = Container->ContainerItems.FindByPredicate(
+		if (const FContainerItem* Found = Container->GetContainerItems().FindByPredicate(
 			[this](const FContainerItem& It)
 			{
 				return UCPItemContainerComponent::AreInstancesStackable(It.Instance, CurrentlyHeldPotionInstance);
@@ -502,41 +474,29 @@ void ACPPlayerController::OnCarryHeldProp(const FInputActionValue& Value)
 
 void ACPPlayerController::OpenExternalContainerUI(UCPItemContainerComponent* InTargetContainer)
 {
-	if (!InTargetContainer || !InTargetContainer->ContainerUIClass)
-	{
+	if (!InTargetContainer || !InTargetContainer->ContainerUIClass){
 		UE_LOG(LogContainer, Warning, TEXT("[Container] TargetContainer가 없거나 ContainerUIClass가 설정되지 않았습니다."));
 		return;
 	}
 
 	// 이미 같은 컨테이너가 열려있다면 그대로 유지 (중복 생성 방지)
-	if (CurrentContainerUIInstance && CurrentInteractingContainer == InTargetContainer)
-	{
-		return;
-	}
+	if (CurrentContainerUIInstance && CurrentInteractingContainer == InTargetContainer) return;
 
 	// 다른 컨테이너가 열려있었다면 먼저 닫고 새로 엶
-	if (CurrentContainerUIInstance)
-	{
+	if (CurrentContainerUIInstance){
 		CloseExternalContainerUI();
 	}
 
 	CurrentContainerUIInstance = CreateWidget<UCPContainerMainWidget>(this, InTargetContainer->ContainerUIClass);
-	if (!CurrentContainerUIInstance)
-	{
-		return;
-	}
+	if (!CurrentContainerUIInstance) return;
 
 	CurrentContainerUIInstance->AddToViewport(20);
 	CurrentContainerUIInstance->BindContainer(InTargetContainer);
 	CurrentInteractingContainer = InTargetContainer;
 
-	// bShowMouseCursor = true;
-	// SetInputMode(FInputModeGameAndUI());
-
 	SetContextHandlerForTargetContext(InTargetContainer->TargetContext);
 
-	if (UCPUIManagerSubsystem* UIManager = GetGameInstance()->GetSubsystem<UCPUIManagerSubsystem>())
-	{
+	if (UCPUIManagerSubsystem* UIManager = GetGameInstance()->GetSubsystem<UCPUIManagerSubsystem>()){
 		UIManager->RegisterCreatedWidget(CurrentContainerUIInstance);
 		UIManager->PlayWidgetSound(CurrentContainerUIInstance->OpenSound);
 	}
@@ -546,11 +506,8 @@ void ACPPlayerController::CloseExternalContainerUI()
 {
 	ReturnHeldItemToOrigin();	// HandHeld에 무언가를 들고 있으면 원래 자리로 되돌리기
 
-	if (CurrentContainerUIInstance)
-	{
-		if (UCPUIManagerSubsystem* UIManager = GetGameInstance()->GetSubsystem<UCPUIManagerSubsystem>())
-		{
-			UIManager->PlayWidgetSound(CurrentContainerUIInstance->CloseSound);
+	if (CurrentContainerUIInstance){
+		if (UCPUIManagerSubsystem* UIManager = GetGameInstance()->GetSubsystem<UCPUIManagerSubsystem>()){
 			UIManager->CloseWidget(CurrentContainerUIInstance);
 		}
 		
@@ -558,9 +515,6 @@ void ACPPlayerController::CloseExternalContainerUI()
 	}
 
 	CurrentInteractingContainer = nullptr;
-
-	// bShowMouseCursor = false;
-	// SetInputMode(FInputModeGameOnly());
 
 	// 컨테이너를 닫은 뒤에는 Inventory로 변경
 	SetContextHandlerForTargetContext(EUITargetContext::Inventory);
@@ -580,15 +534,13 @@ void ACPPlayerController::ToggleExternalContainerUI(UCPItemContainerComponent* I
 
 bool ACPPlayerController::IsHoldingItem() const
 {
-	return LeftClickPickedContainer && LeftClickPickedContainer->ContainerItems.Num() > 0;;
+	return LeftClickPickedContainer && LeftClickPickedContainer->GetContainerItems().Num() > 0;;
 }
 
 void ACPPlayerController::ResetHoldingItem()
 {
-	if (LeftClickPickedContainer)
-	{
-		LeftClickPickedContainer->ContainerItems.Empty();
-		LeftClickPickedContainer->OnContainerUpdated.Broadcast();
+	if (LeftClickPickedContainer){
+		LeftClickPickedContainer->ClearContainerItems();
 	}
 	LeftClickPickedItemOriginContainer = nullptr;
 	LeftClickPickedOriginSlotIndex = -1;
@@ -626,9 +578,8 @@ bool ACPPlayerController::BeginHoldingItem(const FContainerItem& InItem, UCPItem
 	FContainerItem HeldItem = InItem;
 	HeldItem.GridIndex = 0; // HandHeld 컨테이너는 1칸만 존재하므로 항상 0번 index
 
-	LeftClickPickedContainer->ContainerItems.Add(HeldItem);
-	LeftClickPickedContainer->OnContainerUpdated.Broadcast();
-
+	LeftClickPickedContainer->AddContainerItem(HeldItem);
+	
 	// 취소 시 되돌아갈 기존 Container의 종류와 index 정보 저장
 	LeftClickPickedItemOriginContainer = OriginContainer;
 	LeftClickPickedOriginSlotIndex = OriginIndex;
@@ -646,7 +597,7 @@ void ACPPlayerController::ReturnHeldItemToOrigin()
 {
 	if (!IsHoldingItem() || !LeftClickPickedContainer) return;
 
-	FContainerItem Held = LeftClickPickedContainer->ContainerItems[0];
+	FContainerItem Held = LeftClickPickedContainer->GetContainerItems()[0];
 	UCPItemContainerComponent* Origin = LeftClickPickedItemOriginContainer;
 	int32 Remaining = Held.Stacked;
 
@@ -654,7 +605,8 @@ void ACPPlayerController::ReturnHeldItemToOrigin()
 	if (Origin && Origin->CanPlaceItemAt(Held, LeftClickPickedOriginSlotIndex)){
 		Origin->TryPlaceHoldingItem(LeftClickPickedContainer, LeftClickPickedOriginSlotIndex);
 		// 일부만 놓였을 수 있으므로 손에 남은 실제 수량으로 갱신
-		Remaining = LeftClickPickedContainer->ContainerItems.Num() > 0 ? LeftClickPickedContainer->ContainerItems[0].Stacked : 0;
+		Remaining = LeftClickPickedContainer->GetContainerItems().Num() > 0 
+			? LeftClickPickedContainer->GetContainerItems()[0].Stacked : 0;
 	}
 
 	// 2. 원래 컨테이너의 다른 빈자리 아무곳에나 되돌리기 (같은 아이템이 있으면 합치기)

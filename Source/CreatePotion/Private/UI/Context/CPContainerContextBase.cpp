@@ -19,15 +19,13 @@
 #include "Data/CPForageableItemData.h"
 #include "Lab/Actor/CPAlchemyProp.h"
 
-#include "Subsystems/Level/DropItemWorldSubsystem.h"
-
 bool UCPContainerContextBase::HandleLeftClickOnly(UCPGridSlotWidgetBase* ClickedSlot)
 {
     ACPPlayerController* PC = Cast<ACPPlayerController>(ClickedSlot->GetOwningPlayer());
     if (!PC) return false;
 
-    if (!PC->IsHoldingItem()) // 무언가 들고 있는게 없으면
-    {
+    // 무언가 들고 있는게 없으면
+    if (!PC->IsHoldingItem()){
         // UCPGridSlotWidgetBase를 UCPItemSlotWidget로 다운캐스팅 시도
         UCPItemSlotWidget* ItemSlot = Cast<UCPItemSlotWidget>(ClickedSlot);
         
@@ -47,27 +45,27 @@ bool UCPContainerContextBase::HandleLeftClickOnly(UCPGridSlotWidgetBase* Clicked
             const UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(PC->GetPawn());
             if (ASC && ASC->HasMatchingGameplayTag(FGameplayTag::RequestGameplayTag(TEXT("State.Effect.Slime")))) return true;
 
-            FContainerItem& HeldItem = PC->LeftClickPickedContainer->ContainerItems[0];
-
+            const FContainerItem& HeldItem = PC->LeftClickPickedContainer->GetContainerItems()[0];
+            int32 RemainingCount = HeldItem.Stacked;
+            
             if (HeldItem.Instance.IsValid()){
                 SpawnDroppedProp(HeldItem.Instance.SourceItemData, 1, PC->GetPawn(), HeldItem.Instance.CurrentEffects);
-                HeldItem.Stacked -= 1;
+               --RemainingCount;
             }
 
             // 버린 이후에 개수가 0이면 
-            if (HeldItem.Stacked <= 0){
+            if (RemainingCount <= 0){
                 PC->ResetHoldingItem();
             }
             else{
-                PC->LeftClickPickedContainer->OnContainerUpdated.Broadcast(); // 남은 수량으로 손 아이콘 갱신
+                PC->LeftClickPickedContainer->SetContainerItemStack(0, RemainingCount);
             }
 
             return true;
         }
 
         bool bIsPlacedAll = ClickedSlot->OwnerContainer->TryPlaceHoldingItem(PC->LeftClickPickedContainer, ClickedSlot->ClickedGridIndex);
-        // 기존 아이템과 스왑 또는 배치하는 함수
-
+        
         // 다 내려놓았을 땐 PC의 "현재 들고 있는 정보"를 초기화
         if (bIsPlacedAll){
             PC->ResetHoldingItem();
@@ -191,12 +189,6 @@ void UCPContainerContextBase::SpawnDroppedProp(UCPForageableItemData* ItemData, 
                 if (Inventory && Inventory->ItemDropSound) UGameplayStatics::PlaySoundAtLocation(NearActor, Inventory->ItemDropSound, SpawnLoc);
                 bPlayedDropSound = true;
             }
-
-            // TODO[Container] : 아이템을 버렸을 때 자동 수거 기능을 활성화 할 지 여부 미정
-            // if (UDropItemWorldSubsystem* DropSubsystem = World->GetSubsystem<UDropItemWorldSubsystem>())
-            // {
-            //     DropSubsystem->RegisterDroppedProp(SpawnedProp);
-            // }
         }
     }
 }
@@ -205,7 +197,7 @@ bool UCPContainerContextBase::TrySellItemToShop(UCPItemContainerComponent* Playe
 {
     if (!PlayerContainer || !ShopContainer || !PlayerInventory) return false;
 
-    FContainerItem* Item = PlayerContainer->ContainerItems.FindByPredicate(
+    const FContainerItem* Item = PlayerContainer->GetContainerItems().FindByPredicate(
         [SlotGridIndex](const FContainerItem& It) { return It.GridIndex == SlotGridIndex; });
 
     if (!Item || !Item->Instance.SourceItemData) return false;
