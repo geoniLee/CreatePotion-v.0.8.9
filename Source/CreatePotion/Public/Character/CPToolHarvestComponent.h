@@ -31,6 +31,18 @@ struct FCPToolHarvestLevel
     // 이 레벨의 타격당 기본 데미지
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin="0.01"))
     float Damage = 25.f;
+    
+    // 도구 칸과 상세 팝업에 표시할 이 레벨의 아이콘
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    TObjectPtr<UTexture2D> Icon;
+
+    // 도구 칸과 상세 팝업에 표시할 이 레벨의 이름
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    FText DisplayName;
+
+    // 상세 팝업에 표시할 이 레벨의 설명
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(MultiLine="true"))
+    FText Description;
 };
 
 USTRUCT(BlueprintType)
@@ -124,15 +136,34 @@ public:
     // 기존 이동 입력 이벤트에서 호출해 타격 전에 채집을 취소
     UFUNCTION(BlueprintCallable, Category="Tool|Harvest")
     void NotifyMovementInput(FVector2D Input);
+    
+    // Tools[Index] 도구의 UI 표시 정보(해당 도구가 없으면 Tool이 None)
+    UFUNCTION(BlueprintPure, Category="Tool|UI")
+    FCPToolSlotInfo GetToolSlotInfo(int32 Index) const;
+    
+    // 인벤토리 도구 칸 클릭용: Tools[Index]를 장착하거나, 이미 장착 중이면 해제
+    UFUNCTION(BlueprintCallable, Category="Tool|UI")
+    void ToggleToolFromUI(int32 Index);
 
     UPROPERTY(EditAnywhere, Category="Tool")
     TArray<FCPToolHarvestEquipment> Tools;
 
 private:
+    // 사용가능한지
     bool CanOperate() const;
+    
+    // 입력 상태와 무관하게 도구를 손에 들 수 있는 소유자 상태인지(생존, 상호작용 중 아님, 손이 비어 있음)
+    bool CanHoldTool() const;
+    
     bool BindInputIfNeeded();
     void ReleaseInput();
+    
+    // 도구 선택
     void SelectTool(int32 Index);
+    
+    // 설정을 검사한 뒤 Tools[Index]를 장착하거나, 이미 장착 중이면 해제(키·UI 공통)
+    void ToggleEquip(int32 Index);
+    
     bool TryStartSwing(UCPHarvestComponent* Target);
     void HandleSwingBlendOut(UAnimMontage* Montage, bool bInterrupted, int32 InstanceId);
     void CancelSwing();
