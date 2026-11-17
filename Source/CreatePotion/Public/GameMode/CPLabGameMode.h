@@ -33,6 +33,9 @@ public:
 	// Tags 사전 순 정렬
 	UFUNCTION(BlueprintCallable, Category = "Lab|Potion")
 	bool CreatePotion(const TArray<FGameplayTag>& EffectTags, const FTransform& SpawnTransform, const FVector& SpawnImpulse);
+
+	// 포션 DA 반환 (가마솥 예상 결과 미리보기용)
+	UCPForageableItemData* GetPotionItemData() const { return PotionItemData; }
 	
 private:	
 	// Potion Spawn

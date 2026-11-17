@@ -6,6 +6,7 @@
 #include "UI/Widgets/Base/CPBaseFixedWidget.h"
 #include "CPInteractionProgressWidget.generated.h"
 
+class UCPToolHarvestComponent;
 class UCPInteractionComponent;
 
 // 상호작용 진행도 프로그레스바 위젯
@@ -32,10 +33,19 @@ protected:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UCPInteractionComponent> InteractionComponent;
 	
+	UPROPERTY(Transient)
+	TObjectPtr<UCPToolHarvestComponent> ToolComponent;
+	
 private:
 	UFUNCTION()
 	void HandleInteractionStarted();
 	
 	UFUNCTION()
 	void HandleInteractionEnded();
+	
+	UFUNCTION()
+	void HandleToolUseStarted();
+	
+	UFUNCTION()
+	void HandleToolUseFinished(bool bApplied);
 };

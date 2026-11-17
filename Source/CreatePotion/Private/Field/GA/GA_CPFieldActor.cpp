@@ -53,7 +53,8 @@ void UGA_CPFieldActor::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		ASC->ApplyGameplayEffectSpecToSelf(*EffectSpec.Data.Get());
 	}
 	
-	FieldActor->PotionReaction(TriggerEventData->EventTag);
+	FieldActor->ExecutePotionReaction(TriggerEventData->EventTag,
+		const_cast<AActor*>(TriggerEventData->Instigator.Get()));
 	
 	EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
 }

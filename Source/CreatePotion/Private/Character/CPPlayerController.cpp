@@ -656,10 +656,9 @@ void ACPPlayerController::ReturnHeldItemToOrigin()
 	// 1. 원래 칸이 비어 있으면 정확히 그 자리에 되돌리기
 	if (Origin && Origin->CanPlaceItemAt(Held, LeftClickPickedOriginSlotIndex))
 	{
-		if (Origin->TryPlaceHoldingItem(LeftClickPickedContainer, LeftClickPickedOriginSlotIndex))
-		{
-			Remaining = 0;
-		}
+		Origin->TryPlaceHoldingItem(LeftClickPickedContainer, LeftClickPickedOriginSlotIndex);
+		// 일부만 놓였을 수 있으므로 손에 남은 실제 수량으로 갱신
+		Remaining = LeftClickPickedContainer->ContainerItems.Num() > 0 ? LeftClickPickedContainer->ContainerItems[0].Stacked : 0;
 	}
 
 	// 2. 원래 컨테이너의 다른 빈자리 아무곳에나 되돌리기 (같은 아이템이 있으면 합치기)
@@ -854,6 +853,14 @@ void ACPPlayerController::HandleHeldPropChanged(ACPThrowablePropBase* HeldProp)
 			UE_LOG(LogTemp, Warning, TEXT("[CPPlayerController] ThrowKeyGuideWidget이 유효하지 않습니다."));
 		}
 	}
+}
+
+void ACPPlayerController::TestPotion(FName Effect)
+{
+#if !UE_BUILD_SHIPPING
+	const FGameplayTag Tag = FGameplayTag::RequestGameplayTag(FName(FString(TEXT("Potion.Effect.")) + Effect.ToString()), false);
+	if (Tag.IsValid()) SpawnDebugPotion({Tag});
+#endif
 }
 
 void ACPPlayerController::SpawnDebugPotion(const TArray<FGameplayTag>& EffectTags)

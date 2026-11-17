@@ -1,14 +1,13 @@
 #include "Resource/Actor/CPResourceSpawner.h"
-
 #include "NiagaraSystem.h"
 #include "Components/BoxComponent.h"
-#include "Kismet/GameplayStatics.h"
 #include "Resource/Actor/CPResourceNodeActor.h"
 #include "Resource/System/CPResourceStateSubsystem.h"
 #include "Data/CPResourceDefinition.h"
 #include "GameInstance/Subsystem/CPTimeSubsystem.h"
 #include "Resource/System/CPObjectPoolSubsystem.h"
 #include "Field/Actor/CPRockVineActor.h"
+#include "Kismet/GameplayStatics.h"
 #include "Resource/Harvest/CPHarvestProfile.h"
 
 #define GROUND_CHANNEL ECC_GameTraceChannel1
@@ -168,15 +167,22 @@ void ACPResourceSpawner::SpawnSlot(int32 SlotIndex)
     UCPResourceDefinition* Definition = Entry ? Entry->ResourceDefinition.Get() : nullptr;
     if (!Definition) return;
 	
-    if (!FMath::IsFinite(Entry->SpecialResourceChance)
-        || Entry->SpecialResourceChance < 0.f || Entry->SpecialResourceChance > 1.f)
+    const bool bToolResource = Definition->HarvestRoute == ECPResourceHarvestRoute::Tool;
+    if (bToolResource && (Definition->RequiredTool == ECPHarvestTool::None
+        || !FMath::IsFinite(Definition->ResourceMaxHealth) || Definition->ResourceMaxHealth <= 0.f))
+    {
+        UE_LOG(LogTemp, Error, TEXT("Invalid tool resource settings: %s"), *GetNameSafe(Definition));
+        return;
+    }
+    if (!bToolResource && (!FMath::IsFinite(Entry->SpecialResourceChance)
+        || Entry->SpecialResourceChance < 0.f || Entry->SpecialResourceChance > 1.f))
     {
         UE_LOG(LogTemp, Error, TEXT("Invalid SpecialResourceChance for %s"), *GetNameSafe(Definition));
     	
         return;
     }
 
-    const bool bSpecial = ShouldSpawnSpecial(SlotIndex, Generation, Entry->SpecialResourceChance);
+    const bool bSpecial = !bToolResource && ShouldSpawnSpecial(SlotIndex, Generation, Entry->SpecialResourceChance);
     const bool bProtected = ShouldSpawnVine(SlotIndex, Generation, Entry->VineProtectionChance);
     UCPHarvestProfile* SelectedProfile = nullptr;
 	
@@ -447,4 +453,3 @@ bool ACPResourceSpawner::ShouldSpawnSpecial(int32 SlotIndex, int32 Generation, f
 	
 	return Random.FRand() < Chance;
 }
-

@@ -1,5 +1,11 @@
 #include "Resource/Component/CPHarvestComponent.h"
+
+#include "NiagaraComponentPoolMethodEnum.h"
+#include "NiagaraFunctionLibrary.h"
+#include "Components/WidgetComponent.h"
+#include "UI/Widgets/Common/Interaction/CPInteractionPromptWidget.h"
 #include "Animation/AnimInstance.h"
+#include "Character/CPToolHarvestComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/CPInventoryComponent.h"
 #include "Data/CPResourceDefinition.h"
@@ -25,7 +31,8 @@ void UCPHarvestComponent::Initialize(const FCPResourceNodeKey& InNodeKey,
     ++ResourceRevision;
     NodeKey = InNodeKey;
     ResourceDefinition = InDefinition;
-    RuntimeHarvestProfile = InRuntimeProfile;
+    RuntimeHarvestProfile = IsToolResource() ? nullptr : InRuntimeProfile;
+    CurrentResourceHealth = IsToolResource() ? GetResourceMaxHealth() : 0.f;
     bVineProtected = bInVineProtected;
     HarvestMultiplier = FMath::Max(1, InHarvestMultiplier);
     bHarvestCommitted = false;
@@ -39,18 +46,43 @@ void UCPHarvestComponent::Initialize(const FCPResourceNodeKey& InNodeKey,
         InteractionDuration = ResourceDefinition->HarvestData.HarvestDuration;
     }
     
+    if (IsToolResource())
+    {
+        InteractionDuration = 0.f;
+        UpdateToolPrompt();
+    }
+    if (InteractionWidgetComp)
+        if (UCPInteractionPromptWidget* UI = Cast<UCPInteractionPromptWidget>(InteractionWidgetComp->GetUserWidgetObject()))
+            UI->SetInputKeyVisible(true);
+    
     RefreshUI();
 }
 
 void UCPHarvestComponent::BeginFocus(AActor* Interactor)
 {
-    if (CanInteract() && IsValid(ResourceDefinition->HarvestData.HarvestedItem))
+    if (CanInteract(Interactor) && IsValid(ResourceDefinition->HarvestData.HarvestedItem))
         InteractionPrompt = FText::FromString(TEXT("채집하기"));
+    
+    if (IsToolResource()) UpdateToolPrompt();
+    
+    if (InteractionWidgetComp)
+        if (UCPInteractionPromptWidget* UI = Cast<UCPInteractionPromptWidget>(InteractionWidgetComp->GetUserWidgetObject()))
+            UI->SetInputKeyVisible(true);
     
     Super::BeginFocus(Interactor);
 }
 
-bool UCPHarvestComponent::CanInteract() const
+bool UCPHarvestComponent::CanInteract(AActor* Interactor) const
+{
+    if (!CanHarvest()) return false;
+    if (!IsToolResource()) return true;
+    if (!IsValid(Interactor)) return false;
+    
+    const UCPToolHarvestComponent* Tool = Interactor->FindComponentByClass<UCPToolHarvestComponent>();
+    return Tool && Tool->CanUseToolOn(this);
+}
+
+bool UCPHarvestComponent::CanHarvest() const
 {
     if (bHarvestCommitted || bCommitInProgress || !IsValid(ResourceDefinition)
         || !IsValid(ResourceDefinition->HarvestData.HarvestedItem)) return false;
@@ -76,7 +108,7 @@ void UCPHarvestComponent::BeginTimeInteraction(AActor* Interactor)
 {
     Super::BeginTimeInteraction(Interactor);
     
-    if (!IsValid(Interactor) || !CanInteract()) return;
+    if (!IsValid(Interactor) || !CanInteract(Interactor)) return;
     
     PlayHarvestPresentation(Interactor);
 }
@@ -104,10 +136,77 @@ void UCPHarvestComponent::PlayHarvestPresentation(AActor* Interactor)
     if (Anim && HarvestMontage) Anim->Montage_Play(HarvestMontage);
 }
 
+FVector UCPHarvestComponent::FindToolImpactPoint(const FVector& From, const FVector& Outside) const
+{
+    const AActor* Owner = GetOwner();
+    if (!IsValid(Owner)) return From;
+    
+    FVector Best = Owner->GetActorLocation();
+    float BestDistSq = BIG_NUMBER;
+    
+    TInlineComponentArray<UPrimitiveComponent*> Primitives(Owner);
+    for (UPrimitiveComponent* Primitive : Primitives)
+    {
+        if (!IsValid(Primitive) || !Primitive->IsCollisionEnabled()) continue;
+        
+        FVector Point;
+        // 음수: 물리 바디 없음, 0: From이 충돌 내부(이때 Point는 From 그대로)
+        const float Distance = Primitive->GetClosestPointOnCollision(From, Point);
+        if (Distance < 0.f) continue;
+        
+        if (Distance <= KINDA_SMALL_NUMBER)
+        {
+            // 도구 중심이 채집물 안에 들어간 경우: 바깥에서 안으로 선을 그어 겉면을 찾는다
+            FHitResult Hit;
+            if (Primitive->LineTraceComponent(Hit, Outside, From, FCollisionQueryParams::DefaultQueryParam))
+                Point = Hit.ImpactPoint;
+        }
+        
+        const float DistSq = FVector::DistSquared(From, Point);
+        if (DistSq < BestDistSq)
+        {
+            BestDistSq = DistSq;
+            Best = Point;
+        }
+    }
+    
+    return Best;
+}
+
+void UCPHarvestComponent::PlayToolPresentation(const UCPResourceDefinition* Definition, const FVector& ImpactPoint,
+    const FVector& FaceToward, bool bBroken) const
+{
+    UWorld* World = GetWorld();
+    if (!World || !IsValid(Definition)) return;
+    
+    UNiagaraSystem* FX = bBroken && Definition->ToolBreakFX ? Definition->ToolBreakFX : Definition->ToolHitFX;
+    USoundBase* Sound = bBroken && Definition->ToolBreakSound ? Definition->ToolBreakSound : Definition->ToolHitSound;
+    
+    // 이펙트 X축이 표면에서 플레이어 쪽(바깥)을 향하게 한다
+    const FVector Outward = (FaceToward - ImpactPoint).GetSafeNormal();
+    const FRotator Facing = Outward.IsNearlyZero() ? FRotator::ZeroRotator : Outward.Rotation();
+    
+    if (FX)
+        UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, FX, ImpactPoint, Facing,
+            FVector::OneVector, true, true, ENCPoolMethod::AutoRelease);
+    
+    if (Sound) UGameplayStatics::PlaySoundAtLocation(World, Sound, ImpactPoint);
+}
+
 bool UCPHarvestComponent::TryInteract(AActor* Interactor)
 {
-    if (!IsValid(Interactor) || !CanInteract() || !Super::TryInteract(Interactor)) return false;
-    
+    if (!IsValid(Interactor) || !CanInteract(Interactor) || !Super::TryInteract(Interactor)) return false;
+    if (IsToolResource())
+    {
+        UCPToolHarvestComponent* Tool = Interactor->FindComponentByClass<UCPToolHarvestComponent>();
+        return Tool && Tool->BeginToolInteraction(this);
+    }
+    return CommitHarvest(Interactor);
+}
+
+bool UCPHarvestComponent::CommitHarvest(AActor* Interactor)
+{
+    if (!IsValid(Interactor) || !CanHarvest()) return false;
     UWorld* World = GetWorld();
     UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
     UCPInventoryComponent* Inventory = Interactor->FindComponentByClass<UCPInventoryComponent>();
@@ -157,14 +256,14 @@ const UCPHarvestProfile* UCPHarvestComponent::GetHarvestProfile() const
 }
 bool UCPHarvestComponent::UseInteractionSession() const
 {
-    return IsValid(GetHarvestProfile());
+    return !IsToolResource() && IsValid(GetHarvestProfile());
 }
 UCPInteractionSession* UCPHarvestComponent::CreateInteractionSession(UObject* SessionOwner,
     AActor* Interactor)
 {
     const UCPHarvestProfile* Profile = GetHarvestProfile();
     
-    if (!IsValid(SessionOwner) || !IsValid(Interactor) || !CanInteract() || !Profile) return nullptr;
+    if (!IsValid(SessionOwner) || !IsValid(Interactor) || !CanInteract(Interactor) || !Profile) return nullptr;
     
     FString Error;
     
@@ -202,4 +301,86 @@ UCPInteractionSession* UCPHarvestComponent::CreateInteractionSession(UObject* Se
     }
     
     return nullptr;
+}
+bool UCPHarvestComponent::IsToolResource() const
+{
+    return IsValid(ResourceDefinition) && ResourceDefinition->HarvestRoute == ECPResourceHarvestRoute::Tool;
+}
+
+float UCPHarvestComponent::GetResourceMaxHealth() const
+{
+    if (!IsValid(ResourceDefinition)) return 0.f;
+    
+    const float Health = ResourceDefinition->ResourceMaxHealth;
+    return FMath::IsFinite(Health) && Health > 0.f ? Health : 0.f;
+}
+
+float UCPHarvestComponent::CalculateToolDamage(ECPHarvestTool Tool, float BaseDamage) const
+{
+    if (!IsValid(ResourceDefinition) || !FMath::IsFinite(BaseDamage) || BaseDamage <= 0.f) return 0.f;
+    
+    // 다른 도구를 쓸 때 데미지 감소가 필요하다면 여기를 바꿀 것.
+    return Tool != ECPHarvestTool::None && Tool == ResourceDefinition->RequiredTool ? BaseDamage : 0.f;
+}
+
+void UCPHarvestComponent::UpdateToolPrompt()
+{
+    if (!IsToolResource()) return;
+    const TCHAR* ToolName = ResourceDefinition->RequiredTool == ECPHarvestTool::Axe ? TEXT("도끼")
+        : ResourceDefinition->RequiredTool == ECPHarvestTool::Pickaxe ? TEXT("곡괭이")
+        : ResourceDefinition->RequiredTool == ECPHarvestTool::Hoe ? TEXT("호미") : TEXT("설정 오류");
+    InteractionPrompt = FText::FromString(FString::Printf(TEXT(" %s 필요\n %.0f / %.0f"),
+        ToolName, CurrentResourceHealth, GetResourceMaxHealth()));
+}
+
+bool UCPHarvestComponent::CanReceiveToolHit(ECPHarvestTool Tool, float BaseDamage) const
+{
+    return IsToolResource() && CanHarvest()
+        && FMath::IsFinite(CurrentResourceHealth) && CurrentResourceHealth > 0.f
+        && CalculateToolDamage(Tool, BaseDamage) > 0.f;
+}
+
+bool UCPHarvestComponent::ApplyToolHit(AActor* Interactor, ECPHarvestTool Tool, float BaseDamage,
+    const FVector& ImpactFrom)
+{
+    if (!IsValid(Interactor) || !CanReceiveToolHit(Tool, BaseDamage)) return false;
+    
+    const float Damage = CalculateToolDamage(Tool, BaseDamage);
+    if (Damage <= 0.f) return false;
+    
+    // 채집 확정 시 노드가 풀로 반환되며 정의가 비워지므로 연출에 쓸 값을 먼저 보관한다
+    const UCPResourceDefinition* Definition = ResourceDefinition;
+    
+    // 플레이어 위치를 도구 높이로 옮긴 점. 채집물 바깥 기준점이자 이펙트가 향할 곳이다
+    const FVector InteractorLocation = Interactor->GetActorLocation();
+    const FVector Outside(InteractorLocation.X, InteractorLocation.Y, ImpactFrom.Z);
+    const FVector ImpactPoint = FindToolImpactPoint(ImpactFrom, Outside);
+    
+    const float Previous = CurrentResourceHealth;
+    const uint32 Revision = ResourceRevision;
+    CurrentResourceHealth = FMath::Max(0.f, Previous - Damage);
+    
+    if (CurrentResourceHealth > 0.f)
+    {
+        UpdateToolPrompt();
+        RefreshUI();
+        PlayToolPresentation(Definition, ImpactPoint, Outside, false);
+        
+        return true;
+    }
+    
+    if (CommitHarvest(Interactor))
+    {
+        PlayToolPresentation(Definition, ImpactPoint, Outside, true);
+        return true;
+    }
+    
+    if (ResourceRevision == Revision && !bHarvestCommitted)
+    {
+        CurrentResourceHealth = Previous;
+        UpdateToolPrompt();
+        RefreshUI();
+    }
+    
+    return false;
 }

@@ -9,6 +9,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Character/Enemy/CPEnemyAIController.h"
 #include "Character/CPHealthComponent.h"
+#include "Items/Potion/CPSteamCloud.h"
 
 UCPEnemyDetectionComponent::UCPEnemyDetectionComponent()
 {
@@ -136,6 +137,12 @@ void UCPEnemyDetectionComponent::UpdateDetection()
         }
     }
 	
+    if (ACPSteamCloud::ObscuresSight(World, EnemyLocation, PlayerLocation))
+    {
+        TargetActor = nullptr;
+        return;
+    }
+
     FHitResult Hit;
 
     FCollisionQueryParams CollisionParams;
