@@ -34,10 +34,11 @@ public:
 	UAnimMontage* GetHarvestMontage() const { return HarvestMontage.Get(); }
 	
 	// 적절한 도구인지 검사
-	bool CanReceiveToolHit(ECPHarvestTool Tool, float BaseDamage) const;
+	bool CanReceiveToolHit(ECPHarvestTool Tool, int32 ToolLevel, float BaseDamage) const;
 	
 	// 도구 피해 적용
-	bool ApplyToolHit(AActor* Interactor, ECPHarvestTool Tool, float BaseDamage, const FVector& ImpactFrom);
+	bool ApplyToolHit(AActor* Interactor, ECPHarvestTool Tool, int32 ToolLevel, float BaseDamage,
+		const FVector& ImpactFrom);
 	
 	UFUNCTION(BlueprintPure, Category="Harvest|Tool")
 	bool IsToolResource() const;
@@ -52,7 +53,7 @@ private:
 	bool CanHarvest() const;
 	bool CommitHarvest(AActor* Interactor);
 	void UpdateToolPrompt();
-	float CalculateToolDamage(ECPHarvestTool Tool, float BaseDamage) const;
+	float CalculateToolDamage(ECPHarvestTool Tool, int32 ToolLevel, float BaseDamage) const;
 	float CurrentResourceHealth = 0.f;
 	void PlayHarvestPresentation(AActor* Interactor);
 	

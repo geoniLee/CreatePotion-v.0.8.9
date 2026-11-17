@@ -21,6 +21,8 @@
 #include "UnrealClient.h"
 #include "Character/Animation/CPAnimNotify_ToolHarvestHit.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameInstance/Subsystem/CPToolProgressSubsystem.h"
+#include "Quest/QuestManager.h"
 
 UCPToolHarvestComponent::UCPToolHarvestComponent()
 {
@@ -38,6 +40,22 @@ void UCPToolHarvestComponent::BeginPlay()
     ToolMesh->SetGenerateOverlapEvents(false);
     ToolMesh->SetHiddenInGame(true);
     ToolMesh->RegisterComponent();
+    
+    UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+    if (UCPToolProgressSubsystem* Progress = GI ? GI->GetSubsystem<UCPToolProgressSubsystem>() : nullptr)
+    {
+        for (const FCPToolHarvestEquipment& Tool : Tools)
+            Progress->RegisterStartLevel(Tool.Tool, Tool.StartLevel);
+        
+        ToolLevelChangedHandle = Progress->OnToolLevelChanged.AddUObject(
+            this, &UCPToolHarvestComponent::HandleToolLevelChanged);
+    }
+    
+    if (UQuestManager* QuestManager = GI ? GI->GetSubsystem<UQuestManager>() : nullptr)
+        QuestManager->OnQuestUpdated.AddDynamic(this, &UCPToolHarvestComponent::HandleQuestUpdated);
+    
+    // 이전 세이브나 다른 맵에서 이미 완료한 퀘스트를 반영한다
+    UnlockToolsByCompletedQuests();
 }
 
 bool UCPToolHarvestComponent::CanOperate() const
@@ -52,15 +70,7 @@ bool UCPToolHarvestComponent::CanOperate() const
     if (!FSlateApplication::IsInitialized() || !FSlateApplication::Get().IsActive()
         || !Viewport || !Viewport->Viewport || !Viewport->Viewport->HasFocus()) return false;
     
-    const UCPHealthComponent* Health = GetOwner()->FindComponentByClass<UCPHealthComponent>();
-    if (Health && Health->IsDead()) return false;
-    
-    const UCPInteractionComponent* Interaction = GetOwner()->FindComponentByClass<UCPInteractionComponent>();
-    if (Interaction && (Interaction->IsInteractionBlocked() || Interaction->IsAnyInteractionActive())) return false;
-    
-    const UCPCarryComponent* Carry = GetOwner()->FindComponentByClass<UCPCarryComponent>();
-    
-    return !Carry || !Carry->HasHeldProp();
+    return CanHoldTool();
 }
 
 bool UCPToolHarvestComponent::BindInputIfNeeded()
@@ -120,24 +130,8 @@ void UCPToolHarvestComponent::ReleaseInput()
 
 void UCPToolHarvestComponent::SelectTool(int32 Index)
 {
-    if (!CanOperate() || !Tools.IsValidIndex(Index)) return;
-    if (EquippedIndex == Index) { UnequipTool(); return; }
-    
-    const FCPToolHarvestEquipment& Tool = Tools[Index];
-    ACharacter* Character = Cast<ACharacter>(GetOwner());
-    USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
-    
-    USkeletalMeshComponent* AttachMesh = FindToolAttachMesh(Tool.Socket);
-    if (!Mesh || !ToolMesh || Tool.Tool == ECPHarvestTool::None || !Tool.Mesh || !Tool.Montage
-        || !AttachMesh || !FMath::IsFinite(Tool.Damage) || Tool.Damage <= 0.f
-        || !FMath::IsFinite(Tool.Reach) || Tool.Reach <= 0.f
-        || !FMath::IsFinite(Tool.RepeatInterval) || Tool.RepeatInterval <= 0.f) return;
-    
-    UnequipTool();
-    EquippedIndex = Index;
-    ToolMesh->AttachToComponent(AttachMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Tool.Socket);
-    ToolMesh->SetStaticMesh(Tool.Mesh);
-    ToolMesh->SetHiddenInGame(false);
+    if (!CanOperate()) return;
+    ToggleEquip(Index);
 }
 
 bool UCPToolHarvestComponent::TryStartSwing(UCPHarvestComponent* Target)
@@ -304,9 +298,12 @@ void UCPToolHarvestComponent::ApplySwingHit(USkeletalMeshComponent* SourceMesh, 
     }
     
     const FCPToolHarvestEquipment Tool = Tools[EquippedIndex];
+    const int32 ToolLevel = GetLevelOf(EquippedIndex);
+    // 미해금이면 데미지 0으로 넘겨 아래 검사에서 걸러지게 한다
+    const float ToolDamage = ToolLevel > 0 ? Tool.Levels[ToolLevel - 1].Damage : 0.f;
     const UCPInteractionComponent* Interaction = GetOwner()->FindComponentByClass<UCPInteractionComponent>();
     if (!Interaction || !Interaction->CanReachToolTarget(Harvest->GetOwner(), Tool.Reach)
-        || !Harvest->CanReceiveToolHit(Tool.Tool, Tool.Damage))
+        || !Harvest->CanReceiveToolHit(Tool.Tool, ToolLevel, ToolDamage))
     {
         bAttackHeld = false;
         EndUseProgress(false);
@@ -316,7 +313,7 @@ void UCPToolHarvestComponent::ApplySwingHit(USkeletalMeshComponent* SourceMesh, 
     const int32 HitInstanceId = MontageInstanceId;
     // 손에 든 도구 메시 중심을 기준으로 채집물 표면의 타격 지점을 찾는다
     const FVector ImpactFrom = ToolMesh ? ToolMesh->Bounds.Origin : GetOwner()->GetActorLocation();
-    const bool bApplied = Harvest->ApplyToolHit(GetOwner(), Tool.Tool, Tool.Damage, ImpactFrom);
+    const bool bApplied = Harvest->ApplyToolHit(GetOwner(), Tool.Tool, ToolLevel, ToolDamage, ImpactFrom);
     
     if (MontageInstanceId != HitInstanceId) return;
     if (!bApplied) bAttackHeld = false;
@@ -397,22 +394,100 @@ bool UCPToolHarvestComponent::CanUseToolOn(const UCPHarvestComponent* Target) co
         || !CanOperate() || HasMovementInputOrMotion()) return false;
     
     const FCPToolHarvestEquipment& Tool = Tools[EquippedIndex];
+    const FCPToolHarvestLevel* LevelData = FindLevelData(EquippedIndex);
     const USkeletalMeshComponent* Mesh = FindMontagePlayMesh(Tool.Montage);
     float HitTime = 0.f;
     
-    if (!IsValid(Mesh) || !Mesh->GetAnimInstance() || !IsValid(Tool.Mesh)
+    if (!IsValid(Mesh) || !Mesh->GetAnimInstance() || !LevelData || !IsValid(LevelData->Mesh)
         || !IsValid(Tool.Montage) || !FindToolAttachMesh(Tool.Socket)
         || !FMath::IsFinite(Tool.RepeatInterval) || Tool.RepeatInterval <= 0.f
         || !FindHitNotifyTime(Tool.Montage, HitTime)) return false;
     
     const UCPInteractionComponent* Interaction = GetOwner()->FindComponentByClass<UCPInteractionComponent>();
-    return Interaction && Target->CanReceiveToolHit(Tool.Tool, Tool.Damage)
+    return Interaction
+        && Target->CanReceiveToolHit(Tool.Tool, GetLevelOf(EquippedIndex), LevelData->Damage)
         && Interaction->CanReachToolTarget(Target->GetOwner(), Tool.Reach);
 }
 
 void UCPToolHarvestComponent::NotifyMovementInput(FVector2D Input)
 {
     if (!Input.IsNearlyZero(0.01f) && (IsSwinging() || bAttackHeld)) CancelSwing();
+}
+
+FCPToolSlotInfo UCPToolHarvestComponent::GetToolSlotInfo(int32 Index) const
+{
+    FCPToolSlotInfo Info;
+    if (!Tools.IsValidIndex(Index) || Tools[Index].Tool == ECPHarvestTool::None) return Info;
+
+    const FCPToolHarvestEquipment& Tool = Tools[Index];
+    Info.Tool = Tool.Tool;
+    Info.Level = GetLevelOf(Index);
+    Info.MaxLevel = Tool.Levels.Num();
+    Info.ToolIndex = Index;
+    // 미해금 도구는 장착될 수 없다. 레벨 0 알림과 해제의 순서에 관계없이 맞는 값이 나오게 한다
+    Info.bEquipped = Index == EquippedIndex && Info.Level > 0;
+    Info.EquipKeyText = Tool.EquipKey.IsValid() ? Tool.EquipKey.GetDisplayName() : FText::GetEmpty();
+    Info.EquipKeyIcon = Tool.EquipKeyIcon;
+
+    // 미해금이면 1레벨 설정을 미리보기로 보여준다
+    const int32 ShownLevel = FMath::Max(Info.Level, 1);
+    if (Tool.Levels.IsValidIndex(ShownLevel - 1))
+    {
+        const FCPToolHarvestLevel& LevelData = Tool.Levels[ShownLevel - 1];
+        Info.Damage = LevelData.Damage;
+        Info.Icon = LevelData.Icon;
+        Info.DisplayName = LevelData.DisplayName;
+        Info.Description = LevelData.Description;
+    }
+
+    return Info;
+}
+
+void UCPToolHarvestComponent::ToggleToolFromUI(int32 Index)
+{
+    if (!CanHoldTool()) return;
+    ToggleEquip(Index);
+}
+
+bool UCPToolHarvestComponent::CanHoldTool() const
+{
+    const APawn* Pawn = Cast<APawn>(GetOwner());
+    const APlayerController* PC = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr;
+    if (!PC || !PC->IsLocalController()) return false;
+
+    const UCPHealthComponent* Health = GetOwner()->FindComponentByClass<UCPHealthComponent>();
+    if (Health && Health->IsDead()) return false;
+
+    const UCPInteractionComponent* Interaction = GetOwner()->FindComponentByClass<UCPInteractionComponent>();
+    if (Interaction && (Interaction->IsInteractionBlocked() || Interaction->IsAnyInteractionActive())) return false;
+
+    const UCPCarryComponent* Carry = GetOwner()->FindComponentByClass<UCPCarryComponent>();
+
+    return !Carry || !Carry->HasHeldProp();
+}
+
+void UCPToolHarvestComponent::ToggleEquip(int32 Index)
+{
+    if (!Tools.IsValidIndex(Index)) return;
+    if (EquippedIndex == Index) { UnequipTool(); return; }
+    
+    const FCPToolHarvestEquipment& Tool = Tools[Index];
+    // 미해금(레벨 0)이면 nullptr이라 아래 검사에서 장착이 거부된다
+    const FCPToolHarvestLevel* LevelData = FindLevelData(Index);
+    ACharacter* Character = Cast<ACharacter>(GetOwner());
+    USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
+    
+    USkeletalMeshComponent* AttachMesh = FindToolAttachMesh(Tool.Socket);
+    if (!Mesh || !ToolMesh || Tool.Tool == ECPHarvestTool::None || !LevelData || !LevelData->Mesh
+        || !Tool.Montage || !AttachMesh || !FMath::IsFinite(LevelData->Damage) || LevelData->Damage <= 0.f
+        || !FMath::IsFinite(Tool.Reach) || Tool.Reach <= 0.f
+        || !FMath::IsFinite(Tool.RepeatInterval) || Tool.RepeatInterval <= 0.f) return;
+    
+    UnequipTool();
+    EquippedIndex = Index;
+    ToolMesh->AttachToComponent(AttachMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Tool.Socket);
+    ToolMesh->SetStaticMesh(LevelData->Mesh);
+    ToolMesh->SetHiddenInGame(false);
 }
 
 bool UCPToolHarvestComponent::HasMovementInputOrMotion() const
@@ -461,10 +536,69 @@ USkeletalMeshComponent* UCPToolHarvestComponent::FindMontagePlayMesh(const UAnim
     return Main;
 }
 
+int32 UCPToolHarvestComponent::GetLevelOf(int32 Index) const
+{
+    if (!Tools.IsValidIndex(Index)) return 0;
+
+    const UWorld* World = GetWorld();
+    const UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
+    const UCPToolProgressSubsystem* Progress = GI ? GI->GetSubsystem<UCPToolProgressSubsystem>() : nullptr;
+
+    return Progress
+        ? FMath::Clamp(Progress->GetToolLevel(Tools[Index].Tool), 0, Tools[Index].Levels.Num()) : 0;
+}
+
+const FCPToolHarvestLevel* UCPToolHarvestComponent::FindLevelData(int32 Index) const
+{
+    const int32 Level = GetLevelOf(Index);
+    return Level > 0 ? &Tools[Index].Levels[Level - 1] : nullptr;
+}
+
+void UCPToolHarvestComponent::HandleToolLevelChanged(ECPHarvestTool Tool, int32 NewLevel)
+{
+    if (!Tools.IsValidIndex(EquippedIndex) || Tools[EquippedIndex].Tool != Tool) return;
+
+    // NewLevel 대신 설정된 레벨 수로 제한한 값을 다시 읽는다
+    const FCPToolHarvestLevel* LevelData = FindLevelData(EquippedIndex);
+    if (!LevelData || !LevelData->Mesh) { UnequipTool(); return; }
+
+    if (ToolMesh) ToolMesh->SetStaticMesh(LevelData->Mesh);
+}
+
+void UCPToolHarvestComponent::HandleQuestUpdated(FName QuestID, EQuestState NewState)
+{
+    if (NewState == EQuestState::Completed) UnlockToolsByCompletedQuests();
+}
+
+void UCPToolHarvestComponent::UnlockToolsByCompletedQuests()
+{
+    UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+    UCPToolProgressSubsystem* Progress = GI ? GI->GetSubsystem<UCPToolProgressSubsystem>() : nullptr;
+    const UQuestManager* QuestManager = GI ? GI->GetSubsystem<UQuestManager>() : nullptr;
+    if (!Progress || !QuestManager) return;
+
+    for (const FCPToolHarvestEquipment& Tool : Tools)
+    {
+        // 조건이 없거나 이미 해금된 도구는 건드리지 않는다
+        if (Tool.UnlockQuestID.IsNone() || Progress->GetToolLevel(Tool.Tool) >= 1) continue;
+
+        if (QuestManager->GetQuestState(Tool.UnlockQuestID) == EQuestState::Completed)
+            Progress->SetToolLevel(Tool.Tool, 1);
+    }
+}
+
 void UCPToolHarvestComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
     UnequipTool();
     ReleaseInput();
+    
+    UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+    if (UCPToolProgressSubsystem* Progress = GI ? GI->GetSubsystem<UCPToolProgressSubsystem>() : nullptr)
+        Progress->OnToolLevelChanged.Remove(ToolLevelChangedHandle);
+    ToolLevelChangedHandle.Reset();
+    
+    if (UQuestManager* QuestManager = GI ? GI->GetSubsystem<UQuestManager>() : nullptr)
+        QuestManager->OnQuestUpdated.RemoveDynamic(this, &UCPToolHarvestComponent::HandleQuestUpdated);
     
     if (ToolMesh) { ToolMesh->DestroyComponent(); ToolMesh = nullptr; }
     

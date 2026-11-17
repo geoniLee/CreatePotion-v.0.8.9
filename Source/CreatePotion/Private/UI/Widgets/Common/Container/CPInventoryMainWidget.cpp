@@ -3,6 +3,7 @@
 #include "UI/Widgets/Common/Container/CPInventoryMainWidget.h"
 #include "Character/CPPlayerController.h"
 #include "Components/CPInventoryComponent.h"
+#include "UI/Widgets/Common/Container/CPToolSlotBarWidget.h"
 
 void UCPInventoryMainWidget::HandleCloseRequested()
 {
@@ -12,6 +13,30 @@ void UCPInventoryMainWidget::HandleCloseRequested()
 		{
 			PC->CachedInventoryComponent->CloseInventoryUI();
 		}
+	}
+}
+
+void UCPInventoryMainWidget::NativeOnInitialized()
+{
+	Super::NativeOnInitialized();
+	
+	OnNativeVisibilityChanged.AddUObject(this, &UCPInventoryMainWidget::HandleVisibilityChanged);
+}
+
+void UCPInventoryMainWidget::HandleVisibilityChanged(ESlateVisibility InVisibility)
+{
+	if (!ToolSlotBar)
+	{
+		return;
+	}
+
+	if (InVisibility == ESlateVisibility::Collapsed || InVisibility == ESlateVisibility::Hidden)
+	{
+		ToolSlotBar->HideDetail();
+	}
+	else
+	{
+		ToolSlotBar->RefreshSlots();
 	}
 }
 

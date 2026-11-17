@@ -18,6 +18,33 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FCPToolUseProgress, float, Progress)
 // 이번 사용에서 실제 피해가 적용되었는지와 함께 진행 표시를 종료
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FCPToolUseFinished, bool, bApplied);
 
+// 도구 한 레벨의 외형과 데미지
+USTRUCT(BlueprintType)
+struct FCPToolHarvestLevel
+{
+    GENERATED_BODY()
+
+    // 이 레벨에서 손에 드는 메시
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    TObjectPtr<UStaticMesh> Mesh;
+
+    // 이 레벨의 타격당 기본 데미지
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin="0.01"))
+    float Damage = 25.f;
+    
+    // 도구 칸과 상세 팝업에 표시할 이 레벨의 아이콘
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    TObjectPtr<UTexture2D> Icon;
+
+    // 도구 칸과 상세 팝업에 표시할 이 레벨의 이름
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    FText DisplayName;
+
+    // 상세 팝업에 표시할 이 레벨의 설명
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(MultiLine="true"))
+    FText Description;
+};
+
 USTRUCT(BlueprintType)
 struct FCPToolHarvestEquipment
 {
@@ -26,17 +53,23 @@ struct FCPToolHarvestEquipment
     UPROPERTY(EditAnywhere, BlueprintReadOnly)
     ECPHarvestTool Tool = ECPHarvestTool::Axe;
     
+    // 레벨별 외형·데미지(0번이 레벨 1, 개수가 최대 레벨)
     UPROPERTY(EditAnywhere, BlueprintReadOnly)
-    TObjectPtr<UStaticMesh> Mesh;
+    TArray<FCPToolHarvestLevel> Levels;
+    
+    // 새 게임에서 이 도구의 시작 레벨(0은 미해금)
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin="0"))
+    int32 StartLevel = 0;
+    
+    // 해금 조건 퀘스트
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    FName UnlockQuestID = NAME_None;
     
     UPROPERTY(EditAnywhere, BlueprintReadOnly)
     FName Socket = TEXT("hand_r");
     
     UPROPERTY(EditAnywhere, BlueprintReadOnly)
     TObjectPtr<UAnimMontage> Montage;
-    
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin="0.01"))
-    float Damage = 25.f;
     
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin="1"))
     float Reach = 200.f;
@@ -46,6 +79,9 @@ struct FCPToolHarvestEquipment
     
     UPROPERTY(EditAnywhere, BlueprintReadOnly)
     FKey EquipKey = EKeys::F1;
+    
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    TObjectPtr<UTexture2D> EquipKeyIcon;
 };
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
@@ -107,15 +143,34 @@ public:
     // 기존 이동 입력 이벤트에서 호출해 타격 전에 채집을 취소
     UFUNCTION(BlueprintCallable, Category="Tool|Harvest")
     void NotifyMovementInput(FVector2D Input);
+    
+    // Tools[Index] 도구의 UI 표시 정보(해당 도구가 없으면 Tool이 None)
+    UFUNCTION(BlueprintPure, Category="Tool|UI")
+    FCPToolSlotInfo GetToolSlotInfo(int32 Index) const;
+    
+    // 인벤토리 도구 칸 클릭용: Tools[Index]를 장착하거나, 이미 장착 중이면 해제
+    UFUNCTION(BlueprintCallable, Category="Tool|UI")
+    void ToggleToolFromUI(int32 Index);
 
     UPROPERTY(EditAnywhere, Category="Tool")
     TArray<FCPToolHarvestEquipment> Tools;
 
 private:
+    // 사용가능한지
     bool CanOperate() const;
+    
+    // 입력 상태와 무관하게 도구를 손에 들 수 있는 소유자 상태인지(생존, 상호작용 중 아님, 손이 비어 있음)
+    bool CanHoldTool() const;
+    
     bool BindInputIfNeeded();
     void ReleaseInput();
+    
+    // 도구 선택
     void SelectTool(int32 Index);
+    
+    // 설정을 검사한 뒤 Tools[Index]를 장착하거나, 이미 장착 중이면 해제(키·UI 공통)
+    void ToggleEquip(int32 Index);
+    
     bool TryStartSwing(UCPHarvestComponent* Target);
     void HandleSwingBlendOut(UAnimMontage* Montage, bool bInterrupted, int32 InstanceId);
     void CancelSwing();
@@ -134,6 +189,22 @@ private:
     
     // 몽타주를 재생할 메시 선택: 몽타주와 스켈레톤이 같은 보이는 메시 우선, 없으면 기본 메시
     USkeletalMeshComponent* FindMontagePlayMesh(const UAnimMontage* Montage) const;
+    
+    // Tools[Index] 도구의 현재 레벨(0은 미해금, 설정된 레벨 수를 넘지 않음)
+    int32 GetLevelOf(int32 Index) const;
+
+    // Tools[Index] 도구의 현재 레벨 설정(미해금이면 nullptr)
+    const FCPToolHarvestLevel* FindLevelData(int32 Index) const;
+
+    // 도구 레벨이 바뀌면 장착 중인 도구의 메시를 맞추거나 해제
+    void HandleToolLevelChanged(ECPHarvestTool Tool, int32 NewLevel);
+    
+    // 퀘스트가 완료 상태로 바뀌면 해금 조건을 다시 확인
+    UFUNCTION()
+    void HandleQuestUpdated(FName QuestID, EQuestState NewState);
+
+    // 해금 퀘스트를 완료한 미해금 도구를 레벨 1로 올림
+    void UnlockToolsByCompletedQuests();
 
     UPROPERTY(Transient)
     TObjectPtr<UStaticMeshComponent> ToolMesh;
@@ -159,6 +230,9 @@ private:
     
     // 풀 재사용으로 대상의 자원 수명이 바뀌었는지 판별
     uint32 SwingTargetRevision = 0;
+    
+    // 도구 레벨 변경 알림의 구독 핸들
+    FDelegateHandle ToolLevelChangedHandle;
     
     TArray<uint32> BindingHandles;
     int32 EquippedIndex = INDEX_NONE;

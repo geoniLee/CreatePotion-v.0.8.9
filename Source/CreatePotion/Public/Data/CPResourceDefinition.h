@@ -23,6 +23,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Harvest|Tool")
 	ECPHarvestTool RequiredTool = ECPHarvestTool::Axe;
 	
+	// 채집에 필요한 최소 도구 레벨
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Harvest|Tool", meta=(ClampMin="1"))
+	int32 RequiredToolLevel = 1;
+	
 	// 채집물 체력(필요하다면)
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Harvest|Tool", meta=(ClampMin="1"))
 	float ResourceMaxHealth = 100.f;

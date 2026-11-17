@@ -315,12 +315,15 @@ float UCPHarvestComponent::GetResourceMaxHealth() const
     return FMath::IsFinite(Health) && Health > 0.f ? Health : 0.f;
 }
 
-float UCPHarvestComponent::CalculateToolDamage(ECPHarvestTool Tool, float BaseDamage) const
+float UCPHarvestComponent::CalculateToolDamage(ECPHarvestTool Tool, int32 ToolLevel, float BaseDamage) const
 {
     if (!IsValid(ResourceDefinition) || !FMath::IsFinite(BaseDamage) || BaseDamage <= 0.f) return 0.f;
     
     // 다른 도구를 쓸 때 데미지 감소가 필요하다면 여기를 바꿀 것.
-    return Tool != ECPHarvestTool::None && Tool == ResourceDefinition->RequiredTool ? BaseDamage : 0.f;
+    if (Tool == ECPHarvestTool::None || Tool != ResourceDefinition->RequiredTool) return 0.f;
+
+    // 요구 레벨에 못 미치면 채집할 수 없다
+    return ToolLevel >= ResourceDefinition->RequiredToolLevel ? BaseDamage : 0.f;
 }
 
 void UCPHarvestComponent::UpdateToolPrompt()
@@ -329,23 +332,23 @@ void UCPHarvestComponent::UpdateToolPrompt()
     const TCHAR* ToolName = ResourceDefinition->RequiredTool == ECPHarvestTool::Axe ? TEXT("도끼")
         : ResourceDefinition->RequiredTool == ECPHarvestTool::Pickaxe ? TEXT("곡괭이")
         : ResourceDefinition->RequiredTool == ECPHarvestTool::Hoe ? TEXT("호미") : TEXT("설정 오류");
-    InteractionPrompt = FText::FromString(FString::Printf(TEXT(" %s 필요\n %.0f / %.0f"),
-        ToolName, CurrentResourceHealth, GetResourceMaxHealth()));
+    InteractionPrompt = FText::FromString(FString::Printf(TEXT(" %s Lv.%d 필요\n %.0f / %.0f"),
+        ToolName, ResourceDefinition->RequiredToolLevel, CurrentResourceHealth, GetResourceMaxHealth()));
 }
 
-bool UCPHarvestComponent::CanReceiveToolHit(ECPHarvestTool Tool, float BaseDamage) const
+bool UCPHarvestComponent::CanReceiveToolHit(ECPHarvestTool Tool, int32 ToolLevel, float BaseDamage) const
 {
     return IsToolResource() && CanHarvest()
         && FMath::IsFinite(CurrentResourceHealth) && CurrentResourceHealth > 0.f
-        && CalculateToolDamage(Tool, BaseDamage) > 0.f;
+        && CalculateToolDamage(Tool, ToolLevel, BaseDamage) > 0.f;
 }
 
-bool UCPHarvestComponent::ApplyToolHit(AActor* Interactor, ECPHarvestTool Tool, float BaseDamage,
-    const FVector& ImpactFrom)
+bool UCPHarvestComponent::ApplyToolHit(AActor* Interactor, ECPHarvestTool Tool, int32 ToolLevel,
+    float BaseDamage, const FVector& ImpactFrom)
 {
-    if (!IsValid(Interactor) || !CanReceiveToolHit(Tool, BaseDamage)) return false;
+    if (!IsValid(Interactor) || !CanReceiveToolHit(Tool, ToolLevel, BaseDamage)) return false;
     
-    const float Damage = CalculateToolDamage(Tool, BaseDamage);
+    const float Damage = CalculateToolDamage(Tool, ToolLevel, BaseDamage);
     if (Damage <= 0.f) return false;
     
     // 채집 확정 시 노드가 풀로 반환되며 정의가 비워지므로 연출에 쓸 값을 먼저 보관한다

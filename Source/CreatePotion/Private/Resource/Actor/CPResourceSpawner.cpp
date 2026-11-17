@@ -168,12 +168,13 @@ void ACPResourceSpawner::SpawnSlot(int32 SlotIndex)
     if (!Definition) return;
 	
     const bool bToolResource = Definition->HarvestRoute == ECPResourceHarvestRoute::Tool;
-    if (bToolResource && (Definition->RequiredTool == ECPHarvestTool::None
-        || !FMath::IsFinite(Definition->ResourceMaxHealth) || Definition->ResourceMaxHealth <= 0.f))
-    {
-        UE_LOG(LogTemp, Error, TEXT("Invalid tool resource settings: %s"), *GetNameSafe(Definition));
-        return;
-    }
+	if (bToolResource && (Definition->RequiredTool == ECPHarvestTool::None
+		|| Definition->RequiredToolLevel < 1
+		|| !FMath::IsFinite(Definition->ResourceMaxHealth) || Definition->ResourceMaxHealth <= 0.f))
+	{
+		UE_LOG(LogTemp, Error, TEXT("Invalid tool resource settings: %s"), *GetNameSafe(Definition));
+		return;
+	}
     if (!bToolResource && (!FMath::IsFinite(Entry->SpecialResourceChance)
         || Entry->SpecialResourceChance < 0.f || Entry->SpecialResourceChance > 1.f))
     {

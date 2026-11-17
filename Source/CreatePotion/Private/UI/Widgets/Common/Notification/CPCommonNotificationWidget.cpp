@@ -14,7 +14,7 @@ void UCPCommonNotificationWidget::SetNotificationText(const FText& InText)
 
 void UCPCommonNotificationWidget::ShowNotification()
 {
-	AddToViewport();
+	AddToViewport(NotificationZOrder);
 	SetAutoClose(NotificationDuration);
 }
 
