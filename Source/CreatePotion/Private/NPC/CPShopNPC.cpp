@@ -2,7 +2,9 @@
 #include "NPC/Components/CPNPCComponent.h"
 #include "NPC/Components/CPShopContainerComponent.h" 
 #include "Character/CPPlayerController.h"         
+#include "Components/CPInventoryComponent.h"
 #include "GameFramework/Pawn.h"
+#include "UI/Widgets/Common/Container/CPContainerMainWidget.h"
 
 ACPShopNPC::ACPShopNPC()
 {
@@ -12,24 +14,4 @@ ACPShopNPC::ACPShopNPC()
 	NPCComponent->SetupAttachment(RootComponent);
 
 	ShopContainerComponent = CreateDefaultSubobject<UCPShopContainerComponent>(TEXT("ShopContainerComponent"));
-}
-
-void ACPShopNPC::BeginPlay()
-{
-	Super::BeginPlay();
-}
-
-void ACPShopNPC::OpenShopUI(AActor* Interactor)
-{
-	if (!IsValid(Interactor)) return;
-
-	APawn* InteractorPawn = Cast<APawn>(Interactor);
-	if (!InteractorPawn) return;
-
-	ACPPlayerController* PC = Cast<ACPPlayerController>(InteractorPawn->GetController());
-	if (!IsValid(PC)) { return; }
-
-	if (!IsValid(ShopContainerComponent)) { return; }
-
-	PC->ToggleExternalContainerUI(ShopContainerComponent);
 }

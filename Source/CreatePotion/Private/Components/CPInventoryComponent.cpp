@@ -99,10 +99,6 @@ void UCPInventoryComponent::ToggleInventoryUI()
 		InventoryUIInstance->ShowContainerUI();
 	}
 	else{
-		if (ACPPlayerController* CPPC = Cast<ACPPlayerController>(PC)){
-			CPPC->ReturnHeldItemToOrigin();
-		}
-		
 		InventoryUIInstance->HideContainerUI();
 	}
 }

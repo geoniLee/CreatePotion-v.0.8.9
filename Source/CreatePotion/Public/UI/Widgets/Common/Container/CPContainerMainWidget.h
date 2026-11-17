@@ -3,9 +3,10 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "UI/Widgets/Base/CPBaseFixedWidget.h"
+#include "UI/Widgets/Base/CPBaseUserWidget.h"
 #include "CPContainerMainWidget.generated.h"
 
+class UCPInventoryComponent;
 class UBorder;
 class UButton;
 class UCanvasPanel;
@@ -16,7 +17,7 @@ class UCPContainerGridWidget;
 class UCPItemContainerComponent;
 
 UCLASS()
-class CREATEPOTION_API UCPContainerMainWidget : public UCPBaseFixedWidget
+class CREATEPOTION_API UCPContainerMainWidget : public UCPBaseUserWidget
 {
 	GENERATED_BODY()
 
@@ -31,8 +32,13 @@ public:
 	
 	void ShowContainerUI();
 	void HideContainerUI();
-
+	
+	UCPItemContainerComponent* GetTargetContainer() const { return TargetContainer; }
+	UCPContainerMainWidget* GetExternalContainerUI() const { return ExternalContainerUI.Get(); }
+	
 	void SetHighlightedGridIndex(int32 InGridIndex);
+	
+	virtual bool HandleEscape() override;
 
 protected:
 	virtual void NativeConstruct() override;
@@ -67,6 +73,9 @@ protected:
 	// 실제 데이터를 가져올 컨테이너 컴포넌트
 	UPROPERTY(BlueprintReadOnly, Category = "Container")
 	UCPItemContainerComponent* TargetContainer;
+	
+	UPROPERTY()
+	TWeakObjectPtr<UCPInventoryComponent> PlayerInventory;
 
 	// 실제 아이템을 가지고 있을 Grid
 	UPROPERTY(meta = (BindWidgetOptional))
@@ -84,4 +93,8 @@ protected:
 
 	UPROPERTY(meta = (BindWidgetOptional))
 	UButton* CloseButton;
+	
+private:
+	UPROPERTY()
+	TWeakObjectPtr<UCPContainerMainWidget> ExternalContainerUI;
 };

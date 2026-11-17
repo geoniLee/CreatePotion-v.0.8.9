@@ -6,9 +6,6 @@
 #include "Engine/LocalPlayer.h"
 #include "InputMappingContext.h"
 
-#include "EngineUtils.h"                          // TActorIterator
-#include "NPC/Components/CPShopContainerComponent.h"
-
 #include "CreatePotion.h"   // 로그용 헤더
 #include "Character/CPCarryComponent.h"
 #include "Components/CPItemContainerComponent.h"
@@ -21,12 +18,10 @@
 #include "UI/Widgets/Common/Container/CPContainerGridWidget.h"
 #include "UI/Widgets/Common/Container/CPHandHeldItemWidget.h"
 #include "UI/Widgets/Common/Container/CPItemWheelWidget.h"
-#include "UI/Widgets/Common/Container/Shop/CPShopPurchasePopupWidget.h"
 #include "UI/Widgets/Common/Container/CPItemDetailPopupWidget.h"
 #include "UI/Widgets/Common/Container/CPDropZoneWidget.h"
 
 //디버그용 포션 Spawn 용 include
-#include "Character/CPCarryComponent.h"
 #include "GameInstance/Subsystem/CPSaveSubsystem.h"
 #include "Lab/Actor/CPPotionActor.h"
 #include "Settings/CPUISettings.h"
@@ -95,24 +90,17 @@ void ACPPlayerController::SetupInputComponent()
 #pragma region PotionThrow
 void ACPPlayerController::ConsumeHeldPotionCharge()
 {
-	if (bCurrentHeldItemIsFromInventory)
-	{
+	if (bCurrentHeldItemIsFromInventory){
 		UCPItemContainerComponent* SourceContainer = nullptr;
 		int32 SourceIndex = -1;
 
-		if (FindHeldItemSource(SourceContainer, SourceIndex))
-		{
+		if (FindHeldItemSource(SourceContainer, SourceIndex)){
 			SourceContainer->RemoveItemFromContainer(SourceIndex, 1);
 
 			// HandHeld에서 차감했는데 개수가 0이면 Carry 상태도 리셋
-			if (SourceContainer == LeftClickPickedContainer && !IsHoldingItem())
-			{
-				ResetHoldingItem();
+			if (SourceContainer == LeftClickPickedContainer && LeftClickPickedContainer && !LeftClickPickedContainer->IsHoldingItem()){
+				LeftClickPickedContainer->ResetHoldingItem();
 			}
-		}
-		else
-		{
-			UE_LOG(LogContainer, Warning, TEXT("[Carry] 아이템의 원본 위치를 찾을 수 없음"));
 		}
 	}
 
@@ -413,8 +401,11 @@ bool ACPPlayerController::FindHeldItemSource(UCPItemContainerComponent*& OutCont
 	if (!CurrentlyHeldPotionInstance.IsValid()) return false;
 
 	// 원본이 있을 수 있는 후보 목록 - 인벤토리, HandHeld(=LeftClickPicked), 상호작용중인 컨테이너
-	TArray<UCPItemContainerComponent*> Candidates = { CachedInventoryComponent, LeftClickPickedContainer, CurrentInteractingContainer };
-
+	UCPContainerMainWidget* InventoryUI = CachedInventoryComponent ? CachedInventoryComponent->GetInventoryUIInstance() : nullptr;
+	UCPContainerMainWidget* ExternalUI = InventoryUI ? InventoryUI->GetExternalContainerUI() : nullptr;
+	UCPItemContainerComponent* InteractingContainer = ExternalUI ? ExternalUI->GetTargetContainer() : nullptr;
+	TArray<UCPItemContainerComponent*> Candidates = {CachedInventoryComponent, LeftClickPickedContainer, InteractingContainer};
+	
 	// 원본이 있을 수 있는 후보에서 재료 찾기
 	for (UCPItemContainerComponent* Container : Candidates){
 		if (!Container) continue;
@@ -472,178 +463,6 @@ void ACPPlayerController::OnCarryHeldProp(const FInputActionValue& Value)
 	UpdatePotionHighlight();
 }
 
-void ACPPlayerController::OpenExternalContainerUI(UCPItemContainerComponent* InTargetContainer)
-{
-	if (!InTargetContainer || !InTargetContainer->ContainerUIClass){
-		UE_LOG(LogContainer, Warning, TEXT("[Container] TargetContainer가 없거나 ContainerUIClass가 설정되지 않았습니다."));
-		return;
-	}
-
-	// 이미 같은 컨테이너가 열려있다면 그대로 유지 (중복 생성 방지)
-	if (CurrentContainerUIInstance && CurrentInteractingContainer == InTargetContainer) return;
-
-	// 다른 컨테이너가 열려있었다면 먼저 닫고 새로 엶
-	if (CurrentContainerUIInstance){
-		CloseExternalContainerUI();
-	}
-
-	CurrentContainerUIInstance = CreateWidget<UCPContainerMainWidget>(this, InTargetContainer->ContainerUIClass);
-	if (!CurrentContainerUIInstance) return;
-
-	CurrentContainerUIInstance->AddToViewport(20);
-	CurrentContainerUIInstance->BindContainer(InTargetContainer);
-	CurrentInteractingContainer = InTargetContainer;
-
-	SetContextHandlerForTargetContext(InTargetContainer->TargetContext);
-
-	if (UCPUIManagerSubsystem* UIManager = GetGameInstance()->GetSubsystem<UCPUIManagerSubsystem>()){
-		UIManager->RegisterCreatedWidget(CurrentContainerUIInstance);
-		UIManager->PlayWidgetSound(CurrentContainerUIInstance->OpenSound);
-	}
-}
-
-void ACPPlayerController::CloseExternalContainerUI()
-{
-	ReturnHeldItemToOrigin();	// HandHeld에 무언가를 들고 있으면 원래 자리로 되돌리기
-
-	if (CurrentContainerUIInstance){
-		if (UCPUIManagerSubsystem* UIManager = GetGameInstance()->GetSubsystem<UCPUIManagerSubsystem>()){
-			UIManager->CloseWidget(CurrentContainerUIInstance);
-		}
-		
-		CurrentContainerUIInstance = nullptr;
-	}
-
-	CurrentInteractingContainer = nullptr;
-
-	// 컨테이너를 닫은 뒤에는 Inventory로 변경
-	SetContextHandlerForTargetContext(EUITargetContext::Inventory);
-}
-
-void ACPPlayerController::ToggleExternalContainerUI(UCPItemContainerComponent* InTargetContainer)
-{
-	// 같은 컨테이너가 이미 열려있다면 닫기
-	if (CurrentContainerUIInstance && CurrentInteractingContainer == InTargetContainer)
-	{
-		CloseExternalContainerUI();
-		return;
-	}
-
-	OpenExternalContainerUI(InTargetContainer);
-}
-
-bool ACPPlayerController::IsHoldingItem() const
-{
-	return LeftClickPickedContainer && LeftClickPickedContainer->GetContainerItems().Num() > 0;;
-}
-
-void ACPPlayerController::ResetHoldingItem()
-{
-	if (LeftClickPickedContainer){
-		LeftClickPickedContainer->ClearContainerItems();
-	}
-	LeftClickPickedItemOriginContainer = nullptr;
-	LeftClickPickedOriginSlotIndex = -1;
-}
-
-void ACPPlayerController::DebugToggleShopDirectly()
-{
-	UCPShopContainerComponent* FoundShop = nullptr;
-
-	// TODO[Container] : 현재 Actor 순회를 통해 찾는 중, 추후 상호작용키로 변경 예정
-	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
-	{
-		if (UCPShopContainerComponent* Shop = It->FindComponentByClass<UCPShopContainerComponent>())
-		{
-			FoundShop = Shop;
-			break; // 지금은 상점이 하나뿐인 상황을 전제로 작동, 여러 개면 비교 로직 필요
-		}
-	}
-
-	if (!FoundShop)
-	{
-		UE_LOG(LogContainer, Warning, TEXT("[Debug] 월드에서 ShopContainerComponent를 찾지 못함"));
-		return;
-	}
-
-	ToggleExternalContainerUI(FoundShop);
-}
-bool ACPPlayerController::BeginHoldingItem(const FContainerItem& InItem, UCPItemContainerComponent* OriginContainer, int32 OriginIndex)
-{
-	if (!LeftClickPickedContainer || IsHoldingItem() || !InItem.Instance.IsValid())
-	{
-		return false; // 이미 무언가 들고 있으면 새로 들 수 없음
-	}
-
-	FContainerItem HeldItem = InItem;
-	HeldItem.GridIndex = 0; // HandHeld 컨테이너는 1칸만 존재하므로 항상 0번 index
-
-	LeftClickPickedContainer->AddContainerItem(HeldItem);
-	
-	// 취소 시 되돌아갈 기존 Container의 종류와 index 정보 저장
-	LeftClickPickedItemOriginContainer = OriginContainer;
-	LeftClickPickedOriginSlotIndex = OriginIndex;
-
-	// 집는 순간 열려있던 상세정보 UI가 있다면 닫기
-	if (UCPItemDetailPopupWidget* Popup = JustGetItemDetailPopup())
-	{
-		Popup->HideDetail();
-	}
-	
-	return true;
-}
-
-void ACPPlayerController::ReturnHeldItemToOrigin()
-{
-	if (!IsHoldingItem() || !LeftClickPickedContainer) return;
-
-	FContainerItem Held = LeftClickPickedContainer->GetContainerItems()[0];
-	UCPItemContainerComponent* Origin = LeftClickPickedItemOriginContainer;
-	int32 Remaining = Held.Stacked;
-
-	// 1. 원래 칸이 비어 있으면 정확히 그 자리에 되돌리기
-	if (Origin && Origin->CanPlaceItemAt(Held, LeftClickPickedOriginSlotIndex)){
-		Origin->TryPlaceHoldingItem(LeftClickPickedContainer, LeftClickPickedOriginSlotIndex);
-		// 일부만 놓였을 수 있으므로 손에 남은 실제 수량으로 갱신
-		Remaining = LeftClickPickedContainer->GetContainerItems().Num() > 0 
-			? LeftClickPickedContainer->GetContainerItems()[0].Stacked : 0;
-	}
-
-	// 2. 원래 컨테이너의 다른 빈자리 아무곳에나 되돌리기 (같은 아이템이 있으면 합치기)
-	if (Remaining > 0 && Origin){
-		Remaining = Origin->TryGetItemFromInstance(Held.Instance, Remaining);
-	}
-
-	// 3. 원래 컨테이너에도 자리가 없으면 인벤토리로
-	if (Remaining > 0 && CachedInventoryComponent && CachedInventoryComponent != Origin){
-		Remaining = CachedInventoryComponent->TryGetItemFromInstance(Held.Instance, Remaining);
-	}
-
-	// 4. 그래도 남아 있을경우
-	if (Remaining > 0){
-		CurrentContextHandler->SpawnDroppedProp(
-			Held.Instance.SourceItemData, Remaining, GetPawn(), Held.Instance.CurrentEffects);
-	}
-
-	ResetHoldingItem();
-}
-
-#pragma endregion
-
-#pragma region Shop
-
-UCPShopPurchasePopupWidget* ACPPlayerController::GetOrCreateShopPopup()
-{
-	if (!IsValid(ShopPopupInstance) && ShopPopupWidgetClass)
-	{
-		ShopPopupInstance = CreateWidget<UCPShopPurchasePopupWidget>(this, ShopPopupWidgetClass);
-		if (ShopPopupInstance)
-		{
-			ShopPopupInstance->AddToViewport(200);
-		}
-	}
-	return ShopPopupInstance;
-}
 #pragma endregion
 
 #pragma region DetailWidget
@@ -663,178 +482,58 @@ UCPItemDetailPopupWidget* ACPPlayerController::GetOrCreateItemDetailPopup()
 
 #pragma endregion
 
-
-#pragma region DebugPotionHotkeys
-void ACPPlayerController::DebugSpawnFartLaunchPotion()
-{
-	TArray<FGameplayTag> EffectTags;
-	EffectTags.Add(FGameplayTag::RequestGameplayTag(FName(TEXT("Potion.Effect.FartLaunch"))));
-
-	SpawnDebugPotion(EffectTags);
-}
-
-void ACPPlayerController::DebugSpawnGiantPotion()
-{
-	TArray<FGameplayTag> EffectTags;
-	EffectTags.Add(FGameplayTag::RequestGameplayTag(FName(TEXT("Potion.Effect.Giant"))));
-
-	SpawnDebugPotion(EffectTags);
-}
-
-void ACPPlayerController::DebugSpawnCombinedPotion()
-{
-	TArray<FGameplayTag> EffectTags;
-	EffectTags.Add(FGameplayTag::RequestGameplayTag(FName(TEXT("Potion.Effect.FartLaunch"))));
-	EffectTags.Add(FGameplayTag::RequestGameplayTag(FName(TEXT("Potion.Effect.Giant"))));
-
-	SpawnDebugPotion(EffectTags);
-}
-
-void ACPPlayerController::DebugAddFartLaunchPotionToInventory()
-{
-	if (!DebugPotionData || !CachedInventoryComponent)
-	{
-		UE_LOG(LogContainer, Warning, TEXT("[Debug] DebugPotionData 또는 인벤토리가 없습니다."));
-		return;
-	}
-
-	FCPItemInstance Instance;
-	Instance.SourceItemData = DebugPotionData;
-	Instance.CurrentEffects.Add(FGameplayTag::RequestGameplayTag(FName(TEXT("Potion.Effect.FartLaunch"))));
-
-	int32 Leftover = CachedInventoryComponent->TryGetItemFromInstance(Instance, 1);
-	UE_LOG(LogContainer, Log, TEXT("[Debug] 포션 인벤토리 획득 시도 결과, 남은 개수: %d"), Leftover);
-}
-
-void ACPPlayerController::DebugAddGiantPotionToInventory()
-{
-	if (!DebugPotionData || !CachedInventoryComponent)
-	{
-		UE_LOG(LogContainer, Warning, TEXT("[Debug] DebugPotionData 또는 인벤토리가 없습니다."));
-		return;
-	}
-
-	FCPItemInstance Instance;
-	Instance.SourceItemData = DebugPotionData;
-	Instance.CurrentEffects.Add(FGameplayTag::RequestGameplayTag(FName(TEXT("Potion.Effect.Giant"))));
-
-	int32 Leftover = CachedInventoryComponent->TryGetItemFromInstance(Instance, 1);
-	UE_LOG(LogContainer, Log, TEXT("[Debug] 포션 인벤토리 획득 시도 결과, 남은 개수: %d"), Leftover);
-}
-
-void ACPPlayerController::DebugAddCombinedPotionToInventory()
-{
-	if (!DebugPotionData || !CachedInventoryComponent)
-	{
-		UE_LOG(LogContainer, Warning, TEXT("[Debug] DebugPotionData 또는 인벤토리가 없습니다."));
-		return;
-	}
-
-	FCPItemInstance Instance;
-	Instance.SourceItemData = DebugPotionData;
-	Instance.CurrentEffects.Add(FGameplayTag::RequestGameplayTag(FName(TEXT("Potion.Effect.FartLaunch"))));
-	Instance.CurrentEffects.Add(FGameplayTag::RequestGameplayTag(FName(TEXT("Potion.Effect.Giant"))));
-
-	int32 Leftover = CachedInventoryComponent->TryGetItemFromInstance(Instance, 1);
-	UE_LOG(LogContainer, Log, TEXT("[Debug] 포션 인벤토리 획득 시도 결과, 남은 개수: %d"), Leftover);
-}
-
 void ACPPlayerController::InitKeyGuideWidget()
 {
 	// 키 가이드 위젯 생성 후 Visibility Collapsed로 설정
 	const UCPUISettings* UISettings = GetDefault<UCPUISettings>();
-	if (!UISettings)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[CPPlayerController][InitKeyGuideWidget]UISetting이 유효하지 않습니다."));
-		return;
-	}
+	if (!UISettings) return;
 
 	ThrowKeyGuideWidgetClass = UISettings->ThrowKeyGuideWidgetClass.LoadSynchronous();
-	if (!IsValid(ThrowKeyGuideWidgetClass))
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[CPPlayerController][InitKeyGuideWidget]ThrowKeyGuideWidgetClass가 유효하지 않습니다."));
-		return;
-	}
+	if (!IsValid(ThrowKeyGuideWidgetClass)) return;
 	
 	ThrowKeyGuideWidget = Cast<UCPThrowKeyGuideWidget>(CreateWidget(this, ThrowKeyGuideWidgetClass));
-	UE_LOG(LogTemp, Warning, TEXT("[KeyGuide] Created = %s"), *GetNameSafe(ThrowKeyGuideWidget));
+	UE_LOG(LogTemp, Log, TEXT("[KeyGuide] Created = %s"), *GetNameSafe(ThrowKeyGuideWidget));
 	
-	if (!IsValid(ThrowKeyGuideWidget))
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[CPPlayerController][InitKeyGuideWidget]ThrowKeyGuideWidget이 유효하지 않습니다."));
-		return;
-	}
+	if (!IsValid(ThrowKeyGuideWidget)) return;
 	
 	ThrowKeyGuideWidget->AddToViewport();
 	ThrowKeyGuideWidget->HideWidget();
-	
-	
-	
 }
 
 void ACPPlayerController::HandleHeldPropChanged(ACPThrowablePropBase* HeldProp)
 {
 	// 아이템 장착 중 키 가이드 UI 보여주기
-	if (IsValid(HeldProp))
-	{
-		if (IsValid(ThrowKeyGuideWidget))
-		{
-			ThrowKeyGuideWidget->ShowWidget();			
-		}
-		else
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[CPPlayerController] ThrowKeyGuideWidget이 유효하지 않습니다."));
-		}
-
+	if (IsValid(HeldProp) && IsValid(ThrowKeyGuideWidget)){
+		ThrowKeyGuideWidget->ShowWidget();			
 	}
-	else // 미장착 시 UI 끄기
-	{
-		if (IsValid(ThrowKeyGuideWidget))
-		{
-			ThrowKeyGuideWidget->HideWidget();	
-		}
-		else
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[CPPlayerController] ThrowKeyGuideWidget이 유효하지 않습니다."));
-		}
+	// 미장착 시 UI 끄기
+	else if (IsValid(ThrowKeyGuideWidget)){
+		ThrowKeyGuideWidget->HideWidget();	
 	}
 }
 
+#pragma region DebugPotionHotkeys
 void ACPPlayerController::SpawnDebugPotion(const TArray<FGameplayTag>& EffectTags)
 {
 	UWorld* World = GetWorld();
 	APawn* ControlledPawn = GetPawn();
 
-	if (!World || !ControlledPawn || !DebugPotionData)
-	{
-		return;
-	}
+	if (!World || !ControlledPawn || !DebugPotionData) return;
 
 	UCPCarryComponent* CarryComponent = ControlledPawn->FindComponentByClass<UCPCarryComponent>();
-
-	if (!CarryComponent || CarryComponent->HasHeldProp())
-	{
-		return;
-	}
+	if (!CarryComponent || CarryComponent->HasHeldProp()) return;
 
 	UClass* PotionActorClass = DebugPotionData->AlchemyPropClass.LoadSynchronous();
-
-	if (!PotionActorClass)
-	{
-		return;
-	}
+	if (!PotionActorClass) return;
 
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
 	ACPPotionActor* Potion = World->SpawnActor<ACPPotionActor>(PotionActorClass, CarryComponent->GetComponentTransform(), SpawnParameters);
-	if (!Potion)
-	{
-		return;
-	}
+	if (!Potion) return;
+	
 	Potion->InitializeFromItemData(DebugPotionData, EffectTags);
-	if (!CarryComponent->AttachProp(Potion))
-	{
+	if (!CarryComponent->AttachProp(Potion)){
 		Potion->Destroy();
 	}
 }

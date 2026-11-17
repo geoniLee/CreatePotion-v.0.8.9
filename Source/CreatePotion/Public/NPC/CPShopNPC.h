@@ -14,13 +14,8 @@ class CREATEPOTION_API ACPShopNPC : public ACPBaseNPC
 
 public:
 	ACPShopNPC();
-
-protected:
-	virtual void BeginPlay() override;
-
-public:
-	UFUNCTION(BlueprintCallable, Category = "Shop")
-	void OpenShopUI(AActor* Interactor);
+	
+	UCPShopContainerComponent* GetShopContainerComponent() const { return ShopContainerComponent; }
 
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")

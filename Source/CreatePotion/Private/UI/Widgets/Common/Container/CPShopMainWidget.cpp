@@ -6,6 +6,8 @@
 #include "CreatePotion.h"
 #include "Components/CPItemContainerComponent.h"
 #include "Character/CPPlayerController.h"
+#include "Components/CPInventoryComponent.h"
+#include "UI/Widgets/Common/Container/CPInventoryMainWidget.h"
 #include "UI/Widgets/Common/Container/CPShopRowWidget.h"
 #include "UI/Widgets/Common/Container/Shop/CPShopPurchasePopupWidget.h"
 
@@ -47,8 +49,15 @@ void UCPShopMainWidget::OpenPurchasePopup(UCPItemContainerComponent* ShopContain
 {
 	ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer());
 	if (!PC || !PC->CachedInventoryComponent) return;
+	
+	UCPInventoryMainWidget* InventoryUI = Cast<UCPInventoryMainWidget>(
+		PC->CachedInventoryComponent->GetInventoryUIInstance());
 
-	if (UCPShopPurchasePopupWidget* Popup = PC->GetOrCreateShopPopup()){
-		Popup->OpenForPurchase(ShopContainer, GridIndex, PC->CachedInventoryComponent);
+	UCPShopPurchasePopupWidget* Popup =
+		InventoryUI ? InventoryUI->GetOrCreateShopPopup() : nullptr;
+
+	if (Popup){
+		Popup->OpenForPurchase(
+			ShopContainer, GridIndex, PC->CachedInventoryComponent);
 	}
 }

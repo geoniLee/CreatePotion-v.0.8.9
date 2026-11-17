@@ -1,22 +1,26 @@
 ﻿// CPInventoryMainWidget.cpp
 
 #include "UI/Widgets/Common/Container/CPInventoryMainWidget.h"
-#include "Character/CPPlayerController.h"
+
 #include "Components/CPInventoryComponent.h"
+#include "UI/Widgets/Common/Container/Shop/CPShopPurchasePopupWidget.h"
+
+UCPShopPurchasePopupWidget* UCPInventoryMainWidget::GetOrCreateShopPopup()
+{
+	if (!CachedUIManager) return nullptr;
+
+	UCPShopPurchasePopupWidget* Popup = Cast<UCPShopPurchasePopupWidget>(CachedUIManager->FindOpenWidget(ShopPopupWidgetClass));
+
+	if (!Popup){
+		Popup = Cast<UCPShopPurchasePopupWidget>(CachedUIManager->PushWidget(ShopPopupWidgetClass));
+	}
+
+	return Popup;
+}
 
 void UCPInventoryMainWidget::HandleCloseRequested()
 {
-	if (ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer()))
-	{
-		if (PC->CachedInventoryComponent)
-		{
-			PC->CachedInventoryComponent->CloseInventoryUI();
-		}
+	if (UCPInventoryComponent* Inventory = PlayerInventory.Get()){
+		Inventory->CloseInventoryUI();
 	}
-}
-
-bool UCPInventoryMainWidget::HandleEscape()
-{
-	HandleCloseRequested();
-	return true;
 }

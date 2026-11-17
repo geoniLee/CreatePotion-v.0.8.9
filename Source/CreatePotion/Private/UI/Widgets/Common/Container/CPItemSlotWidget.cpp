@@ -4,11 +4,10 @@
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
 
-#include "CreatePotion.h"   // 로그용 헤더
 #include "Data/CPForageableItemData.h"
 #include "Components/CPItemContainerComponent.h"	// CPContainerItem 구조체
-#include "Character/CPPlayerController.h"			// 상호작용하는 대상의 컨테이너를 가지고 있음
-#include "UI/Context/CPContainerContextBase.h"		// Context 분기를 처리할 클래스
+#include "Character/CPPlayerController.h"			// Hand 컨테이너와 아이템 상세 팝업 접근
+#include "Components/CPHandItemContainerComponent.h"
 #include "UI/Widgets/Common/Container/CPItemDetailPopupWidget.h"
 #include "Data/CPTagDefinitionTypes.h"				// 태그 표시 이름 조회
 
@@ -228,7 +227,7 @@ void UCPItemSlotWidget::NativeOnMouseEnter(const FGeometry& InGeometry, const FP
 	if (!PC) return;
 
 	// 뭔가를 들고 있는(Holding 중인) 상태에서는 상세정보 UI를 띄우지 않음
-	if (PC->IsHoldingItem()) return;
+	if (PC->LeftClickPickedContainer && PC->LeftClickPickedContainer->IsHoldingItem()) return;
 
 	if (UCPItemDetailPopupWidget* Popup = PC->GetOrCreateItemDetailPopup()){
 		Popup->ShowDetail(CachedItemData.Instance);

@@ -15,9 +15,12 @@
 
 #include "Components/CPInventoryComponent.h"
 #include "Components/CPDropContainerComponent.h"
+#include "Components/CPHandItemContainerComponent.h"
 
 #include "Data/CPForageableItemData.h"
 #include "Lab/Actor/CPAlchemyProp.h"
+#include "UI/Widgets/Common/Container/CPContainerMainWidget.h"
+#include "UI/Widgets/Common/Container/CPInventoryMainWidget.h"
 
 bool UCPContainerContextBase::HandleLeftClickOnly(UCPGridSlotWidgetBase* ClickedSlot)
 {
@@ -25,7 +28,7 @@ bool UCPContainerContextBase::HandleLeftClickOnly(UCPGridSlotWidgetBase* Clicked
     if (!PC) return false;
 
     // 무언가 들고 있는게 없으면
-    if (!PC->IsHoldingItem()){
+    if (!(PC->LeftClickPickedContainer && PC->LeftClickPickedContainer->IsHoldingItem())){
         // UCPGridSlotWidgetBase를 UCPItemSlotWidget로 다운캐스팅 시도
         UCPItemSlotWidget* ItemSlot = Cast<UCPItemSlotWidget>(ClickedSlot);
         
@@ -34,7 +37,12 @@ bool UCPContainerContextBase::HandleLeftClickOnly(UCPGridSlotWidgetBase* Clicked
 
         FContainerItem PoppedItem;
         if (ClickedSlot->OwnerContainer->PopItemFromContainer(ClickedSlot->SlotGridIndex, PoppedItem)){
-            PC->BeginHoldingItem(PoppedItem, ClickedSlot->OwnerContainer, ClickedSlot->SlotGridIndex);
+            if (PC->LeftClickPickedContainer && PC->LeftClickPickedContainer->BeginHoldingItem(
+                PoppedItem, ClickedSlot->OwnerContainer, ClickedSlot->SlotGridIndex)){
+                if (UCPItemDetailPopupWidget* Popup = PC->JustGetItemDetailPopup()){
+                    Popup->HideDetail();
+                }
+            }
         }
         return true;
     }
@@ -55,7 +63,7 @@ bool UCPContainerContextBase::HandleLeftClickOnly(UCPGridSlotWidgetBase* Clicked
 
             // 버린 이후에 개수가 0이면 
             if (RemainingCount <= 0){
-                PC->ResetHoldingItem();
+                PC->LeftClickPickedContainer->ResetHoldingItem();
             }
             else{
                 PC->LeftClickPickedContainer->SetContainerItemStack(0, RemainingCount);
@@ -66,9 +74,9 @@ bool UCPContainerContextBase::HandleLeftClickOnly(UCPGridSlotWidgetBase* Clicked
 
         bool bIsPlacedAll = ClickedSlot->OwnerContainer->TryPlaceHoldingItem(PC->LeftClickPickedContainer, ClickedSlot->ClickedGridIndex);
         
-        // 다 내려놓았을 땐 PC의 "현재 들고 있는 정보"를 초기화
+        // 모두 내려놓았으면 Hand의 아이템과 원본 컨테이너 정보를 초기화한다
         if (bIsPlacedAll){
-            PC->ResetHoldingItem();
+            PC->LeftClickPickedContainer->ResetHoldingItem();
         }
 
         return true;
@@ -78,19 +86,26 @@ bool UCPContainerContextBase::HandleLeftClickOnly(UCPGridSlotWidgetBase* Clicked
 bool UCPContainerContextBase::HandleCtrlLeftClick(UCPGridSlotWidgetBase* ClickedSlot)
 {
     ACPPlayerController* PC = Cast<ACPPlayerController>(ClickedSlot->GetOwningPlayer());
-    if (!PC || !PC->CurrentInteractingContainer) return false;
+    if (!PC) return false;
 
-    if (!IsSlotFromInventory(ClickedSlot, PC)) return false;
+    UCPContainerMainWidget* InventoryUI = 
+        PC->CachedInventoryComponent ? PC->CachedInventoryComponent->GetInventoryUIInstance() : nullptr;
+    UCPContainerMainWidget* ExternalUI = InventoryUI ? InventoryUI->GetExternalContainerUI() : nullptr;
+    UCPItemContainerComponent* TargetContainer = ExternalUI ? ExternalUI->GetTargetContainer() : nullptr;
+    if (!TargetContainer || !IsSlotFromInventory(ClickedSlot, PC)) return false;
 
     UCPItemSlotWidget* ItemSlot = Cast<UCPItemSlotWidget>(ClickedSlot);
     if (!ItemSlot || !ItemSlot->CachedItemData.Instance.SourceItemData) return false;
 
-    UCPItemContainerComponent* TargetContainer = PC->CurrentInteractingContainer;
-
     if (TargetContainer->TargetContext == EUITargetContext::Shop){
-        if (UCPShopPurchasePopupWidget* Popup = PC->GetOrCreateShopPopup()){
+        UCPInventoryMainWidget* InventoryWidget = Cast<UCPInventoryMainWidget>(InventoryUI);
+
+        UCPShopPurchasePopupWidget* Popup = InventoryWidget ? InventoryWidget->GetOrCreateShopPopup() : nullptr;
+
+        if (Popup){
             Popup->OpenForSale(ClickedSlot->OwnerContainer, ClickedSlot->SlotGridIndex, TargetContainer, PC->CachedInventoryComponent);
         }
+
         return true;
     }
 
@@ -101,12 +116,18 @@ bool UCPContainerContextBase::HandleShiftLeftClick(UCPGridSlotWidgetBase* Clicke
 {
     ACPPlayerController* PC = Cast<ACPPlayerController>(ClickedSlot->GetOwningPlayer());
     // 이미 들고 있는 경우
-    if (!PC || PC->IsHoldingItem()) return false; 
+    if (!PC || (PC->LeftClickPickedContainer && PC->LeftClickPickedContainer->IsHoldingItem())) return false; 
 
     UCPItemSlotWidget* ItemSlot = Cast<UCPItemSlotWidget>(ClickedSlot);
     if (!ItemSlot || !ItemSlot->CachedItemData.Instance.IsValid() || ItemSlot->CachedItemData.Stacked < 2) return false;
 
-    if (UCPShopPurchasePopupWidget* Popup = PC->GetOrCreateShopPopup()){
+    UCPInventoryMainWidget* InventoryUI = PC->CachedInventoryComponent
+        ? Cast<UCPInventoryMainWidget>(PC->CachedInventoryComponent->GetInventoryUIInstance())
+        : nullptr;
+
+    UCPShopPurchasePopupWidget* Popup = InventoryUI ? InventoryUI->GetOrCreateShopPopup() : nullptr;
+
+    if (Popup){
         Popup->OpenForSplit(ClickedSlot->OwnerContainer, ClickedSlot->SlotGridIndex);
     }
     return true;
@@ -146,7 +167,12 @@ bool UCPContainerContextBase::TryEquipItemAt(UCPItemContainerComponent* Containe
 
 bool UCPContainerContextBase::IsUsingInventoryOnly(ACPPlayerController* PC) const
 {
-	return PC && PC->CurrentInteractingContainer == nullptr;
+    if (!PC) return false;
+
+    UCPContainerMainWidget* InventoryUI = PC->CachedInventoryComponent 
+        ? PC->CachedInventoryComponent->GetInventoryUIInstance() : nullptr;
+
+    return !InventoryUI || !InventoryUI->GetExternalContainerUI();
 }
 
 bool UCPContainerContextBase::IsSlotFromInventory(UCPGridSlotWidgetBase* ClickedSlot, ACPPlayerController* PC) const
@@ -172,12 +198,8 @@ void UCPContainerContextBase::SpawnDroppedProp(UCPForageableItemData* ItemData, 
 
     FVector BaseLocation = NearActor->GetActorLocation() + NearActor->GetActorForwardVector() * 100.f;
 
-    // TODO[Container] : 현재는 Count 개수만큼 반복해서 버리도록 설정되어 있고, Count는 1개만 버리도록 하드코딩하고 있음
-    // 
-    // TODO[Container] : 포션까지 Prop화 되기 위해서는 ACPAlchemyProp 대신 ACPThrowablePropBase를 이용하고
-    // InitializeFromItemData의 인자에 EffectTags를 추가로 전달하도록 리팩토링 해야함
-    // 
-    // Prop에 Count 개수가 반영되면 추후 일괄 버리기 기능으로 Count 개수가 합쳐진 1개의 Prop만 드롭되도록 
+    // Count만큼 개별 Prop을 생성하고 각 Prop에 EffectTags를 전달한다.
+    // TODO[Container] : Prop이 수량을 지원하면 하나의 Prop으로 합쳐 드롭하도록 변경
     bool bPlayedDropSound = false;
     for (int32 i = 0; i < Count; ++i){
         FVector SpawnLoc = BaseLocation + FVector(FMath::RandRange(-50.f, 50.f), FMath::RandRange(-50.f, 50.f), 10.f);

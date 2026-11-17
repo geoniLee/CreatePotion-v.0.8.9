@@ -14,26 +14,6 @@
 #include "Components/Button.h"
 
 
-void UCPLabIngredientSelectWidget::NativeConstruct()
-{
-	Super::NativeConstruct();
-	
-	ACharacter* PlayerCharacter = UGameplayStatics::GetPlayerCharacter(GetWorld(), 0);
-	UCPItemContainerComponent* Inventory = PlayerCharacter ? PlayerCharacter->FindComponentByClass<UCPItemContainerComponent>() : nullptr;
-	
-	AActor* LabActor = UGameplayStatics::GetActorOfClass(GetWorld(), ACPLabContainerActor::StaticClass());
-	UCPLabContainerComponent* SelectSlot = LabActor ? LabActor->FindComponentByClass<UCPLabContainerComponent>() : nullptr;
-
-	// if (InventoryWidget && Inventory)
-	// {
-	// 	InventoryWidget->BindContainer(Inventory);
-	// 	UE_LOG(LogTemp, Warning, TEXT("[재료 선택 위젯] 인벤토리 위젯 바인딩 성공"));
-	// }
-	
-	// 디버그용 아이템 추가
-	AddTestItems();
-}
-
 void UCPLabIngredientSelectWidget::BindEvents()
 {
 	Super::BindEvents();
@@ -50,9 +30,12 @@ void UCPLabIngredientSelectWidget::OnConfirmClicked()
 	
 	if (ACPPlayerController* PC = GetOwningPlayer<ACPPlayerController>())
 	{
-		if (PC->CurrentInteractingContainer)
-		{
-			PC->ToggleExternalContainerUI(PC->CurrentInteractingContainer);
+		UCPInventoryComponent* Inventory = PC->CachedInventoryComponent;
+		UCPContainerMainWidget* InventoryUI = Inventory ? Inventory->GetInventoryUIInstance() : nullptr;
+		UCPContainerMainWidget* ExternalUI = InventoryUI ? InventoryUI->GetExternalContainerUI() : nullptr;
+
+		if (ExternalUI){
+			ExternalUI->HandleEscape();
 		}
 	}
 }

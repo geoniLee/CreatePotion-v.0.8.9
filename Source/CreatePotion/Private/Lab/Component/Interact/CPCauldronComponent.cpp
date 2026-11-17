@@ -22,6 +22,8 @@
 #include "Lab/Actor/CPAlchemyProp.h"
 #include "Settings/CPDTSettings.h"
 #include "TimerManager.h"
+#include "Components/CPInventoryComponent.h"
+#include "UI/Widgets/Common/Container/CPContainerMainWidget.h"
 #include "UI/Widgets/Lab/CPCauldronWidget.h"
 
 UCPCauldronComponent::UCPCauldronComponent(): 
@@ -89,25 +91,62 @@ bool UCPCauldronComponent::TryInteract(AActor* Interactor)
 	if (!Super::TryInteract(Interactor)) return false;
 	if (!IsValid(Interactor) || !BoundIngredientTrigger) return false;
 
-	// 슬롯 UI 방식: 같은 액터의 LabContainer로 가마솥 UI 토글 (CPShopNPC::OpenShopUI와 같은 패턴)
-	if (bUseSlotUI){
-		const APawn* InteractorPawn = Cast<APawn>(Interactor);
-		ACPPlayerController* PC = InteractorPawn ? Cast<ACPPlayerController>(InteractorPawn->GetController()) : nullptr;
-		UCPLabContainerComponent* SlotContainer = GetOwner() ? GetOwner()->FindComponentByClass<UCPLabContainerComponent>() : nullptr;
+	if (!bUseSlotUI){
+		OnCauldronInteracted.Broadcast();
+		return true;
+	}
+	
+	const APawn* InteractorPawn = Cast<APawn>(Interactor);
+	ACPPlayerController* PC = InteractorPawn ? Cast<ACPPlayerController>(InteractorPawn->GetController()) : nullptr;
+	UCPLabContainerComponent* SlotContainer = GetOwner() ? GetOwner()->FindComponentByClass<UCPLabContainerComponent>() : nullptr;
 
-		// 가마솥과 상호작용하면 손에 든 Prop을 수납 (CPGA_PlayerSlime과 같은 패턴)
-		UCPCarryComponent* Carry = InteractorPawn ? InteractorPawn->FindComponentByClass<UCPCarryComponent>() : nullptr;
-		if (PC && Carry && Carry->HasHeldProp()){
-			PC->OnCarryHeldProp(FInputActionValue());
-			// 수납할 수 없으면(인벤토리 가득) 기존 내려놓기 경로 사용
-			if (Carry->HasHeldProp()) Carry->ResetCarryState();
-		}
-
-		if (PC && SlotContainer){
-			PC->ToggleExternalContainerUI(SlotContainer);
-		}
+	// UI처리 전 손에 든 Prop의 수납을 시도한다
+	UCPCarryComponent* Carry = InteractorPawn ? InteractorPawn->FindComponentByClass<UCPCarryComponent>() : nullptr;
+	if (PC && Carry && Carry->HasHeldProp()){
+		PC->OnCarryHeldProp(FInputActionValue());
+		
+		// 수납하지 못했으면 기존 내려놓기 경로를 사용한다.
+		if (Carry->HasHeldProp()) Carry->ResetCarryState();
 	}
 
+	if (!PC || !SlotContainer){
+		OnCauldronInteracted.Broadcast();
+		return false;
+	}
+	
+	UCPInventoryComponent* Inventory = InteractorPawn->FindComponentByClass<UCPInventoryComponent>();
+	UCPContainerMainWidget* InventoryUI = Inventory ? Inventory->GetInventoryUIInstance() : nullptr;
+	UCPContainerMainWidget* ExistingUI = InventoryUI ? InventoryUI->GetExternalContainerUI() : nullptr;
+	
+	// 같은 가마솥과 다시 상호작용하면 기존 창을 닫는다.
+	if (ExistingUI && ExistingUI->GetTargetContainer() == SlotContainer){
+		const bool bHandled = ExistingUI->HandleEscape();
+		OnCauldronInteracted.Broadcast();
+		return bHandled;
+	}
+
+	// 열 수 없는 대상이면 기존 창을 유지한다.
+	if (!SlotContainer->ContainerUIClass){
+		OnCauldronInteracted.Broadcast();
+		return false;
+	}
+
+	// 다른 컨테이너 창은 실제 종료한 뒤 새 창을 연다.
+	if (ExistingUI && !ExistingUI->HandleEscape()){
+		OnCauldronInteracted.Broadcast();
+		return false;
+	}
+	
+	UCPContainerMainWidget* Widget = CreateWidget<UCPContainerMainWidget>(PC, SlotContainer->ContainerUIClass);
+	if (!Widget){
+		OnCauldronInteracted.Broadcast();
+		return false;
+	}
+
+	Widget->AddToViewport(20);
+	Widget->BindContainer(SlotContainer);
+	Widget->ShowContainerUI();
+	
 	OnCauldronInteracted.Broadcast();
 	return true;
 }

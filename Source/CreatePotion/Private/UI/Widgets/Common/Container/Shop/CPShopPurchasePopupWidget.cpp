@@ -12,16 +12,18 @@
 
 #include "CreatePotion.h"
 #include "Character/CPPlayerController.h"
+#include "Components/CPHandItemContainerComponent.h"
 #include "Components/CPItemContainerComponent.h"
 #include "Components/CPInventoryComponent.h"
 #include "Data/CPForageableItemData.h"
 #include "UI/Widgets/Base/CPWidgetLocationPlacer.h"
+#include "UI/Widgets/Common/Container/CPItemDetailPopupWidget.h"
 
 void UCPShopPurchasePopupWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 
-	SetVisibility(ESlateVisibility::Collapsed);
+	SetVisibility(ESlateVisibility::Visible);
 
 	if (QuantitySlider) QuantitySlider->OnValueChanged.AddDynamic(this, &UCPShopPurchasePopupWidget::OnQuantityChanged);
 	if (QuantityInputBox) QuantityInputBox->OnTextCommitted.AddDynamic(this, &UCPShopPurchasePopupWidget::OnQuantityTextCommitted);
@@ -175,10 +177,6 @@ void UCPShopPurchasePopupWidget::OpenForSale(UCPItemContainerComponent* InPlayer
 	SetVisibility(ESlateVisibility::Visible);
 	RefreshDisplay();
 	PlaceNearCursor();
-
-	if (CachedUIManager){
-		CachedUIManager->PlayWidgetSound(OpenSound);
-	}
 }
 
 void UCPShopPurchasePopupWidget::OpenForSplit(UCPItemContainerComponent* InSourceContainer, int32 InGridIndex)
@@ -281,7 +279,7 @@ void UCPShopPurchasePopupWidget::OnConfirmClicked()
 		ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer());
 		if (!PC || !PlayerContainerForSale) return;
 
-		if (PC->IsHoldingItem()){
+		if (PC->LeftClickPickedContainer && PC->LeftClickPickedContainer->IsHoldingItem()){
 			if (ErrorMessageText) ErrorMessageText->SetText(FText::FromString(TEXT("이미 아이템을 들고 있습니다.")));
 			return;
 		}
@@ -302,9 +300,13 @@ void UCPShopPurchasePopupWidget::OnConfirmClicked()
 		SplitItem.Stacked = CurrentQuantity;
 
 		PlayerContainerForSale->RemoveItemFromContainer(ShopGridIndex, CurrentQuantity);
-		PC->BeginHoldingItem(SplitItem, PlayerContainerForSale, ShopGridIndex);
+		if (PC->LeftClickPickedContainer && PC->LeftClickPickedContainer->BeginHoldingItem(SplitItem, PlayerContainerForSale, ShopGridIndex)){
+			if (UCPItemDetailPopupWidget* Popup = PC->JustGetItemDetailPopup()){
+				Popup->HideDetail();
+			}
+		}
 
-		ClosePopup();
+		RequestClose();
 		return;
 	}
 
@@ -377,7 +379,7 @@ void UCPShopPurchasePopupWidget::OnConfirmClicked()
 		PlayerInventory->TryGetMoney(SellPricePerUnit * ActuallySold);
 	}
 
-	ClosePopup();
+	RequestClose();
 }
 
 void UCPShopPurchasePopupWidget::ChangeConfirmText()
@@ -414,18 +416,5 @@ void UCPShopPurchasePopupWidget::ChangeConfirmText()
 
 void UCPShopPurchasePopupWidget::OnCancelClicked()
 {
-	ClosePopup();
-}
-
-void UCPShopPurchasePopupWidget::ClosePopup()
-{
-	if (CachedUIManager)
-	{
-		CachedUIManager->PlayWidgetSound(CloseSound);
-	}
-
-	SetVisibility(ESlateVisibility::Collapsed);
-	ShopContainer = nullptr;
-	PlayerInventory = nullptr;
-	ShopGridIndex = -1;
+	RequestClose();
 }
