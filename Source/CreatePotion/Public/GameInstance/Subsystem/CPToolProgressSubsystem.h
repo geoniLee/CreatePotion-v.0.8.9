@@ -8,6 +8,9 @@
 // 도구 레벨이 바뀌었음을 알림(0은 미해금)
 DECLARE_MULTICAST_DELEGATE_TwoParams(FCPToolLevelChanged, ECPHarvestTool, int32);
 
+// 미해금이던 도구를 처음 쓸 수 있게 되었음을 알림
+DECLARE_MULTICAST_DELEGATE_OneParam(FCPToolUnlocked, ECPHarvestTool);
+
 // 세이브 파일에 기록하는 도구별 레벨
 USTRUCT()
 struct FCPToolProgressSaveData
@@ -48,6 +51,9 @@ public:
 
 	// 레벨이 실제로 바뀌었을 때 알림
 	FCPToolLevelChanged OnToolLevelChanged;
+	
+	// 레벨이 0에서 1 이상으로 올랐을 때만 알림(시작 레벨 등록과 로드는 제외)
+	FCPToolUnlocked OnToolUnlocked;
 
 private:
 	// 도구 종류별 레벨

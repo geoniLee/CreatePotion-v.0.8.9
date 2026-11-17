@@ -56,4 +56,8 @@ struct FCPToolSlotInfo
 	// 장착 키의 표시 이름(키가 지정되지 않았으면 빈 글자)
 	UPROPERTY(BlueprintReadOnly)
 	FText EquipKeyText;
+	
+	// 장착 키 그림(지정되지 않았으면 nullptr)
+	UPROPERTY(BlueprintReadOnly)
+	TObjectPtr<UTexture2D> EquipKeyIcon;
 };

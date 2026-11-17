@@ -28,14 +28,19 @@ int32 UCPToolProgressSubsystem::GetToolLevel(ECPHarvestTool Tool) const
 
 void UCPToolProgressSubsystem::SetToolLevel(ECPHarvestTool Tool, int32 NewLevel)
 {
-    if (Tool == ECPHarvestTool::None) return;
+   if (Tool == ECPHarvestTool::None) return;
 
     const int32 Level = FMath::Max(0, NewLevel);
     const int32* Current = ToolLevels.Find(Tool);
     if (Current && *Current == Level) return;
 
+    // Add 뒤에는 Current가 가리키던 자리가 바뀔 수 있어 값을 먼저 꺼내 둔다
+    const int32 OldLevel = Current ? FMath::Max(0, *Current) : 0;
+
     ToolLevels.Add(Tool, Level);
     OnToolLevelChanged.Broadcast(Tool, Level);
+
+    if (OldLevel == 0 && Level > 0) OnToolUnlocked.Broadcast(Tool);
 }
 
 void UCPToolProgressSubsystem::RegisterStartLevel(ECPHarvestTool Tool, int32 StartLevel)

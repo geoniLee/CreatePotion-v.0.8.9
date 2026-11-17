@@ -12,6 +12,7 @@ class UCPForageableItemData;
 class UCPNPCDataAsset;
 class UCPNewPotionNotifWidget;
 struct FCPItemInstance;
+enum class ECPHarvestTool : uint8;
 /**
  * 모든 맵에서 공통적으로 적용하는 UI용 HUD
  */
@@ -22,6 +23,10 @@ class CREATEPOTION_API ACPHUDBase : public AHUD
 	
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	
+	// 도구 해금 알림의 구독 핸들
+	FDelegateHandle ToolUnlockedHandle;
 	
 	// 캐싱된 UIManager
 	UPROPERTY()
@@ -45,6 +50,9 @@ public:
 
 	UFUNCTION()
 	void HandlePotionCodexRegistered(const FCPItemInstance& Potion);
+	
+	// 도구 해금
+	void HandleToolUnlocked(ECPHarvestTool Tool);
 	
 protected:
 	// 필요한 추가 위젯 켜기

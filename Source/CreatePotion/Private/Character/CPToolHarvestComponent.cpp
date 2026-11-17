@@ -22,6 +22,7 @@
 #include "Character/Animation/CPAnimNotify_ToolHarvestHit.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameInstance/Subsystem/CPToolProgressSubsystem.h"
+#include "Quest/QuestManager.h"
 
 UCPToolHarvestComponent::UCPToolHarvestComponent()
 {
@@ -49,6 +50,12 @@ void UCPToolHarvestComponent::BeginPlay()
         ToolLevelChangedHandle = Progress->OnToolLevelChanged.AddUObject(
             this, &UCPToolHarvestComponent::HandleToolLevelChanged);
     }
+    
+    if (UQuestManager* QuestManager = GI ? GI->GetSubsystem<UQuestManager>() : nullptr)
+        QuestManager->OnQuestUpdated.AddDynamic(this, &UCPToolHarvestComponent::HandleQuestUpdated);
+    
+    // 이전 세이브나 다른 맵에서 이미 완료한 퀘스트를 반영한다
+    UnlockToolsByCompletedQuests();
 }
 
 bool UCPToolHarvestComponent::CanOperate() const
@@ -420,6 +427,7 @@ FCPToolSlotInfo UCPToolHarvestComponent::GetToolSlotInfo(int32 Index) const
     // 미해금 도구는 장착될 수 없다. 레벨 0 알림과 해제의 순서에 관계없이 맞는 값이 나오게 한다
     Info.bEquipped = Index == EquippedIndex && Info.Level > 0;
     Info.EquipKeyText = Tool.EquipKey.IsValid() ? Tool.EquipKey.GetDisplayName() : FText::GetEmpty();
+    Info.EquipKeyIcon = Tool.EquipKeyIcon;
 
     // 미해금이면 1레벨 설정을 미리보기로 보여준다
     const int32 ShownLevel = FMath::Max(Info.Level, 1);
@@ -557,6 +565,28 @@ void UCPToolHarvestComponent::HandleToolLevelChanged(ECPHarvestTool Tool, int32 
     if (ToolMesh) ToolMesh->SetStaticMesh(LevelData->Mesh);
 }
 
+void UCPToolHarvestComponent::HandleQuestUpdated(FName QuestID, EQuestState NewState)
+{
+    if (NewState == EQuestState::Completed) UnlockToolsByCompletedQuests();
+}
+
+void UCPToolHarvestComponent::UnlockToolsByCompletedQuests()
+{
+    UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+    UCPToolProgressSubsystem* Progress = GI ? GI->GetSubsystem<UCPToolProgressSubsystem>() : nullptr;
+    const UQuestManager* QuestManager = GI ? GI->GetSubsystem<UQuestManager>() : nullptr;
+    if (!Progress || !QuestManager) return;
+
+    for (const FCPToolHarvestEquipment& Tool : Tools)
+    {
+        // 조건이 없거나 이미 해금된 도구는 건드리지 않는다
+        if (Tool.UnlockQuestID.IsNone() || Progress->GetToolLevel(Tool.Tool) >= 1) continue;
+
+        if (QuestManager->GetQuestState(Tool.UnlockQuestID) == EQuestState::Completed)
+            Progress->SetToolLevel(Tool.Tool, 1);
+    }
+}
+
 void UCPToolHarvestComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
     UnequipTool();
@@ -566,6 +596,9 @@ void UCPToolHarvestComponent::EndPlay(const EEndPlayReason::Type Reason)
     if (UCPToolProgressSubsystem* Progress = GI ? GI->GetSubsystem<UCPToolProgressSubsystem>() : nullptr)
         Progress->OnToolLevelChanged.Remove(ToolLevelChangedHandle);
     ToolLevelChangedHandle.Reset();
+    
+    if (UQuestManager* QuestManager = GI ? GI->GetSubsystem<UQuestManager>() : nullptr)
+        QuestManager->OnQuestUpdated.RemoveDynamic(this, &UCPToolHarvestComponent::HandleQuestUpdated);
     
     if (ToolMesh) { ToolMesh->DestroyComponent(); ToolMesh = nullptr; }
     

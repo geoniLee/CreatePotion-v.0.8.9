@@ -61,6 +61,10 @@ struct FCPToolHarvestEquipment
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin="0"))
     int32 StartLevel = 0;
     
+    // 해금 조건 퀘스트
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    FName UnlockQuestID = NAME_None;
+    
     UPROPERTY(EditAnywhere, BlueprintReadOnly)
     FName Socket = TEXT("hand_r");
     
@@ -75,6 +79,9 @@ struct FCPToolHarvestEquipment
     
     UPROPERTY(EditAnywhere, BlueprintReadOnly)
     FKey EquipKey = EKeys::F1;
+    
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    TObjectPtr<UTexture2D> EquipKeyIcon;
 };
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
@@ -191,6 +198,13 @@ private:
 
     // 도구 레벨이 바뀌면 장착 중인 도구의 메시를 맞추거나 해제
     void HandleToolLevelChanged(ECPHarvestTool Tool, int32 NewLevel);
+    
+    // 퀘스트가 완료 상태로 바뀌면 해금 조건을 다시 확인
+    UFUNCTION()
+    void HandleQuestUpdated(FName QuestID, EQuestState NewState);
+
+    // 해금 퀘스트를 완료한 미해금 도구를 레벨 1로 올림
+    void UnlockToolsByCompletedQuests();
 
     UPROPERTY(Transient)
     TObjectPtr<UStaticMeshComponent> ToolMesh;

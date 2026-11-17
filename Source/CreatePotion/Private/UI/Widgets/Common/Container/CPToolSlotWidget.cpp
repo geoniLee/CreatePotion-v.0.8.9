@@ -59,17 +59,19 @@ void UCPToolSlotWidget::SetToolInfo(const FCPToolSlotInfo& InInfo)
 			? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	}
 
-	if (KeyText)
+	const bool bShowKeyIcon = KeyIcon && bHasTool && Info.EquipKeyIcon;
+
+	if (KeyIcon)
 	{
-		if (bHasTool && !Info.EquipKeyText.IsEmpty())
+		if (bShowKeyIcon)
 		{
-			KeyText->SetText(Info.EquipKeyText);
-			KeyText->SetVisibility(ESlateVisibility::HitTestInvisible);
+			KeyIcon->SetBrushFromTexture(Info.EquipKeyIcon, false);
+			KeyIcon->SetVisibility(ESlateVisibility::HitTestInvisible);
 		}
 		else
 		{
-			// 칸마다 높이가 달라지지 않게 자리는 남긴다
-			KeyText->SetVisibility(ESlateVisibility::Hidden);
+			// 글자 칸이 있으면 그쪽이 자리를 잡는다. 없으면 높이가 달라지지 않게 자리만 남긴다
+			KeyIcon->SetVisibility(ESlateVisibility::Hidden);
 		}
 	}
 }

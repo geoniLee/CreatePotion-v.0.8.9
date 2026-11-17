@@ -62,7 +62,7 @@ protected:
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UWidget> EquippedBorder;
 
-	// 칸 아래의 장착 키 글자
+	// 칸 아래의 장착 키 그림(그림이 지정된 도구에서 글자 대신 표시)
 	UPROPERTY(meta = (BindWidgetOptional))
-	TObjectPtr<UTextBlock> KeyText;
+	TObjectPtr<UImage> KeyIcon;
 };
