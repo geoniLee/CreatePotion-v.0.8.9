@@ -90,4 +90,8 @@ public:
 	// KeyGuide
 	UPROPERTY(EditAnywhere, Config, BlueprintReadOnly, Category = "KeyGuide")
 	TSoftClassPtr<UUserWidget> ThrowKeyGuideWidgetClass;
+
+	// PotionEffect
+	UPROPERTY(EditAnywhere, Config, BlueprintReadOnly, Category = "PotionEffect")
+	TSoftClassPtr<UUserWidget> PotionEffectTimerWidgetClass;
 };
