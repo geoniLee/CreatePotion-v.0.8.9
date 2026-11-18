@@ -5,6 +5,7 @@
 
 #include "Character/CPPlayerController.h"
 #include "Character/CPToolHarvestComponent.h"
+#include "Components/CPHandItemContainerComponent.h"
 #include "GameInstance/Subsystem/CPToolProgressSubsystem.h"
 #include "UI/Widgets/Common/Container/CPToolDetailPopupWidget.h"
 #include "UI/Widgets/Common/Container/CPToolSlotWidget.h"
@@ -103,7 +104,7 @@ void UCPToolSlotBarWidget::HandleSlotHoverChanged(const FCPToolSlotInfo& Info, b
 
 	// 아이템을 집은 상태에서는 상세 팝업을 띄우지 않음(아이템 칸과 같은 규칙)
 	const ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer());
-	if (PC && PC->IsHoldingItem())
+	if (PC && PC->LeftClickPickedContainer->IsHoldingItem())
 	{
 		return;
 	}
@@ -124,7 +125,7 @@ bool UCPToolSlotBarWidget::HandleSlotClicked(const FCPToolSlotInfo& Info)
 
 	// 아이템을 집은 상태의 클릭은 장착으로 쓰지 않는다
 	const ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer());
-	if (PC && PC->IsHoldingItem())
+	if (PC && PC->LeftClickPickedContainer->IsHoldingItem())
 	{
 		return false;
 	}
