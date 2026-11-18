@@ -3,11 +3,10 @@
 #include "UI/Widgets/Common/Container/CPGridSlotWidgetBase.h"
 
 #include "Character/CPPlayerController.h"
-#include "UI/Context/CPContainerContextBase.h"
+#include "UI/Widgets/Common/Container/CPContainerMainWidget.h"
 
 FReply UCPGridSlotWidgetBase::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
-	// 소속 컨테이너가 없는 슬롯(초기화 안 됨)은 처리 불가
 	if (!OwnerContainer){
 		return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
 	}
@@ -15,32 +14,25 @@ FReply UCPGridSlotWidgetBase::NativeOnMouseButtonDown(const FGeometry& InGeometr
 	ClickedGridIndex = GetClickedSlotGridIndex(InGeometry, InMouseEvent);
 
 	ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer());
-	if (!PC || !PC->CurrentContextHandler){
+	if (!PC){
 		return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
 	}
 
-	UCPContainerContextBase* ContextHandler = PC->CurrentContextHandler;
 	bool bHandled = false;
 
 	if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton){
 		if (InMouseEvent.IsLeftControlDown()){
-			bHandled = ContextHandler->HandleCtrlLeftClick(this);
+			bHandled = HandleCtrlLeftClick();
 		}else if (InMouseEvent.IsShiftDown()){
-			bHandled = ContextHandler->HandleShiftLeftClick(this);
+			bHandled = HandleShiftLeftClick();
 		}else if (InMouseEvent.IsAltDown()){
-			bHandled = ContextHandler->HandleAltLeftClick(this);
+			bHandled = HandleAltLeftClick();
 		}else{
-			ContextHandler->HandleLeftClickOnly(this);
+			HandleLeftClickOnly();
 			bHandled = true;
 		}
 	}
-	else if (InMouseEvent.GetEffectingButton() == EKeys::RightMouseButton){
-		if (InMouseEvent.IsLeftControlDown())      bHandled = ContextHandler->HandleCtrlRightClick(this);
-		else if (InMouseEvent.IsShiftDown())       bHandled = ContextHandler->HandleShiftRightClick(this);
-		else if (InMouseEvent.IsAltDown())         bHandled = ContextHandler->HandleAltRightClick(this);
-		else                                       bHandled = ContextHandler->HandleRightClickOnly(this);
-	}
-
+	
 	return bHandled ? FReply::Handled() : Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
 }
 
@@ -52,4 +44,33 @@ FReply UCPGridSlotWidgetBase::NativeOnMouseButtonDoubleClick(const FGeometry& In
 	}
 	
 	return Super::NativeOnMouseButtonDoubleClick(InGeometry, InMouseEvent);
+}
+
+UCPContainerMainWidget* UCPGridSlotWidgetBase::GetContainerWidget() const
+{
+	return GetTypedOuter<UCPContainerMainWidget>();
+}
+
+bool UCPGridSlotWidgetBase::HandleLeftClickOnly()
+{
+	UCPContainerMainWidget* Widget = GetContainerWidget();
+	return Widget && Widget->HandleLeftClickOnly(this);
+}
+
+bool UCPGridSlotWidgetBase::HandleCtrlLeftClick()
+{
+	UCPContainerMainWidget* Widget = GetContainerWidget();
+	return Widget && Widget->HandleCtrlLeftClick(this);
+}
+
+bool UCPGridSlotWidgetBase::HandleShiftLeftClick()
+{
+	UCPContainerMainWidget* Widget = GetContainerWidget();
+	return Widget && Widget->HandleShiftLeftClick(this);
+}
+
+bool UCPGridSlotWidgetBase::HandleAltLeftClick()
+{
+	UCPContainerMainWidget* Widget = GetContainerWidget();
+	return Widget && Widget->HandleAltLeftClick(this);
 }

@@ -4,7 +4,7 @@
 
 #include "Character/CPPlayerController.h"
 #include "Components/CPInventoryComponent.h"
-#include "UI/Context/CPContainerContextBase.h"
+#include "Components/CPDropContainerComponent.h"
 
 UCPHandItemContainerComponent::UCPHandItemContainerComponent()
 {
@@ -75,9 +75,8 @@ void UCPHandItemContainerComponent::ReturnHeldItemToOrigin()
 	}
 	
 	// 남은 수량은 기존 Context의 드롭 구현 사용
-	if (Remaining && PC && PC->CurrentContextHandler){
-		PC->CurrentContextHandler->SpawnDroppedProp(
-			Held.Instance.SourceItemData, Remaining, Pawn, Held.Instance.CurrentEffects);
+	if (Remaining && PC){
+		UCPDropContainerComponent::SpawnDroppedProp(Held.Instance.SourceItemData, Remaining, Pawn, Held.Instance.CurrentEffects);
 	}
 	
 	ResetHoldingItem();

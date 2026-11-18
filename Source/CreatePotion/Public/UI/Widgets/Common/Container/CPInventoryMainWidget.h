@@ -16,6 +16,11 @@ class CREATEPOTION_API UCPInventoryMainWidget : public UCPContainerMainWidget
 public:
 	UCPShopPurchasePopupWidget* GetOrCreateShopPopup();
 	
+	virtual bool HandleLeftClickOnly(UCPGridSlotWidgetBase* ClickedSlot) override;
+	virtual bool HandleCtrlLeftClick(UCPGridSlotWidgetBase* ClickedSlot) override;
+	virtual bool HandleShiftLeftClick(UCPGridSlotWidgetBase* ClickedSlot) override;
+	virtual bool HandleAltLeftClick(UCPGridSlotWidgetBase* ClickedSlot) override;
+	
 protected:
 	virtual void HandleCloseRequested() override;
 	

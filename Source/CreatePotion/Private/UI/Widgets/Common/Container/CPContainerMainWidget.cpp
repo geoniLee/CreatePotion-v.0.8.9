@@ -8,10 +8,8 @@
 #include "Components/VerticalBox.h"
 #include "Blueprint/WidgetLayoutLibrary.h" // DPI 스케일 계산용 헤더
 
-#include "Character/CPPlayerController.h"
 #include "Components/CPHandItemContainerComponent.h"
 #include "Components/CPInventoryComponent.h"
-#include "Components/CPItemContainerComponent.h"
 #include "UI/Widgets/Common/Container/CPContainerGridWidget.h"
 #include "UI/Widgets/Common/Container/CPMoneyWidget.h"
 
@@ -94,11 +92,6 @@ void UCPContainerMainWidget::ShowContainerUI()
 	const bool bExternalContainer = TargetContainer && TargetContainer != Inventory;
 	if (bExternalContainer && InventoryUI){
 		InventoryUI->ExternalContainerUI = this;
-	}
-	
-	ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer());
-	if (bExternalContainer && PC){
-		PC->SetContextHandlerForTargetContext(TargetContainer->TargetContext);
 	}
 	
 	if (!CachedUIManager) return;
@@ -204,10 +197,6 @@ void UCPContainerMainWidget::HandleCloseRequested()
 
 	if (InventoryUI && InventoryUI->GetExternalContainerUI() == this){
 		InventoryUI->ExternalContainerUI.Reset();
-	}
-	
-	if (ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer())){
-		PC->SetContextHandlerForTargetContext(EUITargetContext::Inventory);
 	}
 }
 

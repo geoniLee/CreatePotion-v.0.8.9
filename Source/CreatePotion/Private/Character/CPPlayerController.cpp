@@ -13,7 +13,6 @@
 #include "Components/CPHandItemContainerComponent.h"
 #include "Components/CPDropContainerComponent.h"
 
-#include "UI/Context/CPContextInventoryOnly.h"
 #include "UI/Widgets/Common/Container/CPContainerMainWidget.h"
 #include "UI/Widgets/Common/Container/CPContainerGridWidget.h"
 #include "UI/Widgets/Common/Container/CPHandHeldItemWidget.h"
@@ -34,8 +33,6 @@
 void ACPPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
-	
-	SetContextHandlerForTargetContext(EUITargetContext::Inventory);
 	
 	InitKeyGuideWidget();
 	
@@ -372,30 +369,6 @@ void ACPPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 }
 
 #pragma region Container
-
-
-void ACPPlayerController::SetContextHandlerForTargetContext(EUITargetContext InTargetContext)
-{
-	switch (InTargetContext)
-	{
-	case EUITargetContext::Inventory:
-		CurrentContextHandler = NewObject<UCPContextInventoryOnly>(this);
-		break;
-	case EUITargetContext::Lab:
-		// TODO[Container] : UCPContextLab 구현 후 교체
-		CurrentContextHandler = NewObject<UCPContextInventoryOnly>(this);
-		break;
-	case EUITargetContext::Storage:
-		// TODO[Container] : UCPContextStorage 구현 후 교체
-		CurrentContextHandler = NewObject<UCPContextInventoryOnly>(this);
-		break;
-	case EUITargetContext::Shop:
-		// TODO[Container] : UCPContextShop 구현 후 교체
-		CurrentContextHandler = NewObject<UCPContextInventoryOnly>(this);
-		break;
-	}
-}
-
 bool ACPPlayerController::FindHeldItemSource(UCPItemContainerComponent*& OutContainer, int32& OutGridIndex) const
 {
 	if (!CurrentlyHeldPotionInstance.IsValid()) return false;

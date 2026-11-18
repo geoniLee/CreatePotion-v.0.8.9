@@ -15,9 +15,9 @@ class UTexture2D;
 // 포션 제작 시도 결과 (C++ AddDynamic / BP Bind Event 모두 사용 가능)
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCreatePotionFinished, bool, bSuccess);
 
-/**
- * 가마솥 슬롯 UI. 슬롯 표시/드래그/인벤토리 연동은 UCPContainerMainWidget이 처리하고,
- * 여기서는 포션 제작 버튼과 닫힐 때 재료 반환만 담당한다.
+/*
+ * 가마솥 슬롯 입력, 포션 제작과 재료 반환을 처리한다.
+ * 창 표시와 이동은 UCPContainerMainWidget의 기존 구현을 사용한다.
  */
 UCLASS()
 class CREATEPOTION_API UCPCauldronMainWidget : public UCPContainerMainWidget
@@ -30,6 +30,10 @@ public:
 
 	// 슬롯 변경 시 예상 결과도 갱신
 	virtual void UpdateUI() override;
+	
+	virtual bool HandleLeftClickOnly(UCPGridSlotWidgetBase* ClickedSlot) override;
+	
+	virtual bool HandleItemTransferRequest(UCPGridSlotWidgetBase* SourceSlot) override;
 
 	// 예상 결과 슬롯 갱신 (결과가 없으면 슬롯을 숨긴다)
 	UFUNCTION(BlueprintCallable, Category = "Lab|Cauldron")

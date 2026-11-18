@@ -7,6 +7,7 @@
 #include "Components/CPItemContainerComponent.h"
 #include "Character/CPPlayerController.h"
 #include "Components/CPInventoryComponent.h"
+#include "UI/Widgets/Common/Container/CPGridSlotWidgetBase.h"
 #include "UI/Widgets/Common/Container/CPInventoryMainWidget.h"
 #include "UI/Widgets/Common/Container/CPShopRowWidget.h"
 #include "UI/Widgets/Common/Container/Shop/CPShopPurchasePopupWidget.h"
@@ -60,4 +61,19 @@ void UCPShopMainWidget::OpenPurchasePopup(UCPItemContainerComponent* ShopContain
 		Popup->OpenForPurchase(
 			ShopContainer, GridIndex, PC->CachedInventoryComponent);
 	}
+}
+
+bool UCPShopMainWidget::HandleItemTransferRequest(UCPGridSlotWidgetBase* SourceSlot)
+{
+	ACPPlayerController* PC = Cast<ACPPlayerController>(SourceSlot->GetOwningPlayer());
+	if (!PC || !PC->CachedInventoryComponent || !TargetContainer) return false;
+
+	UCPInventoryMainWidget* InventoryUI = Cast<UCPInventoryMainWidget>(PC->CachedInventoryComponent->GetInventoryUIInstance());
+	UCPShopPurchasePopupWidget* Popup = InventoryUI ? InventoryUI->GetOrCreateShopPopup() : nullptr;
+
+	if (Popup){
+		Popup->OpenForSale(SourceSlot->OwnerContainer, SourceSlot->SlotGridIndex, TargetContainer, PC->CachedInventoryComponent);
+	}
+
+	return true;
 }

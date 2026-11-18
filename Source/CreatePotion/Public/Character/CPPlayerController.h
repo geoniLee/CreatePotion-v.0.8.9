@@ -34,9 +34,6 @@ class CREATEPOTION_API ACPPlayerController : public APlayerController
 {
 	GENERATED_BODY()
 
-public:
-	friend class UCPContainerContextBase;	// private 멤버 변수에 접근할 수 있도록
-
 protected:
 
 	/** Input Mapping Contexts */
@@ -119,8 +116,6 @@ private:
 public:
 	// 들고 있는 아이템의 수납 또는 장착 취소 처리
 	void OnCarryHeldProp(const FInputActionValue& Value);
-	
-	void SetContextHandlerForTargetContext(EUITargetContext InTargetContext);
 
 private:
 	bool FindHeldItemSource(UCPItemContainerComponent*& OutContainer, int32& OutGridIndex) const;
@@ -133,10 +128,6 @@ public:
 	// 마우스 클릭으로 "현재 들고 있는 아이템"을 보관할 Container
 	UPROPERTY(BlueprintReadWrite, Category = "Container|Drag")
 	UCPHandItemContainerComponent* LeftClickPickedContainer = nullptr;
-
-	// Context를 처리할 Handler
-	UPROPERTY()
-	UCPContainerContextBase* CurrentContextHandler;
 
 	// 캐싱할 Inventory Component
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Container|UI")

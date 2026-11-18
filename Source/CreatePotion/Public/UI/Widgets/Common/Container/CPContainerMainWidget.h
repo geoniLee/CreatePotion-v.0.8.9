@@ -6,6 +6,7 @@
 #include "UI/Widgets/Base/CPBaseUserWidget.h"
 #include "CPContainerMainWidget.generated.h"
 
+class UCPGridSlotWidgetBase;
 class UCPInventoryComponent;
 class UBorder;
 class UButton;
@@ -39,6 +40,13 @@ public:
 	void SetHighlightedGridIndex(int32 InGridIndex);
 	
 	virtual bool HandleEscape() override;
+	
+	virtual bool HandleLeftClickOnly(UCPGridSlotWidgetBase* ClickedSlot) { return false; }
+	virtual bool HandleCtrlLeftClick(UCPGridSlotWidgetBase* ClickedSlot) { return false; }
+	virtual bool HandleShiftLeftClick(UCPGridSlotWidgetBase* ClickedSlot) { return false; }
+	virtual bool HandleAltLeftClick(UCPGridSlotWidgetBase* ClickedSlot) { return false; }
+	
+	virtual bool HandleItemTransferRequest(UCPGridSlotWidgetBase* SourceSlot) { return false; }
 
 protected:
 	virtual void NativeConstruct() override;

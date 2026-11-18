@@ -3,13 +3,16 @@
 
 #include "UI/Widgets/Lab/CPCauldronMainWidget.h"
 
+#include "Character/CPPlayerController.h"
 #include "Components/Button.h"
+#include "Components/CPHandItemContainerComponent.h"
 #include "Components/CPInventoryComponent.h"
 #include "Components/CPItemContainerComponent.h"
 #include "Lab/Component/Interact/CPCauldronComponent.h"
 #include "UI/Widgets/Common/Container/CPItemSlotWidget.h"
 #include "GameInstance/Subsystem/CPCodexSubsystem.h"
 #include "Engine/Texture2D.h"
+#include "UI/Widgets/Common/Container/CPItemDetailPopupWidget.h"
 
 void UCPCauldronMainWidget::NativeConstruct()
 {
@@ -43,6 +46,62 @@ void UCPCauldronMainWidget::UpdateUI()
 {
 	Super::UpdateUI();
 	RefreshExpectedResult();
+}
+
+bool UCPCauldronMainWidget::HandleLeftClickOnly(UCPGridSlotWidgetBase* ClickedSlot)
+{
+	ACPPlayerController* PC = Cast<ACPPlayerController>(ClickedSlot->GetOwningPlayer());
+	if (!PC) return false;
+
+	if (!(PC->LeftClickPickedContainer && PC->LeftClickPickedContainer->IsHoldingItem())){
+		UCPItemSlotWidget* ItemSlot = Cast<UCPItemSlotWidget>(ClickedSlot);
+		if (!ItemSlot || !ItemSlot->CachedItemData.Instance.SourceItemData) return false;
+
+		// Anti Arrow Pattern
+		FContainerItem PoppedItem;
+		if (ClickedSlot->OwnerContainer->PopItemFromContainer(ClickedSlot->SlotGridIndex, PoppedItem)){
+			if (PC->LeftClickPickedContainer && PC->LeftClickPickedContainer->BeginHoldingItem(PoppedItem, ClickedSlot->OwnerContainer, ClickedSlot->SlotGridIndex)){
+				if (UCPItemDetailPopupWidget* Popup = PC->JustGetItemDetailPopup()){
+					Popup->HideDetail();
+				}
+			}
+		}
+
+		return true;
+	}
+	const bool bIsPlacedAll = ClickedSlot->OwnerContainer->TryPlaceHoldingItem(PC->LeftClickPickedContainer, ClickedSlot->ClickedGridIndex);
+
+	if (bIsPlacedAll){
+		PC->LeftClickPickedContainer->ResetHoldingItem();
+	}
+
+	return true;
+}
+
+bool UCPCauldronMainWidget::HandleItemTransferRequest(UCPGridSlotWidgetBase* SourceSlot)
+{
+	UCPItemContainerComponent* SourceContainer = SourceSlot->OwnerContainer;
+	const int32 SourceGridIndex = SourceSlot->SlotGridIndex;
+	if (!TargetContainer || TargetContainer == SourceContainer) return false;
+
+	const FContainerItem* SourceItem = SourceContainer->GetContainerItems().FindByPredicate(
+		[SourceGridIndex](const FContainerItem& Item)
+		{
+			return Item.GridIndex == SourceGridIndex;
+		});
+
+	if (!SourceItem || !SourceItem->Instance.IsValid() || SourceItem->Stacked <= 0) return false;
+	if (SourceItem->Instance.IsPotion()) return false;
+
+	UCPForageableItemData* ItemData = SourceItem->Instance.SourceItemData;
+
+	// Ctrl 클릭 한 번에 재료 1개만 수납한다.
+	const int32 LeftoverCount = TargetContainer->TryGetItemFromData(ItemData, 1);
+	if (LeftoverCount != 0) return false;
+
+	// 수납에 성공했을 때만 원본에서 1개를 차감한다.
+	SourceContainer->RemoveItemFromContainer(SourceGridIndex, 1);
+	return true;
 }
 
 void UCPCauldronMainWidget::RefreshExpectedResult()
