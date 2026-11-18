@@ -31,7 +31,7 @@ public:
 	
 	// 상호작용 가능 여부 반환
 	UFUNCTION(BlueprintCallable, Category = "Interaction")
-	virtual bool CanInteract() const;
+	virtual bool CanInteract(AActor* Interactor) const;
 	
 	// 상호작용 실행
 	UFUNCTION(BlueprintCallable, Category = "Interaction")

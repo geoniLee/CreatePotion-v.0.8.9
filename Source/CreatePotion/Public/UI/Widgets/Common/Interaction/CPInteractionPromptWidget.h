@@ -39,6 +39,14 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> TextBlock_InteractionPrompt;
 	
+	// 사용할 수 없는 대상의 글자 색상을 WBP 기본값에서 조정
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Interaction|Style")
+	FLinearColor DisabledTextColor = FLinearColor::FromSRGBColor(FColor(140, 140, 140));
+
+	// 사용할 수 없는 대상의 키 아이콘 알파 배율
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Interaction|Style", meta=(ClampMin="0", ClampMax="1"))
+	float DisabledInputKeyOpacity = 0.3f;
+	
 private:
 	FLinearColor DefaultInputKeyColor;
 	FSlateColor DefaultActorNameTextColor;

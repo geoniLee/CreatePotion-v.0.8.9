@@ -90,4 +90,8 @@ public:
 	// KeyGuide
 	UPROPERTY(EditAnywhere, Config, BlueprintReadOnly, Category = "KeyGuide")
 	TSoftClassPtr<UUserWidget> ThrowKeyGuideWidgetClass;
+	
+	// Minigame
+	UPROPERTY(EditAnywhere, Config, BlueprintReadOnly, Category="Interact")
+	TSoftClassPtr<UUserWidget> HarvestMinigameWidgetClass;
 };

@@ -11,6 +11,7 @@
 #include "UI/Widgets/Common/Container/CPItemDetailPopupWidget.h"
 #include "UI/Widgets/Common/Container/CPItemSlotWidget.h"
 #include "UI/Widgets/Common/Container/Shop/CPShopPurchasePopupWidget.h"
+#include "UI/Widgets/Common/Container/CPToolSlotBarWidget.h"
 
 UCPShopPurchasePopupWidget* UCPInventoryMainWidget::GetOrCreateShopPopup()
 {
@@ -85,6 +86,30 @@ bool UCPInventoryMainWidget::HandleShiftLeftClick(UCPGridSlotWidgetBase* Clicked
 	}
 
 	return true;
+}
+
+void UCPInventoryMainWidget::NativeOnInitialized()
+{
+	Super::NativeOnInitialized();
+	
+	OnNativeVisibilityChanged.AddUObject(this, &UCPInventoryMainWidget::HandleVisibilityChanged);
+}
+
+void UCPInventoryMainWidget::HandleVisibilityChanged(ESlateVisibility InVisibility)
+{
+	if (!ToolSlotBar)
+	{
+		return;
+	}
+
+	if (InVisibility == ESlateVisibility::Collapsed || InVisibility == ESlateVisibility::Hidden)
+	{
+		ToolSlotBar->HideDetail();
+	}
+	else
+	{
+		ToolSlotBar->RefreshSlots();
+	}
 }
 
 bool UCPInventoryMainWidget::HandleAltLeftClick(UCPGridSlotWidgetBase* ClickedSlot)

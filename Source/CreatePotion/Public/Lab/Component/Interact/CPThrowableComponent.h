@@ -12,7 +12,7 @@ class CREATEPOTION_API UCPThrowableComponent : public UCPInteractableComponent
 public:
 	UCPThrowableComponent();
 
-	virtual bool CanInteract() const override;
+	virtual bool CanInteract(AActor* Interactor) const override;
 	virtual bool TryInteract(AActor* Interactor) override;
 
 	void SetTargetName(FName InTargetName);

@@ -22,7 +22,7 @@ public:
 		bool bInVineProtected = false);
 	
 	virtual void BeginFocus(AActor* Interactor) override;
-	virtual bool CanInteract() const override;
+	virtual bool CanInteract(AActor* Interactor) const override;
 	virtual void BeginTimeInteraction(AActor* Interactor) override;
 	virtual bool TryInteract(AActor* Interactor) override;
 	virtual UCPInteractionSession* CreateInteractionSession(UObject* SessionOwner, AActor* Interactor) override;
@@ -34,10 +34,11 @@ public:
 	UAnimMontage* GetHarvestMontage() const { return HarvestMontage.Get(); }
 	
 	// 적절한 도구인지 검사
-	bool CanReceiveToolHit(ECPHarvestTool Tool, float BaseDamage) const;
+	bool CanReceiveToolHit(ECPHarvestTool Tool, int32 ToolLevel, float BaseDamage) const;
 	
 	// 도구 피해 적용
-	bool ApplyToolHit(AActor* Interactor, ECPHarvestTool Tool, float BaseDamage);
+	bool ApplyToolHit(AActor* Interactor, ECPHarvestTool Tool, int32 ToolLevel, float BaseDamage,
+		const FVector& ImpactFrom);
 	
 	UFUNCTION(BlueprintPure, Category="Harvest|Tool")
 	bool IsToolResource() const;
@@ -52,9 +53,16 @@ private:
 	bool CanHarvest() const;
 	bool CommitHarvest(AActor* Interactor);
 	void UpdateToolPrompt();
-	float CalculateToolDamage(ECPHarvestTool Tool, float BaseDamage) const;
+	float CalculateToolDamage(ECPHarvestTool Tool, int32 ToolLevel, float BaseDamage) const;
 	float CurrentResourceHealth = 0.f;
 	void PlayHarvestPresentation(AActor* Interactor);
+	
+	// From에서 가장 가까운 채집물 충돌면 위치(충돌 바디가 없으면 액터 위치)
+	FVector FindToolImpactPoint(const FVector& From, const FVector& Outside) const;
+
+	// 도구 타격·파괴 이펙트와 소리를 타격 지점에서 재생
+	void PlayToolPresentation(const UCPResourceDefinition* Definition, const FVector& ImpactPoint,
+		const FVector& FaceToward, bool bBroken) const;
 	
 	UPROPERTY(Transient) TObjectPtr<UCPResourceDefinition> ResourceDefinition;
 	FCPResourceNodeKey NodeKey;
