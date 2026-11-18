@@ -19,12 +19,12 @@ class CREATEPOTION_API UCPContainerContextBase : public UObject
 	GENERATED_BODY()
 
 	friend class ACPPlayerController;
+	friend class UCPHandItemContainerComponent;
 	
 public:
 	// TODO : 마우스 오버레이 시 기능( 아이템 설명 UI 출력 등 )
 
 	virtual bool HandleLeftClickOnly(UCPGridSlotWidgetBase* ClickedSlot);
-	virtual bool HandleLeftDoubleClick(UCPGridSlotWidgetBase* ClickedSlot);
 	virtual bool HandleCtrlLeftClick(UCPGridSlotWidgetBase* ClickedSlot);
 	virtual bool HandleShiftLeftClick(UCPGridSlotWidgetBase* ClickedSlot);
 	virtual bool HandleAltLeftClick(UCPGridSlotWidgetBase* ClickedSlot);

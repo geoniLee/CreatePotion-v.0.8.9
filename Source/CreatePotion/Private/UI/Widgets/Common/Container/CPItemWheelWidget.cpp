@@ -96,27 +96,20 @@ void UCPItemWheelWidget::RefreshPotionList()
 {
 	PotionArrayIndices.Empty();
 
-	if (!BoundInventory)
-	{
-		return;
-	}
+	if (!BoundInventory) return;
 
-	for (int32 i = 0; i < BoundInventory->ContainerItems.Num(); ++i)
-	{
-		const FContainerItem& Item = BoundInventory->ContainerItems[i];
-		if (Item.Instance.SourceItemData && Item.Instance.IsPotion())
-		{
+	for (int32 i = 0; i < BoundInventory->GetContainerItems().Num(); ++i){
+		const FContainerItem& Item = BoundInventory->GetContainerItems()[i];
+		if (Item.Instance.SourceItemData && Item.Instance.IsPotion()){
 			PotionArrayIndices.Add(i);
 		}
 	}
 
 	// 목록이 줄어들어 포커스 인덱스가 범위를 벗어난 경우 보정
-	if (PotionArrayIndices.Num() > 0)
-	{
+	if (PotionArrayIndices.Num() > 0){
 		FocusedListIndex = FMath::Clamp(FocusedListIndex, 0, PotionArrayIndices.Num() - 1);
 	}
-	else
-	{
+	else{
 		FocusedListIndex = 0;
 	}
 
@@ -125,8 +118,7 @@ void UCPItemWheelWidget::RefreshPotionList()
 
 void UCPItemWheelWidget::RefreshIcons()
 {
-	if (!BoundInventory || PotionArrayIndices.Num() == 0)
-	{
+	if (!BoundInventory || PotionArrayIndices.Num() == 0){
 		SetSlotVisible(Left2Icon, Left2Liquid, false);
 		SetSlotVisible(Left1Icon, Left1Liquid, false);
 		SetSlotVisible(FocusIcon, FocusLiquid, false);
@@ -137,30 +129,27 @@ void UCPItemWheelWidget::RefreshIcons()
 
 	int32 Count = PotionArrayIndices.Num();
 
-	auto SetIcon = [this, Count](UImage* IconWidget, UImage* LiquidWidget, int32 Offset, float Alpha)
-		{
-			int32 Idx = (FocusedListIndex + Offset + Count * 10) % Count;		// 음수 방지
-			const FContainerItem& Item = BoundInventory->ContainerItems[PotionArrayIndices[Idx]];
+	auto SetIcon = [this, Count](UImage* IconWidget, UImage* LiquidWidget, int32 Offset, float Alpha){
+		int32 Idx = (FocusedListIndex + Offset + Count * 10) % Count;		// 음수 방지
+		const FContainerItem& Item = BoundInventory->GetContainerItems()[PotionArrayIndices[Idx]];
 
-			if (UTexture2D* LoadedTexture = Item.Instance.SourceItemData->Icon.LoadSynchronous())
-			{
-				IconWidget->SetBrushFromTexture(LoadedTexture);
-			}
-			IconWidget->SetColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, Alpha));
-			IconWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		if (UTexture2D* LoadedTexture = Item.Instance.SourceItemData->Icon.LoadSynchronous()){
+			IconWidget->SetBrushFromTexture(LoadedTexture);
+		}
+		IconWidget->SetColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, Alpha));
+		IconWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 
-			float FinalScale = GetTargetScaleForOffset(Offset);
-			IconWidget->SetRenderScale(FVector2D(FinalScale, FinalScale));
+		float FinalScale = GetTargetScaleForOffset(Offset);
+		IconWidget->SetRenderScale(FVector2D(FinalScale, FinalScale));
 
-			if (LiquidWidget)
-			{
-				FLinearColor LiquidColor = Item.Instance.GetLiquidColor();
-				LiquidColor.A = Alpha;
-				LiquidWidget->SetColorAndOpacity(LiquidColor);
-				LiquidWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-				LiquidWidget->SetRenderScale(FVector2D(FinalScale, FinalScale));
-			}
-		};
+		if (LiquidWidget){
+			FLinearColor LiquidColor = Item.Instance.GetLiquidColor();
+			LiquidColor.A = Alpha;
+			LiquidWidget->SetColorAndOpacity(LiquidColor);
+			LiquidWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+			LiquidWidget->SetRenderScale(FVector2D(FinalScale, FinalScale));
+		}
+	};
 
 	SetIcon(FocusIcon, FocusLiquid, 0, 1.0f);
 
@@ -272,22 +261,17 @@ void UCPItemWheelWidget::ShowCurrentFocus()
 
 bool UCPItemWheelWidget::GetFocusedPotionGridIndex(int32& OutGridIndex) const
 {
-	if (!BoundInventory || PotionArrayIndices.Num() == 0)
-	{
-		return false;
-	}
+	if (!BoundInventory || PotionArrayIndices.Num() == 0) return false;
 
 	int32 ArrayIdx = PotionArrayIndices[FocusedListIndex];
-	OutGridIndex = BoundInventory->ContainerItems[ArrayIdx].GridIndex;
+	OutGridIndex = BoundInventory->GetContainerItems()[ArrayIdx].GridIndex;
 	return true;
 }
 
 void UCPItemWheelWidget::HandleScrollInput(float ScrollDelta)
 {
-	if (PotionArrayIndices.Num() == 0 || PendingDirection != 0)
-	{
-		return; // 이미 슬라이드 애니메이션 진행 중이면 새 입력 무시 (연타 방지)
-	}
+	// 이미 슬라이드 애니메이션 진행 중이면 새 입력 무시 (연타 방지)
+	if (PotionArrayIndices.Num() == 0 || PendingDirection != 0) return;
 
 	PendingDirection = (ScrollDelta > 0.f) ? 1 : -1;
 	SlideProgress = 0.f;
@@ -297,10 +281,8 @@ void UCPItemWheelWidget::HandleScrollInput(float ScrollDelta)
 
 bool UCPItemWheelWidget::TryScrollAndPickNextFocus(float ScrollDelta, int32& OutGridIndex)
 {
-	if (PotionArrayIndices.Num() == 0 || PendingDirection != 0)
-	{
-		return false; // 이미 슬라이드 진행 중이면 무시 (연타 방지)
-	}
+	// 이미 슬라이드 진행 중이면 무시 (연타 방지)
+	if (PotionArrayIndices.Num() == 0 || PendingDirection != 0) return false;
 
 	int32 Direction = (ScrollDelta > 0.f) ? 1 : -1;
 	int32 Count = PotionArrayIndices.Num();
@@ -313,7 +295,7 @@ bool UCPItemWheelWidget::TryScrollAndPickNextFocus(float ScrollDelta, int32& Out
 
 	// 애니메이션 완료를 기다리지 않고 "이동할 목표"의 GridIndex를 미리 계산해서 반환
 	int32 ArrayIdx = PotionArrayIndices[NextListIndex];
-	OutGridIndex = BoundInventory->ContainerItems[ArrayIdx].GridIndex;
+	OutGridIndex = BoundInventory->GetContainerItems()[ArrayIdx].GridIndex;
 	if (SelectionSound && NextListIndex != FocusedListIndex) UGameplayStatics::PlaySound2D(this, SelectionSound);
 	return true;
 }

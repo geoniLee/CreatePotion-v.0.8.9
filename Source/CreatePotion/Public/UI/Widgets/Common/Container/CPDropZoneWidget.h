@@ -11,4 +11,6 @@ class CREATEPOTION_API UCPDropZoneWidget : public UCPGridSlotWidgetBase
 {
 	GENERATED_BODY()
 	
+	virtual UCPContainerMainWidget* GetContainerWidget() const override;
+	virtual bool HandleLeftClickOnly() override;
 };

@@ -14,4 +14,17 @@ class CREATEPOTION_API UCPHandItemContainerComponent : public UCPItemContainerCo
 public:
 	UCPHandItemContainerComponent();
 	
+	bool IsHoldingItem() const;
+	
+	bool BeginHoldingItem(const FContainerItem& InItem, UCPItemContainerComponent* OriginContainer, int32 OriginIndex);
+	
+	void ResetHoldingItem();
+	
+	void ReturnHeldItemToOrigin();
+	
+private:
+	UPROPERTY()
+	UCPItemContainerComponent* LeftClickPickedItemOriginContainer;
+	
+	int32 LeftClickPickedOriginSlotIndex;
 };

@@ -23,17 +23,12 @@ class CREATEPOTION_API UCPLabIngredientSelectWidget : public UCPBasePopupWidget
 	GENERATED_BODY()
 	
 public:
-	void NativeConstruct() override;
 	void BindEvents() override;
-
 	
 protected:
 	// 바인딩
 	UPROPERTY(meta=(BindWidget))
 	UButton* Button_Confirm;
-	
-	// UPROPERTY(meta=(BindWidget), BlueprintReadOnly, Category = "UI")
-	// UCPContainerMainWidget* InventoryWidget;
 
 	UPROPERTY(meta=(BindWidget), BlueprintReadWrite, Category = "UI")
 	UCPContainerMainWidget* SelectSlotWidget;
