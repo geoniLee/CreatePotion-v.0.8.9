@@ -77,3 +77,12 @@ bool UCPShopMainWidget::HandleItemTransferRequest(UCPGridSlotWidgetBase* SourceS
 
 	return true;
 }
+
+void UCPShopMainWidget::NativeDestruct()
+{
+	if (UCPInventoryComponent* Inventory = PlayerInventory.Get()){
+		Inventory->CloseInventoryUI();
+	}
+	
+	Super::NativeDestruct();
+}

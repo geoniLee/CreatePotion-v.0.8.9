@@ -75,8 +75,4 @@ protected:
 
 	UPROPERTY(BlueprintReadOnly, Category = "Lab|Cauldron")
 	UCPCauldronComponent* CauldronComponent;
-
-private:
-	// 가마솥 UI가 열면서 인벤토리를 열었는지 (원래 열려 있던 인벤토리는 닫지 않기 위함)
-	bool bOpenedInventoryOnConstruct = false;
 };

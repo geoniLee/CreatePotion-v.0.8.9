@@ -27,7 +27,6 @@ void UCPCauldronMainWidget::NativeConstruct()
 	UCPContainerMainWidget* InventoryUI = Inventory ? Inventory->GetInventoryUIInstance() : nullptr;
 	if (InventoryUI && InventoryUI->GetVisibility() == ESlateVisibility::Collapsed){
 		Inventory->OpenInventoryUI();
-		bOpenedInventoryOnConstruct = true;
 	}
 }
 
@@ -159,11 +158,9 @@ void UCPCauldronMainWidget::NativeDestruct()
 		CauldronComponent->ReturnSlotItemsToInventory(TargetContainer, Inventory);
 	}
 
-	// 가마솥 UI가 열었던 인벤토리라면 함께 닫는다
-	if (bOpenedInventoryOnConstruct && Inventory){
+	if (Inventory){
 		Inventory->CloseInventoryUI();
 	}
-	bOpenedInventoryOnConstruct = false;
-
+	
 	Super::NativeDestruct();
 }

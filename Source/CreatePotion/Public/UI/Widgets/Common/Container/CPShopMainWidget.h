@@ -22,6 +22,9 @@ public:
 	void OpenPurchasePopup(UCPItemContainerComponent* ShopContainer, int32 GridIndex);
 	
 	virtual bool HandleItemTransferRequest(UCPGridSlotWidgetBase* SourceSlot) override;
+	
+protected:
+	virtual void NativeDestruct() override;
 
 protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Shop|UI")

@@ -42,16 +42,18 @@ void UCPUIManagerSubsystem::CloseWidget(UUserWidget* Widget)
 		return Entry.Widget == Widget;
 	});
 	
-	if (Index != INDEX_NONE){
-		if (OpenWidgets[Index].Widget.IsValid()){
-			if (const UCPBaseUserWidget* SoundWidget = Cast<UCPBaseUserWidget>(OpenWidgets[Index].Widget.Get())){
-				PlayWidgetSound(SoundWidget->CloseSound);
-			}
-			OpenWidgets[Index].Widget->RemoveFromParent();
+	if (Index == INDEX_NONE) return;
+	UUserWidget* ClosingWidget = OpenWidgets[Index].Widget.Get();
+	OpenWidgets.RemoveAt(Index);
+	
+	if (IsValid(ClosingWidget)){
+		if (const UCPBaseUserWidget* SoundWidget = Cast<UCPBaseUserWidget>(ClosingWidget)){
+			PlayWidgetSound(SoundWidget->CloseSound);
 		}
-		OpenWidgets.RemoveAt(Index);
-		UpdateInputMode();
+		ClosingWidget->RemoveFromParent();
 	}
+	
+	UpdateInputMode();
 }
 
 void UCPUIManagerSubsystem::CloseTopWidget()
