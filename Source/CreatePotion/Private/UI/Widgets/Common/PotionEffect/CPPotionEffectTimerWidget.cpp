@@ -17,8 +17,9 @@ UCPPotionEffectTimerWidget::UCPPotionEffectTimerWidget(const FObjectInitializer&
 	: Super(ObjectInitializer)
 {
 	PotionReactionAbilityTag = FGameplayTag::RequestGameplayTag(TEXT("Ability.Reaction.Potion"), false);
-	// Giant/Slime/Stench/Gust는 DurationSeconds, FartLaunch는 ReactionDuration
-	DurationPropertyNames = { TEXT("DurationSeconds"), TEXT("ReactionDuration") };
+	// Giant/Slime/Stench/Gust는 DurationSeconds, FartLaunch는 ReactionDuration, Freeze는 Duration
+	// Explosion(물리 반응, 착지 시 종료)과 Reset(즉시 종료)은 고정 지속시간이 없어 표시하지 않는다
+	DurationPropertyNames = { TEXT("DurationSeconds"), TEXT("ReactionDuration"), TEXT("Duration") };
 }
 
 void UCPPotionEffectTimerWidget::NativeDestruct()

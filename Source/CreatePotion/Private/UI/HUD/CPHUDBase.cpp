@@ -48,7 +48,8 @@ void ACPHUDBase::BeginPlay()
 	if(!IsValid(NotificationWidgetClass))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[CPHUDBase]NotificationWidgetClass가 유효하지 않습니다."));
-
+	}
+	
 	// 포션 효과 남은 시간 표시는 모든 맵 공통
 	if (UISettings)
 	{

@@ -303,7 +303,7 @@ TMap<FName, int32> UCPCauldronComponent::GetSlotIngredientNeeds(const UCPItemCon
 	TMap<FName, int32> Needs;
 	if (!SlotContainer) return Needs;
 
-	for (const FContainerItem& Item : SlotContainer->ContainerItems){
+	for (const FContainerItem& Item : SlotContainer->GetContainerItems()){
 		if (Item.Instance.SourceItemData && Item.Stacked > 0){
 			Needs.FindOrAdd(Item.Instance.SourceItemData->GetFName()) += Item.Stacked;
 		}
