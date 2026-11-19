@@ -118,11 +118,8 @@ bool UCPCauldronComponent::TryInteract(AActor* Interactor)
 	UCPContainerMainWidget* InventoryUI = Inventory ? Inventory->GetInventoryUIInstance() : nullptr;
 	UCPContainerMainWidget* ExistingUI = InventoryUI ? InventoryUI->GetExternalContainerUI() : nullptr;
 	
-	// 같은 가마솥과 다시 상호작용하면 기존 창을 닫는다.
 	if (ExistingUI && ExistingUI->GetTargetContainer() == SlotContainer){
-		const bool bHandled = ExistingUI->HandleEscape();
-		OnCauldronInteracted.Broadcast();
-		return bHandled;
+		return false;
 	}
 
 	// 열 수 없는 대상이면 기존 창을 유지한다.

@@ -17,10 +17,6 @@ UGA_CPThrowProp::UGA_CPThrowProp() : ThrowSpeed(800.f), UpwardBias(0.5f), Upward
     FGameplayTagContainer Tags = GetAssetTags();
     Tags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Ability.Carry")));
     SetAssetTags(Tags);
-    
-    // 조준 상태에서만 Throw가 되도록
-    // const FGameplayTag AimingStateTag = FGameplayTag::RequestGameplayTag(TEXT("State.Carry.Aiming"));
-    // ActivationRequiredTags.AddTag(AimingStateTag);
 
     FAbilityTriggerData TriggerData;
     TriggerData.TriggerTag = GetThrowEventTag();
@@ -31,17 +27,13 @@ UGA_CPThrowProp::UGA_CPThrowProp() : ThrowSpeed(800.f), UpwardBias(0.5f), Upward
 
 bool UGA_CPThrowProp::CanActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayTagContainer* SourceTags, const FGameplayTagContainer* TargetTags, FGameplayTagContainer* OptionalRelevantTags) const
 {
-    if (!Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags))
-    {
-        return false;
-    }
+    if (!Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags)) return false;
 
+    const ACPPlayerController* PC = ActorInfo ? Cast<ACPPlayerController>(ActorInfo->PlayerController.Get()) : nullptr;
+    if (PC && PC->bActionBlocked) return false;
+    
     const UCPCarryComponent* CarryComponent = FindCarryComponent(ActorInfo);
-
-    if (!IsValid(CarryComponent))
-    {
-        return false;
-    }
+    if (!IsValid(CarryComponent)) return false;
 
     return CarryComponent->HasHeldProp();
 }

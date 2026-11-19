@@ -18,6 +18,10 @@ void UCPCauldronMainWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 
+	if (ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer())){
+		PC->BlockPlayerActions();
+	}
+	
 	if (CreatePotionButton){
 		CreatePotionButton->OnClicked.AddUniqueDynamic(this, &UCPCauldronMainWidget::OnCreatePotionButtonClicked);
 	}
@@ -160,6 +164,10 @@ void UCPCauldronMainWidget::NativeDestruct()
 
 	if (Inventory){
 		Inventory->CloseInventoryUI();
+	}
+	
+	if (ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer())){
+		PC->UnblockPlayerActions();
 	}
 	
 	Super::NativeDestruct();

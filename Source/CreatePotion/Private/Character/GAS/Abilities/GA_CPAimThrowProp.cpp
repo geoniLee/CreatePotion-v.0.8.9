@@ -6,6 +6,7 @@
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
 #include "AbilitySystemComponent.h"
 #include "Character/CPCarryComponent.h"
+#include "Character/CPPlayerController.h"
 #include "Character/CPTrajectoryPreviewComponent.h"
 #include "Lab/Actor/CPThrowablePropBase.h"
 
@@ -30,36 +31,21 @@ UGA_CPAimThrowProp::UGA_CPAimThrowProp()
 
 bool UGA_CPAimThrowProp::CanActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayTagContainer* SourceTags, const FGameplayTagContainer* TargetTags, FGameplayTagContainer* OptionalRelevantTags) const
 {
-    if (!Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags))
-    {
-        return false;
-    }
+    if (!Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags)) return false;
+    if (!ActorInfo || !ActorInfo->AvatarActor.IsValid()) return false;
 
-    if (!ActorInfo || !ActorInfo->AvatarActor.IsValid())
-    {
-        return false;
-    }
-
+    const ACPPlayerController* PC = Cast<ACPPlayerController>(ActorInfo->PlayerController.Get());
+    if (PC && PC->bActionBlocked) return false;
+    
     const AActor* AvatarActor = ActorInfo->AvatarActor.Get();
     const UCPCarryComponent* CarryComponent = AvatarActor->FindComponentByClass<UCPCarryComponent>();
-
-    if (!IsValid(CarryComponent) || !CarryComponent->HasHeldProp())
-    {
-        return false;
-    }
+    if (!IsValid(CarryComponent) || !CarryComponent->HasHeldProp()) return false;
 
     const UAbilitySystemComponent* AbilitySystemComponent = ActorInfo->AbilitySystemComponent.Get();
-
-    if (!IsValid(AbilitySystemComponent))
-    {
-        return false;
-    }
+    if (!IsValid(AbilitySystemComponent)) return false;
 
     // 이미 Aim 상태라면 실행 X
-    if (AbilitySystemComponent->HasMatchingGameplayTag(GetAimingStateTag()))
-    {
-        return false;
-    }
+    if (AbilitySystemComponent->HasMatchingGameplayTag(GetAimingStateTag())) return false;
 
     return true;
 }

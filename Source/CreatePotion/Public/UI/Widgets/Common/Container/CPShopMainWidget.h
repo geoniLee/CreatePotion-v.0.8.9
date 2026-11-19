@@ -24,6 +24,7 @@ public:
 	virtual bool HandleItemTransferRequest(UCPGridSlotWidgetBase* SourceSlot) override;
 	
 protected:
+	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 
 protected:

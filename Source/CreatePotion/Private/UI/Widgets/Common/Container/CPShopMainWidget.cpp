@@ -78,10 +78,23 @@ bool UCPShopMainWidget::HandleItemTransferRequest(UCPGridSlotWidgetBase* SourceS
 	return true;
 }
 
+void UCPShopMainWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+
+	if (ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer())){
+		PC->BlockPlayerActions();
+	}
+}
+
 void UCPShopMainWidget::NativeDestruct()
 {
 	if (UCPInventoryComponent* Inventory = PlayerInventory.Get()){
 		Inventory->CloseInventoryUI();
+	}
+	
+	if (ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer())){
+		PC->UnblockPlayerActions();
 	}
 	
 	Super::NativeDestruct();

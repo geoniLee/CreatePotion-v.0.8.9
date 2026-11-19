@@ -54,7 +54,6 @@ public:
 
 protected:
 	virtual void NativeConstruct() override;
-	// 어떤 경로로 닫히든(ESC/닫기 버튼/F키 토글) 슬롯 재료를 인벤토리로 반환
 	virtual void NativeDestruct() override;
 
 private:

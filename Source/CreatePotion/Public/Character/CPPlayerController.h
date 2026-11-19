@@ -34,8 +34,14 @@ class CREATEPOTION_API ACPPlayerController : public APlayerController
 {
 	GENERATED_BODY()
 
+public:
+	UFUNCTION(BlueprintCallable, Category="Input|PlayerActions")
+	void BlockPlayerActions();
+	
+	UFUNCTION(BlueprintCallable, Category="Input|PlayerActions")
+	void UnblockPlayerActions();
+	
 protected:
-
 	/** Input Mapping Contexts */
 	UPROPERTY(EditAnywhere, Category = "Input|Input Mappings")
 	TArray<UInputMappingContext*> DefaultMappingContexts;
@@ -51,6 +57,10 @@ protected:
 	// 폰 빙의가 변경될 때 엔진이 자동으로 호출해주는 함수
 	// TODO[Container] : 추후 멀티플레이 확장시 Dedicated Server 환경에서 Client들은 실행이 되지 않음
 	virtual void SetPawn(APawn* InPawn) override;
+	
+public:
+	UPROPERTY(BlueprintReadOnly, Category="Input|PlayerActions")
+	bool bActionBlocked = false;
 
 #pragma region DropItem
 public:
