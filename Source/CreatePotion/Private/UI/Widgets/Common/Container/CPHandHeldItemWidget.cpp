@@ -10,7 +10,7 @@
 #include "UI/Widgets/Common/Container/CPContainerGridWidget.h"
 #include "Components/CPItemContainerComponent.h"
 #include "Data/CPForageableItemData.h"
-#include "Settings/CPContainerSettings.h"
+#include "GameInstance/Subsystem/CPContainerSubsystem.h"
 
 void UCPHandHeldItemWidget::NativeConstruct()
 {
@@ -45,15 +45,13 @@ void UCPHandHeldItemWidget::TryBindHandContainer(UCPItemContainerComponent* InHa
 
 void UCPHandHeldItemWidget::OnHandContainerUpdated()
 {
-	if (!HandContainer || HandContainer->ContainerItems.Num() == 0)
-	{
+	if (!HandContainer || HandContainer->GetContainerItems().Num() == 0){
 		SetVisibility(ESlateVisibility::Collapsed);
 		return;
 	}
 
-	const FContainerItem& Held = HandContainer->ContainerItems[0];
-	if (!Held.Instance.SourceItemData)
-	{
+	const FContainerItem& Held = HandContainer->GetContainerItems()[0];
+	if (!Held.Instance.SourceItemData){
 		SetVisibility(ESlateVisibility::Collapsed);
 		return;
 	}
@@ -65,44 +63,36 @@ void UCPHandHeldItemWidget::OnHandContainerUpdated()
 	int32 ItemW = Held.bIsRotated ? Held.Instance.SourceItemData->ContainerSizeY : Held.Instance.SourceItemData->ContainerSizeX;
 	int32 ItemH = Held.bIsRotated ? Held.Instance.SourceItemData->ContainerSizeX : Held.Instance.SourceItemData->ContainerSizeY;
 
-	if (RootSizeBox)
-	{
-		const UCPContainerSettings* Settings = GetDefault<UCPContainerSettings>();
-
-		float SizeX = (ItemW * Settings->SlotSize) + FMath::Max(0, (ItemW - 1)) * Settings->SlotPadding;
-		float SizeY = (ItemH * Settings->SlotSize) + FMath::Max(0, (ItemH - 1)) * Settings->SlotPadding;
+	if (RootSizeBox){
+		const UCPContainerSubsystem* ContainerSubsystem = GetDefault<UCPContainerSubsystem>();
+		float SizeX = (ItemW * ContainerSubsystem->SlotSize) + FMath::Max(0, (ItemW - 1)) * ContainerSubsystem->SlotPadding;
+		float SizeY = (ItemH * ContainerSubsystem->SlotSize) + FMath::Max(0, (ItemH - 1)) * ContainerSubsystem->SlotPadding;
+		
 		RootSizeBox->SetWidthOverride(SizeX);
 		RootSizeBox->SetHeightOverride(SizeY);
 	}
 
 	UTexture2D* LoadedTexture = Held.Instance.SourceItemData->Icon.LoadSynchronous();
-	if (LoadedTexture && ItemIcon)
-	{
+	if (LoadedTexture && ItemIcon){
 		ItemIcon->SetBrushFromTexture(LoadedTexture);
 	}
 
-	if (LiquidImage)
-	{
-		if (Held.Instance.CurrentEffects.Num() > 0)
-		{
+	if (LiquidImage){
+		if (Held.Instance.CurrentEffects.Num() > 0){
 			LiquidImage->SetColorAndOpacity(Held.Instance.GetLiquidColor());
 			LiquidImage->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 		}
-		else
-		{
+		else{
 			LiquidImage->SetVisibility(ESlateVisibility::Collapsed);
 		}
 	}
 
-	if (StackText)
-	{
-		if (Held.Stacked > 1)
-		{
+	if (StackText){
+		if (Held.Stacked > 1){
 			StackText->SetText(FText::AsNumber(Held.Stacked));
 			StackText->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 		}
-		else
-		{
+		else{
 			StackText->SetVisibility(ESlateVisibility::Collapsed);
 		}
 	}
@@ -125,6 +115,6 @@ void UCPHandHeldItemWidget::UpdatePositionToMouse()
 
 float UCPHandHeldItemWidget::CalcCellCenterOffset() const
 {
-	const UCPContainerSettings* Settings = GetDefault<UCPContainerSettings>();
-	return Settings->SlotSize * 0.5f;
+	const UCPContainerSubsystem* ContainerSubsystem = GetDefault<UCPContainerSubsystem>();
+	return ContainerSubsystem->SlotSize * 0.5f;
 }

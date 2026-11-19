@@ -21,6 +21,7 @@ ACPThrowablePropBase::ACPThrowablePropBase()
 
     StaticMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
     SetRootComponent(StaticMeshComponent);
+    StaticMeshComponent->SetSimulatePhysics(true);
     
     InteractableComponent = CreateDefaultSubobject<UCPThrowableComponent>(TEXT("InteractableComponent"));
     InteractableComponent->SetupAttachment(StaticMeshComponent);

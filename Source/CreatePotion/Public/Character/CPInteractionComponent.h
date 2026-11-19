@@ -55,12 +55,16 @@ public:
     }
     void TryInteract();
 	// 차단 시 진행 중인 시간형 상호작용 취소 및 선택 대상 해제
-	void SetInteractionBlocked(bool bBlocked);
-	bool IsInteractionBlocked() const { return bInteractionBlocked; }
+	void AddInteractionBlock(UObject* Source);
+	void RemoveInteractionBlock(UObject* Source);
+	bool IsInteractionBlocked() const;
 	
 	// 채집 세션 관련
 	bool TryStartCustomSessionFromKey(FKey Key);
 	void RouteCustomSessionInput(const FCPInteractionInput& Input);
+	
+	// 기존 InteractAction의 실제 입력 유지 여부를 도구 반복에 제공
+	bool IsInteractionInputHeld() const;
 	
 	UFUNCTION(BlueprintCallable, Category="Interaction|Harvest")
 	void CancelCustomSession(ECPInteractionEndReason Reason = ECPInteractionEndReason::Interrupted);
@@ -158,7 +162,7 @@ public:
 	
 private:
 	void PerformTrace(); // 타이머로 주기 실행
-	bool bInteractionBlocked = false;
+	TArray<TWeakObjectPtr<UObject>> InteractionBlockers;
 	
 	// 상호작용 보완 함수들
 	AActor* SelectBestInteractionTarget(const TArray<FHitResult>& InteractionHits, const FVector& CameraLocation, const FVector& CameraForward) const;
@@ -193,6 +197,12 @@ private:
 	void CompleteCustomSession(bool bNotify);
 	void UpdateResolvingHarvestMontage();
 	void StopResolvingHarvestMontage();
+	
+	// 상호작용 키 해제 시 도구 반복만 중단
+	void HandleInteractionReleased();
+	
+	// 도구 사거리·시야 판정용: From에서 가장 가까운 대상 충돌면 위치(충돌 바디가 없으면 포커스 위치)
+	FVector GetToolReachPoint(const AActor* Target, const FVector& From) const;
 	
 private:
 	

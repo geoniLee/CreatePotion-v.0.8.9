@@ -22,6 +22,8 @@
 #include "Lab/Actor/CPAlchemyProp.h"
 #include "Settings/CPDTSettings.h"
 #include "TimerManager.h"
+#include "Components/CPInventoryComponent.h"
+#include "UI/Widgets/Common/Container/CPContainerMainWidget.h"
 #include "UI/Widgets/Lab/CPCauldronWidget.h"
 
 UCPCauldronComponent::UCPCauldronComponent(): 
@@ -89,30 +91,67 @@ bool UCPCauldronComponent::TryInteract(AActor* Interactor)
 	if (!Super::TryInteract(Interactor)) return false;
 	if (!IsValid(Interactor) || !BoundIngredientTrigger) return false;
 
-	// 슬롯 UI 방식: 같은 액터의 LabContainer로 가마솥 UI 토글 (CPShopNPC::OpenShopUI와 같은 패턴)
-	if (bUseSlotUI){
-		const APawn* InteractorPawn = Cast<APawn>(Interactor);
-		ACPPlayerController* PC = InteractorPawn ? Cast<ACPPlayerController>(InteractorPawn->GetController()) : nullptr;
-		UCPLabContainerComponent* SlotContainer = GetOwner() ? GetOwner()->FindComponentByClass<UCPLabContainerComponent>() : nullptr;
+	if (!bUseSlotUI){
+		OnCauldronInteracted.Broadcast();
+		return true;
+	}
+	
+	const APawn* InteractorPawn = Cast<APawn>(Interactor);
+	ACPPlayerController* PC = InteractorPawn ? Cast<ACPPlayerController>(InteractorPawn->GetController()) : nullptr;
+	UCPLabContainerComponent* SlotContainer = GetOwner() ? GetOwner()->FindComponentByClass<UCPLabContainerComponent>() : nullptr;
 
-		// 가마솥과 상호작용하면 손에 든 Prop을 수납 (CPGA_PlayerSlime과 같은 패턴)
-		UCPCarryComponent* Carry = InteractorPawn ? InteractorPawn->FindComponentByClass<UCPCarryComponent>() : nullptr;
-		if (PC && Carry && Carry->HasHeldProp()){
-			PC->OnCarryHeldProp(FInputActionValue());
-			// 수납할 수 없으면(인벤토리 가득) 기존 내려놓기 경로 사용
-			if (Carry->HasHeldProp()) Carry->ResetCarryState();
-		}
-
-		if (PC && SlotContainer){
-			PC->ToggleExternalContainerUI(SlotContainer);
-		}
+	// UI처리 전 손에 든 Prop의 수납을 시도한다
+	UCPCarryComponent* Carry = InteractorPawn ? InteractorPawn->FindComponentByClass<UCPCarryComponent>() : nullptr;
+	if (PC && Carry && Carry->HasHeldProp()){
+		PC->OnCarryHeldProp(FInputActionValue());
+		
+		// 수납하지 못했으면 기존 내려놓기 경로를 사용한다.
+		if (Carry->HasHeldProp()) Carry->ResetCarryState();
 	}
 
+	if (!PC || !SlotContainer){
+		OnCauldronInteracted.Broadcast();
+		return false;
+	}
+	
+	UCPInventoryComponent* Inventory = InteractorPawn->FindComponentByClass<UCPInventoryComponent>();
+	UCPContainerMainWidget* InventoryUI = Inventory ? Inventory->GetInventoryUIInstance() : nullptr;
+	UCPContainerMainWidget* ExistingUI = InventoryUI ? InventoryUI->GetExternalContainerUI() : nullptr;
+	
+	// 같은 가마솥과 다시 상호작용하면 기존 창을 닫는다.
+	if (ExistingUI && ExistingUI->GetTargetContainer() == SlotContainer){
+		const bool bHandled = ExistingUI->HandleEscape();
+		OnCauldronInteracted.Broadcast();
+		return bHandled;
+	}
+
+	// 열 수 없는 대상이면 기존 창을 유지한다.
+	if (!SlotContainer->ContainerUIClass){
+		OnCauldronInteracted.Broadcast();
+		return false;
+	}
+
+	// 다른 컨테이너 창은 실제 종료한 뒤 새 창을 연다.
+	if (ExistingUI && !ExistingUI->HandleEscape()){
+		OnCauldronInteracted.Broadcast();
+		return false;
+	}
+	
+	UCPContainerMainWidget* Widget = CreateWidget<UCPContainerMainWidget>(PC, SlotContainer->ContainerUIClass);
+	if (!Widget){
+		OnCauldronInteracted.Broadcast();
+		return false;
+	}
+
+	Widget->AddToViewport(20);
+	Widget->BindContainer(SlotContainer);
+	Widget->ShowContainerUI();
+	
 	OnCauldronInteracted.Broadcast();
 	return true;
 }
 
-bool UCPCauldronComponent::CanInteract() const
+bool UCPCauldronComponent::CanInteract(AActor* Interactor) const
 {
 	// 슬롯 UI 방식에서는 빈 가마솥도 F키로 UI를 열 수 있어야 한다
 	if (bUseSlotUI) return true;
@@ -237,7 +276,8 @@ bool UCPCauldronComponent::CreatePotionFromSlots(UCPItemContainerComponent* Slot
 
 bool UCPCauldronComponent::CreatePotionFromSlotsInternal(UCPItemContainerComponent* SlotContainer, int32 CraftMultiplier)
 {
-	if (!SlotContainer || SlotContainer->ContainerItems.IsEmpty()) return false;
+
+	if (!SlotContainer || SlotContainer->GetContainerItems().IsEmpty()) return false;
 
 	IngredientInstances.Reset();
 	IngredientTags.Reset();
@@ -253,8 +293,7 @@ bool UCPCauldronComponent::CreatePotionFromSlotsInternal(UCPItemContainerCompone
 		return false;
 	}
 
-	SlotContainer->ContainerItems.Reset();
-	SlotContainer->OnContainerUpdated.Broadcast();
+	SlotContainer->ResetContainerItems();
 	OnCauldronPotionCreated.Broadcast();
 	return true;
 }
@@ -316,7 +355,7 @@ void UCPCauldronComponent::ReturnSlotItemsToInventory(UCPItemContainerComponent*
 	if (!SlotContainer || !Inventory) return;
 
 	// RemoveItemFromContainer가 배열을 수정하므로 복사본으로 순회
-	const TArray<FContainerItem> ItemsCopy = SlotContainer->ContainerItems;
+	const TArray<FContainerItem> ItemsCopy = SlotContainer->GetContainerItems();
 	for (const FContainerItem& Item : ItemsCopy){
 		const int32 Leftover = Inventory->TryGetItemFromInstance(Item.Instance, Item.Stacked);
 		const int32 Moved = Item.Stacked - Leftover;
@@ -330,7 +369,7 @@ bool UCPCauldronComponent::GetExpectedPotionFromSlots(UCPItemContainerComponent*
 {
 	OutPotion = FCPItemInstance();
 	OutCount = 0;
-	if (!SlotContainer || SlotContainer->ContainerItems.IsEmpty()) return false;
+	if (!SlotContainer || SlotContainer->GetContainerItems().IsEmpty()) return false;
 
 	ACPLabGameMode* LabGameMode = Cast<ACPLabGameMode>(UGameplayStatics::GetGameMode(this));
 	UCPForageableItemData* PotionData = LabGameMode ? LabGameMode->GetPotionItemData() : nullptr;
@@ -368,7 +407,7 @@ void UCPCauldronComponent::AddIngredientsFromSlots(const UCPItemContainerCompone
 	if (!SlotContainer) return;
 
 	// 태그 조합은 투입 순서에 영향을 받으므로 슬롯 순서(GridIndex)대로 투입
-	TArray<FContainerItem> SortedItems = SlotContainer->ContainerItems;
+	TArray<FContainerItem> SortedItems = SlotContainer->GetContainerItems();
 	SortedItems.Sort([](const FContainerItem& A, const FContainerItem& B){ return A.GridIndex < B.GridIndex; });
 	for (const FContainerItem& Item : SortedItems){
 		for (int32 Count = 0; Count < Item.Stacked; ++Count){

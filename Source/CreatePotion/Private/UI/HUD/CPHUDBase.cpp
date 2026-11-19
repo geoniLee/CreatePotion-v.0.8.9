@@ -2,12 +2,14 @@
 
 #include "UI/HUD/CPHUDBase.h"
 #include "Blueprint/UserWidget.h"
+#include "Character/CPToolHarvestComponent.h"
 #include "GameInstance/Subsystem/CPCodexSubsystem.h"
 #include "GameInstance/Subsystem/CPUIManagerSubsystem.h"
 #include "Settings/CPUISettings.h"
 #include "UI/Widgets/Common/Notification/CPCommonNotificationWidget.h"
 #include "Data/CPForageableItemData.h"
 #include "Data/CPTagDefinitionTypes.h"
+#include "GameInstance/Subsystem/CPToolProgressSubsystem.h"
 #include "UI/Widgets/Lab/CPNewPotionNotifWidget.h"
 
 void ACPHUDBase::BeginPlay()
@@ -46,7 +48,6 @@ void ACPHUDBase::BeginPlay()
 	if(!IsValid(NotificationWidgetClass))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[CPHUDBase]NotificationWidgetClass가 유효하지 않습니다."));
-	}
 
 	// 포션 효과 남은 시간 표시는 모든 맵 공통
 	if (UISettings)
@@ -56,11 +57,66 @@ void ACPHUDBase::BeginPlay()
 			CachedUIManager->PushWidget(PotionEffectTimerClass);
 		}
 	}
-
+	
+	if (UCPToolProgressSubsystem* ToolProgress = GI->GetSubsystem<UCPToolProgressSubsystem>())
+	{
+		ToolUnlockedHandle = ToolProgress->OnToolUnlocked.AddUObject(this, &ACPHUDBase::HandleToolUnlocked);
+	}
 	
 	OnMainHUDWidgetCreated();
 	
 	
+}
+
+void ACPHUDBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	
+	UGameInstance* GI = GetGameInstance();
+	if (UCPToolProgressSubsystem* ToolProgress = GI ? GI->GetSubsystem<UCPToolProgressSubsystem>() : nullptr)
+	{
+		ToolProgress->OnToolUnlocked.Remove(ToolUnlockedHandle);
+	}
+	ToolUnlockedHandle.Reset();
+	
+	Super::EndPlay(EndPlayReason);
+}
+
+void ACPHUDBase::HandleToolUnlocked(ECPHarvestTool Tool)
+{
+	if (!IsValid(NotificationWidgetClass)) return;
+
+	// 표시할 이름은 플레이어 폰의 도구 설정에서 읽는다
+	FText ToolName;
+	const APawn* Pawn = GetOwningPawn();
+	const UCPToolHarvestComponent* ToolComponent = Pawn
+		? Pawn->FindComponentByClass<UCPToolHarvestComponent>() : nullptr;
+	if (ToolComponent)
+	{
+		for (int32 Index = 0; Index < ToolComponent->Tools.Num(); ++Index)
+		{
+			if (ToolComponent->Tools[Index].Tool != Tool) continue;
+
+			ToolName = ToolComponent->GetToolSlotInfo(Index).DisplayName;
+			break;
+		}
+	}
+	if (ToolName.IsEmpty())
+	{
+		ToolName = NSLOCTEXT("Notice", "UnlockedToolFallbackName", "새 도구");
+	}
+
+	UCPCommonNotificationWidget* NotificationWidget = Cast<UCPCommonNotificationWidget>(
+		CreateWidget(GetOwningPlayerController(), NotificationWidgetClass));
+	if (!IsValid(NotificationWidget)) return;
+
+	FFormatNamedArguments Args;
+	Args.Add(TEXT("Tool"), ToolName);
+
+	const FText Message = FText::Format(
+		NSLOCTEXT("Notice", "ToolUnlocked", "{Tool}|hpp(을,를) 사용할 수 있게 되었어요"),
+		Args);
+	NotificationWidget->SetNotificationText(Message);
+	NotificationWidget->ShowNotification();
 }
 
 void ACPHUDBase::HandleForageableCodexRegistered(UCPForageableItemData* ItemData)

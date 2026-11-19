@@ -14,8 +14,6 @@ UCLASS()
 class CREATEPOTION_API UCPBaseUserWidget : public UUserWidget
 {
 	GENERATED_BODY()
-
-	friend class UCPInventoryComponent;
 	
 public:
 	// ESC 콜백함수
@@ -35,9 +33,7 @@ protected:
 	// ESC로 닫을 수 있는지 여부 반환
 	bool CanCloseByEscape() const { return bCanCloseByEscape; }
 
-	
 public:
-	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category= "UI|Widget")
 	int32 ZOrder = 0;
 	
@@ -46,10 +42,6 @@ public:
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "UI|Sound")
 	class USoundBase* CloseSound;
-
-	// Opt in only for widgets whose lifetime is managed by PushWidget/CloseWidget.
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UI|Sound")
-	bool bPlayManagedOpenCloseSounds = false;
 	
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UI|Input")
 	bool bCanCloseByEscape = false;

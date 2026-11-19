@@ -15,19 +15,15 @@ void UCPContainerSubsystem::SaveContainerData(UCPInventoryComponent* PlayerInven
 		return;
 	}
 
-	SaveContainerItem(PlayerInventory->ContainerItems);
+	SaveContainerItem(PlayerInventory->GetContainerItems());
 	SavePlayerMoney(PlayerInventory->GetOwningMoney());
 
 	bHasBackup = true;
-	UE_LOG(LogContainer, Log, TEXT("[ContainerSubsystem] 전체 데이터 저장 완료"));
 }
 
 bool UCPContainerSubsystem::LoadContainerData(UCPInventoryComponent* PlayerInventory)
 {
-	if (!PlayerInventory || !bHasBackup)
-	{
-		return false;
-	}
+	if (!PlayerInventory || !bHasBackup) return false;
 
 	TArray<FContainerItem> LoadedItems;
 	int32 LoadedMoney = 0;
@@ -35,19 +31,16 @@ bool UCPContainerSubsystem::LoadContainerData(UCPInventoryComponent* PlayerInven
 	bool bItemsLoaded = LoadContainerItem(LoadedItems);
 	bool bMoneyLoaded = LoadPlayerMoney(LoadedMoney);
 
-	if (bItemsLoaded)
-	{
-		PlayerInventory->ContainerItems = LoadedItems;
-		PlayerInventory->OnContainerUpdated.Broadcast(); // UI 갱신
+	// UI 갱신
+	if (bItemsLoaded){
+		PlayerInventory->ReplaceContainerItems(LoadedItems);
 	}
 
-	if (bMoneyLoaded)
-	{
+	if (bMoneyLoaded){
 		// TrySpendMoney/TryGetMoney를 거치지 않고 직접 복원하는 전용 함수가 필요함 (아래 참고)
 		PlayerInventory->RestoreMoney(LoadedMoney);
 	}
-
-	UE_LOG(LogContainer, Log, TEXT("[ContainerSubsystem] 전체 데이터 복원 완료"));
+	
 	return true;
 }
 
@@ -59,7 +52,7 @@ FCPInventorySaveData UCPContainerSubsystem::GetSaveData()
 	UCPInventoryComponent* PlayerInventory = PlayerPawn ? PlayerPawn->FindComponentByClass<UCPInventoryComponent>() : nullptr;
 	if (!PlayerInventory) return SaveData;
 	
-	SaveData.ContainerItems = PlayerInventory->ContainerItems;
+	SaveData.ContainerItems = PlayerInventory->GetContainerItems();
 	SaveData.TempContainerItems = PlayerInventory->TempInventoryItems;
 	SaveData.OwningMoney = PlayerInventory->GetOwningMoney();
 	
@@ -76,12 +69,7 @@ bool UCPContainerSubsystem::ApplyLoadedSaveData(UCPInventoryComponent* PlayerInv
 {
 	if (!PlayerInventory || !bHasLoadedSaveData) return false;
 	
-	PlayerInventory->ContainerItems = LoadedSaveData.ContainerItems;
-	PlayerInventory->TempInventoryItems = LoadedSaveData.TempContainerItems;
-	PlayerInventory->RestoreMoney(LoadedSaveData.OwningMoney);
-	
-	PlayerInventory->OnContainerUpdated.Broadcast();
-	
+	PlayerInventory->RestoreInventoryData(LoadedSaveData);
 	bHasLoadedSaveData = false;
 	
 	return true;

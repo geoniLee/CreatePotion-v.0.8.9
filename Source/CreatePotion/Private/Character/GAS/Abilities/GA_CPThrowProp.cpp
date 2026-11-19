@@ -14,6 +14,9 @@
 UGA_CPThrowProp::UGA_CPThrowProp() : ThrowSpeed(800.f), UpwardBias(0.5f), UpwardThrowSpeedMultiplier(1.35f)
 {
     InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
+    FGameplayTagContainer Tags = GetAssetTags();
+    Tags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Ability.Carry")));
+    SetAssetTags(Tags);
     
     // 조준 상태에서만 Throw가 되도록
     // const FGameplayTag AimingStateTag = FGameplayTag::RequestGameplayTag(TEXT("State.Carry.Aiming"));

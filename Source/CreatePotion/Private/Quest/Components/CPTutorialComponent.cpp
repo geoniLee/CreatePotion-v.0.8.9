@@ -91,7 +91,7 @@ void UCPTutorialComponent::RefreshStep()
 	}
 }
 
-bool UCPTutorialComponent::CanInteract() const
+bool UCPTutorialComponent::CanInteract(AActor* Interactor) const
 {
 	if (ActiveQuestID.IsNone()) return false;
 

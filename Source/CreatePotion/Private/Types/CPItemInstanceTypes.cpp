@@ -1,37 +1,32 @@
 ﻿// CPItemInstanceTypes.cpp
 
 #include "Types/CPItemInstanceTypes.h"
-#include "Settings/CPPotionVisualSettings.h"
 #include "Data/CPTagDefinitionTypes.h"
 #include "Data/CPForageableItemData.h"
 #include "Settings/CPDTSettings.h"
 #include "Engine/DataTable.h"
+#include "GameInstance/Subsystem/CPContainerSubsystem.h"
 
 FLinearColor FCPItemInstance::GetLiquidColor() const
 {
-	const UCPPotionVisualSettings* Settings = GetDefault<UCPPotionVisualSettings>();
+	const UCPContainerSubsystem* ContainerSubsystem = GetDefault<UCPContainerSubsystem>();
 
-	if (CurrentEffects.Num() == 0)
-	{
-		return Settings->DefaultLiquidColor;
-	}
+	if (CurrentEffects.Num() == 0) return ContainerSubsystem->DefaultLiquidColor;
 
+	const UCPDTSettings* Settings = GetDefault<UCPDTSettings>();
+	const UDataTable* Table = Settings->TagDefinitionTable.LoadSynchronous();
+	
 	FLinearColor Blended = FLinearColor::Black;
 	int32 MatchedCount = 0;
 
-	for (const FGameplayTag& Tag : CurrentEffects)
-	{
-		if (const FLinearColor* Found = Settings->EffectColors.Find(Tag))
-		{
-			Blended += *Found;
+	for (const FGameplayTag& Tag : CurrentEffects){
+		if (const FCPTagDefinitionRow* Row = FCPTagDefinitionLookup::FindRow(Table, Tag)){
+			Blended += Row->LiquidColor01;
 			MatchedCount++;
 		}
 	}
 
-	if (MatchedCount == 0)
-	{
-		return Settings->DefaultLiquidColor;
-	}
+	if (MatchedCount == 0) return ContainerSubsystem->DefaultLiquidColor;
 
 	return Blended / static_cast<float>(MatchedCount); // 여러 효과면 색을 평균 혼합
 }

@@ -6,10 +6,10 @@
 #include "CreatePotion.h"   // 로그용 헤더
 
 #include "Character/CPPlayerController.h"
-#include "GameInstance/Subsystem/CPUIManagerSubsystem.h"
 #include "GameInstance/Subsystem/CPContainerSubsystem.h"
 #include "UI/Widgets/Common/Container/CPContainerMainWidget.h"
 #include "Components/CPHandItemContainerComponent.h"
+#include "Lab/Actor/CPThrowablePropBase.h"
 
 UCPInventoryComponent::UCPInventoryComponent()
 {
@@ -89,43 +89,17 @@ void UCPInventoryComponent::TryBindInput()
 
 void UCPInventoryComponent::ToggleInventoryUI()
 {
-	if (!InventoryUIInstance)
-	{
-		return;
-	}
+	if (!InventoryUIInstance) return;
 
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	if (!PC)
-	{
-		return;
-	}
+	if (!PC) return;
 
 	if (InventoryUIInstance->GetVisibility() == ESlateVisibility::Collapsed ||
-		InventoryUIInstance->GetVisibility() == ESlateVisibility::Hidden)
-	{
-		InventoryUIInstance->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-
-		if (InventoryUIInstance->CachedUIManager)
-		{
-			InventoryUIInstance->CachedUIManager->PlayWidgetSound(InventoryUIInstance->OpenSound);
-			InventoryUIInstance->CachedUIManager->RegisterCreatedWidget(InventoryUIInstance);
-		}
-		
+		InventoryUIInstance->GetVisibility() == ESlateVisibility::Hidden){
+		InventoryUIInstance->ShowContainerUI();
 	}
-	else
-	{
-		if (ACPPlayerController* CPPC = Cast<ACPPlayerController>(PC))
-		{
-			CPPC->ReturnHeldItemToOrigin();
-		}
-
-		InventoryUIInstance->SetVisibility(ESlateVisibility::Collapsed);
-
-		if (InventoryUIInstance->CachedUIManager)
-		{
-			InventoryUIInstance->CachedUIManager->PlayWidgetSound(InventoryUIInstance->CloseSound);
-			InventoryUIInstance->CachedUIManager->UnregisterCreatedWidget(InventoryUIInstance);
-		}
+	else{
+		InventoryUIInstance->HideContainerUI();
 	}
 }
 
@@ -205,36 +179,43 @@ void UCPInventoryComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void UCPInventoryComponent::ReturnHeldItemToInventory()
 {
 	AActor* Owner = GetOwner();
-	if (!Owner)
-	{
-		return;
-	}
+	if (!Owner) return;
 
 	UCPHandItemContainerComponent* HandContainer = Owner->FindComponentByClass<UCPHandItemContainerComponent>();
-	if (!HandContainer || HandContainer->ContainerItems.Num() == 0)
-	{
-		return; // 손에 든 게 없으면 아무 것도 안함
-	}
+	// 손에 든 게 없으면 아무 것도 안함
+	if (!HandContainer || HandContainer->GetContainerItems().Num() == 0) return;
 
 	// 레벨 전환때 안전하게 UI 갱신 델리게이트를 끊기
 	OnContainerUpdated.Clear();
 
-	for (const FContainerItem& Held : HandContainer->ContainerItems)
-	{
-		if (!Held.Instance.IsValid())
-		{
-			continue;
-		}
+	UWorld* World = GetWorld();
+	if (!World) return;
+	
+	for (const FContainerItem& Held : HandContainer->GetContainerItems()){
+		if (!Held.Instance.IsValid()) continue;
 
 		int32 Leftover = TryGetItemFromInstance(Held.Instance, Held.Stacked);
-		if (Leftover > 0)
-		{
-			UE_LOG(LogContainer, Warning, TEXT("[Inventory] 레벨 전환 중 인벤토리 공간 부족, [%s] %d개 유실"),
-				*Held.Instance.GetDisplayName().ToString(), Leftover);
+		if (Leftover <= 0) continue;
+		
+		if (World->bIsTearingDown) continue;
+		
+		UCPForageableItemData* ItemData = Held.Instance.SourceItemData;
+		const TSubclassOf<ACPThrowablePropBase> PropClass = ItemData->AlchemyPropClass.LoadSynchronous();
+		if (!PropClass) continue;
+		
+		const FVector BaseLocation = Owner->GetActorLocation() + Owner->GetActorForwardVector() * 100.f;
+		for (int32 i = 0; i < Leftover; ++i){
+			const FVector SpawnLocation = BaseLocation +
+				FVector(FMath::RandRange(-50.f, 50.f), FMath::RandRange(-50.f, 50.f), 10.f);
+			
+			ACPThrowablePropBase* DroppedProp = World->SpawnActor<ACPThrowablePropBase>(PropClass, SpawnLocation, FRotator::ZeroRotator);
+			if (!DroppedProp) continue;
+			
+			DroppedProp->InitializeFromItemData(ItemData, Held.Instance.CurrentEffects);
 		}
 	}
-
-	HandContainer->ContainerItems.Empty(); // Broadcast 없이 비우기만
+	
+	HandContainer->ClearContainerItems();
 }
 
 bool UCPInventoryComponent::TryGetMoney(int32 InAmount)
@@ -286,4 +267,13 @@ void UCPInventoryComponent::RestoreMoney(int32 InAmount)
 {
 	OwningMoney = FMath::Clamp(InAmount, 0, MaxMoney);
 	OnMoneyChanged.Broadcast(OwningMoney);
+}
+
+void UCPInventoryComponent::RestoreInventoryData(const FCPInventorySaveData& InSaveData)
+{
+	ContainerItems = InSaveData.ContainerItems;
+	TempInventoryItems = InSaveData.TempContainerItems;
+	RestoreMoney(InSaveData.OwningMoney);
+	
+	OnContainerUpdated.Broadcast();
 }

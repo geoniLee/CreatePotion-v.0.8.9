@@ -8,9 +8,8 @@
 #include "Components/VerticalBox.h"
 #include "Blueprint/WidgetLayoutLibrary.h" // DPI 스케일 계산용 헤더
 
-#include "CreatePotion.h"
-#include "Character/CPPlayerController.h"
-#include "Components/CPItemContainerComponent.h"
+#include "Components/CPHandItemContainerComponent.h"
+#include "Components/CPInventoryComponent.h"
 #include "UI/Widgets/Common/Container/CPContainerGridWidget.h"
 #include "UI/Widgets/Common/Container/CPMoneyWidget.h"
 
@@ -18,8 +17,9 @@
 void UCPContainerMainWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
-
-	UE_LOG(LogContainer, Warning, TEXT("[ContainerMain] Self Visibility=%d"), (int32)GetVisibility());
+	
+	APawn* Pawn = GetOwningPlayerPawn();
+	PlayerInventory = Pawn ? Pawn->FindComponentByClass<UCPInventoryComponent>() : nullptr;
 
 	SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 
@@ -28,21 +28,21 @@ void UCPContainerMainWidget::NativeConstruct()
 	if (ContentOverlay) ContentOverlay->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	if (MainVerticalBox) MainVerticalBox->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 
-	if (CloseButton)
-	{
+	if (CloseButton){
 		CloseButton->OnClicked.AddDynamic(this, &UCPContainerMainWidget::OnCloseButtonClicked);
 	}
 }
 
 void UCPContainerMainWidget::BindContainer(UCPItemContainerComponent* InContainer)
 {
-	if (!InContainer || !ContainerGrid)
-	{
-		return;
-	}
+	if (!InContainer || !ContainerGrid) return;
 
 	TargetContainer = InContainer;
 
+	if (UCPInventoryComponent* Inventory = Cast<UCPInventoryComponent>(InContainer)){
+		PlayerInventory = Inventory;
+	}
+	
 	// 연결된 컴포넌트의 Grid(Column * Row) 또는 Slot(개수)에 맞춰 Grid 세팅
 	ContainerGrid->InitializeGrid(TargetContainer);
 
@@ -50,14 +50,17 @@ void UCPContainerMainWidget::BindContainer(UCPItemContainerComponent* InContaine
 	TargetContainer->OnContainerUpdated.AddDynamic(this, &UCPContainerMainWidget::UpdateUI);
 	TargetContainer->OnContainerLayoutChanged.AddDynamic(this, &UCPContainerMainWidget::HandleContainerLayoutChanged);
 
-	if (MoneyWidget)
-	{
-		if (ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer()))
-		{
-			MoneyWidget->BindInventory(PC->CachedInventoryComponent);
-		}
+	if (MoneyWidget){
+		MoneyWidget->BindInventory(PlayerInventory.Get());
 	}
 
+	UCPInventoryComponent* Inventory = PlayerInventory.Get();
+	UCPContainerMainWidget* InventoryUI = Inventory ? Inventory->GetInventoryUIInstance() : nullptr;
+
+	if (MoneyWidget){
+		MoneyWidget->BindInventory(PlayerInventory.Get());
+	}
+	
 	// 세팅이 끝났으면 UI 업데이트
 	UpdateUI();
 }
@@ -75,9 +78,47 @@ void UCPContainerMainWidget::HandleContainerLayoutChanged()
 
 void UCPContainerMainWidget::UpdateUI()
 {
-	if (TargetContainer && ContainerGrid)
-	{
-		ContainerGrid->UpdateGrid(TargetContainer->ContainerItems);
+	if (TargetContainer && ContainerGrid){
+		ContainerGrid->UpdateGrid(TargetContainer->GetContainerItems());
+	}
+}
+
+void UCPContainerMainWidget::ShowContainerUI()
+{
+	SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+	
+	UCPInventoryComponent* Inventory = PlayerInventory.Get();
+	UCPContainerMainWidget* InventoryUI = Inventory ? Inventory->GetInventoryUIInstance() : nullptr;
+	const bool bExternalContainer = TargetContainer && TargetContainer != Inventory;
+	if (bExternalContainer && InventoryUI){
+		InventoryUI->ExternalContainerUI = this;
+	}
+	
+	if (!CachedUIManager) return;
+	if (TargetContainer == PlayerInventory.Get()){
+		CachedUIManager->PlayWidgetSound(OpenSound);
+		CachedUIManager->RegisterCreatedWidget(this);
+		return;
+	}
+
+	CachedUIManager->RegisterCreatedWidget(this);
+	CachedUIManager->PlayWidgetSound(OpenSound);
+}
+
+void UCPContainerMainWidget::HideContainerUI()
+{
+	APawn* Pawn = GetOwningPlayerPawn();
+	UCPHandItemContainerComponent* Hand = Pawn ? Pawn->FindComponentByClass<UCPHandItemContainerComponent>() : nullptr;
+
+	if (Hand){
+		Hand->ReturnHeldItemToOrigin();
+	}
+	
+	SetVisibility(ESlateVisibility::Collapsed);
+	
+	if (CachedUIManager){
+		CachedUIManager->PlayWidgetSound(CloseSound);
+		CachedUIManager->UnregisterCreatedWidget(this);
 	}
 }
 
@@ -141,9 +182,21 @@ void UCPContainerMainWidget::OnCloseButtonClicked()
 
 void UCPContainerMainWidget::HandleCloseRequested()
 {
-	if (ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer()))
-	{
-		PC->CloseExternalContainerUI();
+	APawn* Pawn = GetOwningPlayerPawn();
+	UCPHandItemContainerComponent* Hand = Pawn ? Pawn->FindComponentByClass<UCPHandItemContainerComponent>() : nullptr;
+	if (Hand){
+		Hand->ReturnHeldItemToOrigin();
+	}
+	
+	if (CachedUIManager){
+		CachedUIManager->CloseWidget(this);
+	}
+	
+	UCPInventoryComponent* Inventory = PlayerInventory.Get();
+	UCPContainerMainWidget* InventoryUI = Inventory ? Inventory->GetInventoryUIInstance() : nullptr;
+
+	if (InventoryUI && InventoryUI->GetExternalContainerUI() == this){
+		InventoryUI->ExternalContainerUI.Reset();
 	}
 }
 
@@ -153,4 +206,10 @@ void UCPContainerMainWidget::SetHighlightedGridIndex(int32 InGridIndex)
 	{
 		ContainerGrid->SetHighlightedGridIndex(InGridIndex);
 	}
+}
+
+bool UCPContainerMainWidget::HandleEscape()
+{
+	HandleCloseRequested();
+	return true;
 }

@@ -136,4 +136,8 @@ void ACPResourceNodeActor::OnReleaseToPool_Implementation()
 void ACPResourceNodeActor::ApplyDefinition()
 {
     Mesh->SetStaticMesh(ResourceDefinition ? ResourceDefinition->Mesh.LoadSynchronous() : nullptr);
+    
+    // 풀 재사용 시 이전 자원의 응답이 남지 않도록 양쪽 값을 항상 다시 설정
+    const bool bBlockPawn = ResourceDefinition && ResourceDefinition->bBlockPawn;
+    Mesh->SetCollisionResponseToChannel(ECC_Pawn, bBlockPawn ? ECR_Block : ECR_Ignore);
 }
