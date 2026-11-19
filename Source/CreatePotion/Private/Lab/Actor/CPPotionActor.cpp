@@ -10,6 +10,7 @@
 #include "Engine/DataTable.h"
 #include "GameFramework/Pawn.h"
 #include "Items/Potion/CPPotionImpactComponent.h"
+#include "Lab/Component/Interact/CPThrowableComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Settings/CPDTSettings.h"
 
@@ -38,6 +39,12 @@ void ACPPotionActor::Tick(float DeltaTime)
 void ACPPotionActor::InitializeFromItemData(UCPForageableItemData* ItemData, const TArray<FGameplayTag>& EffectTags)
 {
     Super::InitializeFromItemData(ItemData, EffectTags);
+
+    // 상호작용 UI에 효과 태그가 반영된 포션 이름 표시 (슬롯 UI와 동일한 이름 규칙)
+    if (IsValid(InteractableComponent))
+    {
+        InteractableComponent->SetTargetName(FName(*GetWorkingIngredient().GetDisplayName().ToString()));
+    }
     ApplyPotionVisual();
 }
 

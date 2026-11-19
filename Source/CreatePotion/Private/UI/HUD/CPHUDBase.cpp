@@ -8,6 +8,7 @@
 #include "Settings/CPUISettings.h"
 #include "UI/Widgets/Common/Notification/CPCommonNotificationWidget.h"
 #include "Data/CPForageableItemData.h"
+#include "Data/CPTagDefinitionTypes.h"
 #include "GameInstance/Subsystem/CPToolProgressSubsystem.h"
 #include "UI/Widgets/Lab/CPNewPotionNotifWidget.h"
 
@@ -47,6 +48,15 @@ void ACPHUDBase::BeginPlay()
 	if(!IsValid(NotificationWidgetClass))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[CPHUDBase]NotificationWidgetClass가 유효하지 않습니다."));
+	}
+	
+	// 포션 효과 남은 시간 표시는 모든 맵 공통
+	if (UISettings)
+	{
+		if (TSubclassOf<UUserWidget> PotionEffectTimerClass = UISettings->PotionEffectTimerWidgetClass.LoadSynchronous())
+		{
+			CachedUIManager->PushWidget(PotionEffectTimerClass);
+		}
 	}
 	
 	if (UCPToolProgressSubsystem* ToolProgress = GI->GetSubsystem<UCPToolProgressSubsystem>())
@@ -156,6 +166,31 @@ void ACPHUDBase::HandlePotionCodexRegistered(const FCPItemInstance& Potion)
 	NotificationWidget->ShowNotification();
 }
 
+void ACPHUDBase::HandleCodexTagsDiscovered(const TArray<FGameplayTag>& NewTags)
+{
+	if (NewTags.IsEmpty() || !IsValid(NotificationWidgetClass)) return;
+
+	UCPCommonNotificationWidget* NotificationWidget = Cast<UCPCommonNotificationWidget>(CreateWidget(GetOwningPlayerController(), NotificationWidgetClass));
+	if (!IsValid(NotificationWidget)) return;
+
+	// 새 태그 이름을 한 줄로 묶어서 한 번만 알림
+	TArray<FText> TagNames;
+	TagNames.Reserve(NewTags.Num());
+	for (const FGameplayTag& Tag : NewTags)
+	{
+		TagNames.Add(FCPTagDefinitionLookup::GetDisplayName(Tag));
+	}
+
+	FFormatNamedArguments Args;
+	Args.Add(TEXT("Item"), FText::Join(FText::FromString(TEXT(", ")), TagNames));
+
+	const FText Message = FText::Format(
+		NSLOCTEXT("Notice", "TagsDiscovered", "{Item} 태그를 도감에 기록했어요"),
+		Args);
+	NotificationWidget->SetNotificationText(Message);
+	NotificationWidget->ShowNotification();
+}
+
 void ACPHUDBase::OnMainHUDWidgetCreated()
 {
 	UGameInstance* GI = GetGameInstance();
@@ -169,4 +204,5 @@ void ACPHUDBase::OnMainHUDWidgetCreated()
 	CodexSubsystem->OnForageableCodexRegistered.AddDynamic(this, &ACPHUDBase::HandleForageableCodexRegistered);
 	CodexSubsystem->OnNPCCodexRegistered.AddDynamic(this, &ACPHUDBase::HandleNPCCodexRegistered);
 	CodexSubsystem->OnPotionCodexRegistered.AddUniqueDynamic(this, &ACPHUDBase::HandlePotionCodexRegistered);
+	CodexSubsystem->OnCodexTagsDiscovered.AddUniqueDynamic(this, &ACPHUDBase::HandleCodexTagsDiscovered);
 }

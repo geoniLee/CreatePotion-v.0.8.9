@@ -60,7 +60,24 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Lab|Interaction")
 	bool GetExpectedPotionFromSlots(UCPItemContainerComponent* SlotContainer, FCPItemInstance& OutPotion, int32& OutCount);
 
+	// 슬롯 재료 + 인벤토리 보유량으로 만들 수 있는 최대 제작 배수 (1 이상, MaxCraftCount 제한). 슬롯이 비면 0
+	UFUNCTION(BlueprintPure, Category = "Lab|Interaction")
+	int32 GetMaxCraftCount(const UCPItemContainerComponent* SlotContainer, const UCPItemContainerComponent* Inventory) const;
+
+	// CraftCount배로 제작. 추가 재료 (CraftCount-1)개씩을 Inventory에서 차감 (BP 호출)
+	UFUNCTION(BlueprintCallable, Category = "Lab|Interaction")
+	bool CreatePotionBatchFromSlots(UCPItemContainerComponent* SlotContainer, UCPItemContainerComponent* Inventory, int32 CraftCount);
+
 private:
+	// CreatePotion 본체. CraftMultiplier배만큼 포션 생성
+	bool CreatePotionInternal(int32 CraftMultiplier);
+
+	// CreatePotionFromSlots 본체. CraftMultiplier배만큼 포션 생성
+	bool CreatePotionFromSlotsInternal(UCPItemContainerComponent* SlotContainer, int32 CraftMultiplier);
+
+	// 슬롯 재료별 1배치 필요 개수 (ItemID → 개수)
+	TMap<FName, int32> GetSlotIngredientNeeds(const UCPItemContainerComponent* SlotContainer) const;
+
 	// 현재 가마솥이 해당 재료를 받을 수 있는지 검사
 	bool CanAcceptProp(const ACPAlchemyProp* Prop) const;
 
@@ -136,6 +153,10 @@ private:
 	// 포션 생성 이펙트 재생 후 실제 포션이 나오기까지의 지연 시간(초). 0이면 즉시 생성
 	UPROPERTY(EditAnywhere, Category = "Lab|Potion", meta = (ClampMin = "0.0"))
 	float PotionSpawnDelay = 1.0f;
+
+	// 한 번에 제작할 수 있는 최대 배수
+	UPROPERTY(EditAnywhere, Category = "Lab|Potion", meta = (ClampMin = "1"))
+	int32 MaxCraftCount = 10;
 
 	UPROPERTY()
 	TObjectPtr<UPrimitiveComponent> BoundIngredientTrigger;
