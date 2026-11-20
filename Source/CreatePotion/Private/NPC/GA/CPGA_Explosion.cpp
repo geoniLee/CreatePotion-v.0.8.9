@@ -1,5 +1,6 @@
 ﻿#include "NPC/GA/CPGA_Explosion.h"
 #include "NPC/CPBaseNPC.h"
+#include "Items/Potion/CPExplosionCore.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "AbilitySystemComponent.h"
 #include "PhysicsEngine/BodyInstance.h"
@@ -7,44 +8,6 @@
 
 namespace
 {
-	struct FSharedCueSlot
-	{
-		TWeakObjectPtr<const UWorld> World;
-		FVector Location = FVector::ZeroVector;
-		double Time = -1000.0;
-	};
-
-
-	FSharedCueSlot GatherSlot;
-	FSharedCueSlot ExplodeSlot;
-
-	bool TryClaimSharedCue(const UWorld* World, const FVector& Loc, FSharedCueSlot& Slot)
-	{
-		const double Now = World->GetTimeSeconds();
-		if (Slot.World.Get() == World
-			&& Now - Slot.Time < 0.3
-			&& FVector::DistSquared(Loc, Slot.Location) < 1.0)
-		{
-			return false;
-		}
-
-		Slot.World = World;
-		Slot.Time = Now;
-		Slot.Location = Loc;
-		return true;
-	}
-
-	void ExecuteSharedCue(UAbilitySystemComponent* ASC, const UWorld* World, const FGameplayTag& Tag,
-		const FVector& Center, float Radius, FSharedCueSlot& Slot)
-	{
-		if (!ASC || !World || !Tag.IsValid() || !TryClaimSharedCue(World, Center, Slot)) return;
-
-		FGameplayCueParameters Params;
-		Params.Location = Center;
-		Params.RawMagnitude = Radius;
-		ASC->ExecuteGameplayCue(Tag, Params);
-	}
-
 	bool IsSimulatingBody(const FBodyInstance* Body)
 	{
 		return Body && Body->bSimulatePhysics && Body->IsValidBodyInstance();
@@ -127,6 +90,12 @@ void UCPGA_Explosion::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
 		return;
 	}
 
+	// 이펙트와 같은 시각에 움직이도록 시간과 중심 높이를 폭발 진행 액터에서 받아 온다.
+	const ACPExplosionCore* ExplosionCore = ACPExplosionCore::ResolveFromEvent(TriggerEventData);
+	PullDelay = ExplosionCore->GetPullDelay();
+	PullDuration = ExplosionCore->GetPullDuration();
+	CenterZOffset = ExplosionCore->GetCenterZOffset();
+
 	Center = Hit.ImpactPoint + FVector(0.0f, 0.0f, CenterZOffset);
 
 	CoreBodyIndex = INDEX_NONE;
@@ -165,8 +134,6 @@ void UCPGA_Explosion::StartPull()
 		ForceEndAbility();
 		return;
 	}
-
-	ExecuteSharedCue(GetAbilitySystemComponentFromActorInfo(), World, GatherCueTag, Center, OrbitRadius, GatherSlot);
 
 	PullStartTime = LastTickTime = World->GetTimeSeconds();
 	World->GetTimerManager().SetTimer(PullTimerHandle, this, &UCPGA_Explosion::TickPull, 0.016f, true);
@@ -265,8 +232,6 @@ void UCPGA_Explosion::Explode(USkeletalMeshComponent* Mesh)
 
 	FTimerManager& TM = World->GetTimerManager();
 	TM.ClearTimer(PullTimerHandle);
-
-	ExecuteSharedCue(GetAbilitySystemComponentFromActorInfo(), World, ExplodeCueTag, Center, OrbitRadius, ExplodeSlot);
 
 	FVector Dir = (GetCorePosition(Mesh) - Center).GetSafeNormal();
 	if (Dir.IsNearlyZero())
