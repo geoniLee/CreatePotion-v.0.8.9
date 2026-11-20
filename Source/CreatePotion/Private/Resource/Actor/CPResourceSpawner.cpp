@@ -7,6 +7,7 @@
 #include "GameInstance/Subsystem/CPTimeSubsystem.h"
 #include "Resource/System/CPObjectPoolSubsystem.h"
 #include "Field/Actor/CPRockVineActor.h"
+#include "Field/Actor/CPResourceProtectorActor.h"
 #include "Kismet/GameplayStatics.h"
 #include "Resource/Harvest/CPHarvestProfile.h"
 
@@ -264,7 +265,23 @@ void ACPResourceSpawner::SpawnSlot(int32 SlotIndex)
         return;
     }
 	
-    if (bProtected && !bVineCleared)
+    ACPResourceProtectorActor* Protector = nullptr;
+
+    // 항목에 보호 액터가 지정돼 있으면 덩굴 대신 그것을 쓴다.
+    if (bProtected && !bVineCleared && Entry->ProtectorClass)
+    {
+        AActor* AcquiredProtector = Pool->AcquireActor(Entry->ProtectorClass, Transform);
+        Protector = Cast<ACPResourceProtectorActor>(AcquiredProtector);
+
+        if (!Protector)
+        {
+            if (AcquiredProtector) Pool->ReleaseActor(AcquiredProtector);
+            Pool->ReleaseActor(Resource);
+
+            return;
+        }
+    }
+    else if (bProtected && !bVineCleared)
     {
         AActor* AcquiredVine = Pool->AcquireActor(VineActorClass, Transform);
         ACPRockVineActor* Vine = Cast<ACPRockVineActor>(AcquiredVine);
@@ -281,6 +298,12 @@ void ACPResourceSpawner::SpawnSlot(int32 SlotIndex)
     }
 	
     Resource->InitializeResource(Key, Definition, static_cast<int32>(FinalMultiplier), SelectedProfile, bProtected);
+
+    // 채집물의 메시가 정해진 뒤에 보호 액터가 채집물의 겉모습을 바꾼다.
+    if (Protector)
+    {
+        Protector->InitializeProtector(Key, Resource);
+    }
 }
 
 const FCPResourceSpawnEntry* ACPResourceSpawner::SelectResource(int32 SlotIndex, int32 Generation) const

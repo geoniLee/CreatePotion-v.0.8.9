@@ -26,18 +26,13 @@ public:
 
 protected:
 	// NPC Explosion BP와 같은 흡입·방출 설정
-	UPROPERTY(EditDefaultsOnly, Category = "Explosion|Pull", meta = (ClampMin = "0"))
-	float PullDelay = 0.5f;
-	UPROPERTY(EditDefaultsOnly, Category = "Explosion|Pull")
-	float CenterZOffset = 100.0f;
+	// 흡입 대기·흡입 시간·중심 높이는 ACPExplosionCore가 갖고, 발동할 때 받아 온다.
 	UPROPERTY(EditDefaultsOnly, Category = "Explosion|Pull", meta = (ClampMin = "0"))
 	float OrbitRadius = 150.0f;
 	UPROPERTY(EditDefaultsOnly, Category = "Explosion|Pull", meta = (ClampMin = "0", ClampMax = "0.5"))
 	float OrbitRadiusJitter = 0.2f;
 	UPROPERTY(EditDefaultsOnly, Category = "Explosion|Pull")
 	float OrbitSpeedDegPerSec = 1000.0f;
-	UPROPERTY(EditDefaultsOnly, Category = "Explosion|Pull", meta = (ClampMin = "0.05"))
-	float PullDuration = 2.3f;
 	UPROPERTY(EditDefaultsOnly, Category = "Explosion|Pull", meta = (ClampMin = "0"))
 	float PullStiffness = 12.0f;
 	UPROPERTY(EditDefaultsOnly, Category = "Explosion|Pull", meta = (ClampMin = "0"))
@@ -69,10 +64,6 @@ protected:
 	// 폭발 순간 한 번만 Player 체력에서 차감할 값
 	UPROPERTY(EditDefaultsOnly, Category = "Explosion|Damage", meta = (ClampMin = "0"))
 	float PlayerDamage = 2.0f;
-	UPROPERTY(EditDefaultsOnly, Category = "Explosion|Cue")
-	FGameplayTag GatherCueTag;
-	UPROPERTY(EditDefaultsOnly, Category = "Explosion|Cue")
-	FGameplayTag ExplodeCueTag;
 	UPROPERTY(EditDefaultsOnly, Category = "Audio|Potion")
 	TObjectPtr<USoundBase> StartSFX;
 	UPROPERTY(EditDefaultsOnly, Category = "Audio|Potion")
@@ -125,6 +116,10 @@ private:
 	float StartRadius = 0.0f;
 	float ActualOrbitRadius = 0.0f;
 	float TurbulenceElapsed = 0.0f;
+	// 발동할 때 ACPExplosionCore에서 받아 온 흡입 대기·흡입 시간·중심 높이
+	float PullDelay = 0.0f;
+	float PullDuration = 0.0f;
+	float CenterZOffset = 0.0f;
 	FDelegateHandle DyingHandle;
 	FTimerHandle ReactionTimer;
 };
