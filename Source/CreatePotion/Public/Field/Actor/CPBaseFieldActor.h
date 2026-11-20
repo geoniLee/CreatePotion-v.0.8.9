@@ -54,6 +54,9 @@ public:
 	
 	virtual bool ExecutePotionReaction(const FGameplayTag& EventTag, AActor* InstigatorActor = nullptr);
 
+	// 충돌 위치가 필요한 반응의 진입점. 기본 구현은 위치를 쓰지 않고 ExecutePotionReaction을 부른다.
+	virtual bool ExecutePotionReactionAt(const FGameplayTag& EventTag, AActor* InstigatorActor, const FVector& ImpactPoint);
+
 protected:
 	virtual void BeginPlay() override;
 	
