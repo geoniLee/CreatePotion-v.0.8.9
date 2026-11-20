@@ -1,6 +1,7 @@
 #include "Field/Actor/CPFieldDoorActor.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Field/Actor/CPFieldToggleActor.h"
 #include "GameFramework/Character.h"
@@ -14,13 +15,15 @@ namespace
 
 ACPFieldDoorActor::ACPFieldDoorActor()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
 
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(Root);
 
 	DoorMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("DoorMesh"));
 	DoorMesh->SetupAttachment(Root);
+	DoorMesh->SetMobility(EComponentMobility::Movable);
 
 	InsideTrigger = CreateDefaultSubobject<UBoxComponent>(TEXT("InsideTrigger"));
 	InsideTrigger->SetupAttachment(Root);
@@ -36,11 +39,46 @@ ACPFieldDoorActor::ACPFieldDoorActor()
 	InsideTrigger->SetCanEverAffectNavigation(false);
 }
 
+void ACPFieldDoorActor::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	const float Step = SwingDuration > KINDA_SMALL_NUMBER ? DeltaSeconds / SwingDuration : 1.f;
+
+	OpenAlpha = FMath::Clamp(OpenAlpha + (bDoorOpen ? Step : -Step), 0.f, 1.f);
+
+	ApplySwing(OpenAlpha);
+
+	const bool bFinished = bDoorOpen ? OpenAlpha >= 1.f : OpenAlpha <= 0.f;
+	if (!bFinished) return;
+
+	SetActorTickEnabled(false);
+
+	if (!bDoorOpen)
+	{
+		FinishClosing();
+	}
+}
+
 void ACPFieldDoorActor::BeginPlay()
 {
 	Super::BeginPlay();
 
 	ClosedCollision = DoorMesh->GetCollisionEnabled();
+	ClosedRelativeLocation = DoorMesh->GetRelativeLocation();
+	ClosedRelativeRotation = DoorMesh->GetRelativeRotation().Quaternion();
+	ClosedDoorwayBounds = DoorMesh->Bounds.GetBox();
+
+	// 경첩은 문 메시의 -Y쪽 끝, 바닥 높이에 둔다. 메시가 없으면 제자리에서 돈다.
+	HingeLocation = ClosedRelativeLocation;
+
+	if (const UStaticMesh* Mesh = DoorMesh->GetStaticMesh())
+	{
+		const FBox MeshBox = Mesh->GetBoundingBox();
+		const FVector HingeInMesh(MeshBox.GetCenter().X, MeshBox.Min.Y, MeshBox.Min.Z);
+
+		HingeLocation = DoorMesh->GetRelativeTransform().TransformPosition(HingeInMesh);
+	}
 
 	for (ACPFieldToggleActor* Switch : Switches)
 	{
@@ -138,10 +176,43 @@ void ACPFieldDoorActor::SetDoorOpen(bool bNewOpen)
 
 	bDoorOpen = bNewOpen;
 
-	DoorMesh->SetCollisionEnabled(bNewOpen ? ECollisionEnabled::NoCollision : ClosedCollision);
-	DoorMesh->SetVisibility(!bNewOpen, true);
+	// 움직이는 동안과 열려 있는 동안은 막지 않는다. 다시 막는 것은 다 닫힌 뒤 FinishClosing에서 한다.
+	if (bNewOpen)
+	{
+		DoorMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+
+	SetActorTickEnabled(true);
 
 	OnDoorOpenChanged(bNewOpen);
+}
+
+void ACPFieldDoorActor::FinishClosing()
+{
+	// 닫히는 사이 캐릭터가 문 자리에 들어왔으면 끼지 않게 도로 열고 잠시 뒤 다시 닫는다.
+	if (IsPawnInDoorway())
+	{
+		SetDoorOpen(true);
+
+		GetWorldTimerManager().SetTimer(
+			CloseTimerHandle, this, &ACPFieldDoorActor::TryCloseDoor, DoorwayRetrySeconds, false);
+
+		return;
+	}
+
+	DoorMesh->SetCollisionEnabled(ClosedCollision);
+}
+
+void ACPFieldDoorActor::ApplySwing(float Alpha)
+{
+	// 시작과 끝이 부드럽게 이어지는 보간
+	const float SmoothAlpha = Alpha * Alpha * (3.f - 2.f * Alpha);
+	const FQuat Swing(FVector::UpVector, FMath::DegreesToRadians(OpenYaw * SmoothAlpha));
+
+	// 경첩을 중심으로 닫힌 자리를 돌린 위치와 회전을 구한다.
+	const FVector NewLocation = HingeLocation + Swing.RotateVector(ClosedRelativeLocation - HingeLocation);
+
+	DoorMesh->SetRelativeLocationAndRotation(NewLocation, Swing * ClosedRelativeRotation);
 }
 
 bool ACPFieldDoorActor::AreAllSwitchesActive() const
@@ -185,11 +256,12 @@ bool ACPFieldDoorActor::IsPawnInDoorway() const
 	const UWorld* World = GetWorld();
 	if (!World) return false;
 
-	const FBox DoorBounds = DoorMesh->Bounds.GetBox();
+	// 문 메시는 열리면 자리를 옮기므로, 시작할 때 기억해 둔 닫힌 자리로 검사한다.
+	if (!ClosedDoorwayBounds.IsValid) return false;
 
 	return World->OverlapAnyTestByObjectType(
-		DoorBounds.GetCenter(),
+		ClosedDoorwayBounds.GetCenter(),
 		FQuat::Identity,
 		FCollisionObjectQueryParams(ECC_Pawn),
-		FCollisionShape::MakeBox(DoorBounds.GetExtent()));
+		FCollisionShape::MakeBox(ClosedDoorwayBounds.GetExtent()));
 }
