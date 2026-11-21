@@ -4,12 +4,16 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "GameplayTagContainer.h"
 #include "CPHUDBase.generated.h"
 
 class UCPUIManagerSubsystem;
 class UCPCommonNotificationWidget;
 class UCPForageableItemData;
 class UCPNPCDataAsset;
+class UCPNewPotionNotifWidget;
+struct FCPItemInstance;
+enum class ECPHarvestTool : uint8;
 /**
  * 모든 맵에서 공통적으로 적용하는 UI용 HUD
  */
@@ -20,6 +24,10 @@ class CREATEPOTION_API ACPHUDBase : public AHUD
 	
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	
+	// 도구 해금 알림의 구독 핸들
+	FDelegateHandle ToolUnlockedHandle;
 	
 	// 캐싱된 UIManager
 	UPROPERTY()
@@ -37,6 +45,19 @@ public:
 	
 	UFUNCTION()
 	void HandleNPCCodexRegistered(UCPNPCDataAsset* NPCData);
+
+	UFUNCTION()
+	void HandleNewPotionPickedUp(const FCPItemInstance& Potion);
+
+	UFUNCTION()
+	void HandlePotionCodexRegistered(const FCPItemInstance& Potion);
+
+	// 새로 발견한 태그를 도감 알림으로 표시
+	UFUNCTION()
+	void HandleCodexTagsDiscovered(const TArray<FGameplayTag>& NewTags);
+	
+	// 도구 해금
+	void HandleToolUnlocked(ECPHarvestTool Tool);
 	
 protected:
 	// 필요한 추가 위젯 켜기
@@ -52,5 +73,9 @@ protected:
 	
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UCPCommonNotificationWidget> NotificationWidgetClass;
+
+	// 처음 제작한 포션을 처음 집었을 때 표시할 팝업
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UCPNewPotionNotifWidget> NewPotionNotifWidgetClass;
 #pragma endregion
 };

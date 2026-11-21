@@ -9,11 +9,6 @@ UCPItemContainerComponent::UCPItemContainerComponent()
 	PrimaryComponentTick.bCanEverTick = false;
 }
 
-void UCPItemContainerComponent::BeginPlay()
-{
-	Super::BeginPlay();
-}
-
 int32 UCPItemContainerComponent::TryGetItemFromData(UCPForageableItemData* InItemData, int32 Count)
 {
     FCPItemInstance Instance;
@@ -23,30 +18,26 @@ int32 UCPItemContainerComponent::TryGetItemFromData(UCPForageableItemData* InIte
 
 int32 UCPItemContainerComponent::TryGetItemFromInstance(const FCPItemInstance& InInstance, int32 Count)
 {
-    if (!InInstance.SourceItemData || Count <= 0)
+    if (!InInstance.SourceItemData || Count <= 0) return Count;
+
+    if (!CanAcceptInstance(InInstance))
     {
-        UE_LOG(LogContainer, Warning, TEXT("TryGetItem 실패: 아이템 데이터가 없거나 수량이 0 이하입니다."));
+        UE_LOG(LogContainer, Log, TEXT("TryGetItem 거부: [%s]는 이 컨테이너에 넣을 수 없습니다."),
+            *InInstance.SourceItemData->DisplayName.ToString());
         return Count;
     }
 
     // 이미 기존 아이템이 존재하는지 확인 후, 존재한다면 Stack
-    for (FContainerItem& Item : ContainerItems)
-    {
-        if (AreInstancesStackable(Item.Instance, InInstance) && Item.Stacked < MaxStack)
-        {
+    for (FContainerItem& Item : ContainerItems){
+        if (AreInstancesStackable(Item.Instance, InInstance) && Item.Stacked < MaxStack){
             int32 SpaceLeft = MaxStack - Item.Stacked;
             int32 AmountToAdd = FMath::Min(Count, SpaceLeft);
-            int32 OldStacked = Item.Stacked;
 
             Item.Stacked += AmountToAdd;
             Count -= AmountToAdd;
 
-            UE_LOG(LogContainer, Log, TEXT("아이템 겹치기: [%s] GridIndex [%d]에 %d개 추가 (%d -> %d)"),
-                *InInstance.SourceItemData->DisplayName.ToString(),
-                Item.GridIndex, AmountToAdd, OldStacked, Item.Stacked);
-
-            if (Count <= 0) // 남은 수량이 없으면 = 완벽하게 다 Stack되었으면
-            {
+            // 남은 수량이 없으면 = 완벽하게 다 Stack되었으면
+            if (Count <= 0){
                 OnContainerUpdated.Broadcast(); // 컨테이너 UI 업데이트
                 return 0;
             }
@@ -54,45 +45,31 @@ int32 UCPItemContainerComponent::TryGetItemFromInstance(const FCPItemInstance& I
     }
 
     // 남은 수량이 있다면 새로운 칸에 분할해서 넣기
-    while (Count > 0)
-    {
+    while (Count > 0){
         int32 AmountToAdd = FMath::Min(Count, MaxStack);
         int32 FoundIndex = -1;
         bool bHasSpace = false;
-        bool bIsRotated = false;
 
         // 컨테이너 타입에 따라 빈 공간을 찾는 방식을 다르게 적용
-        if (ContainerType == EContainerType::Grid2D)
-        {
-            FoundIndex = FindGridSpace(InInstance.SourceItemData, bIsRotated);
+        if (ContainerType == EContainerType::Grid2D){
+            FoundIndex = FindGridSpace(InInstance.SourceItemData);
             bHasSpace = (FoundIndex != -1);     // FoundIndex가 -1이 아니면 자리를 찾은 것
         }
-        else if (ContainerType == EContainerType::Slot1D)
-        {
+        else if (ContainerType == EContainerType::Slot1D){
             bHasSpace = FindSlotSpace(FoundIndex);
         }
 
         // 공간이 충분하면 아이템을 컨테이너에 넣기
-        if (bHasSpace)
-        {
+        if (bHasSpace){
             FContainerItem NewItem;
             NewItem.Instance = InInstance;
             NewItem.Stacked = AmountToAdd;
             NewItem.GridIndex = FoundIndex;
-            NewItem.bIsRotated = bIsRotated;
 
             ContainerItems.Add(NewItem);
             Count -= AmountToAdd;
-
-            UE_LOG(LogContainer, Log, TEXT("새 아이템 획득 성공! [%s] GridIndex [%d]에 %d개 위치함 (회전: %d)"),
-                *InInstance.SourceItemData->DisplayName.ToString(), FoundIndex, AmountToAdd, bIsRotated);
         }
-        else
-        {
-            UE_LOG(LogContainer, Warning, TEXT("컨테이너 공간 부족으로 인해 [%s] 남은 %d개를 반환"),
-                *InInstance.SourceItemData->DisplayName.ToString(), Count);
-            break;
-        }
+        else break;
     }
     // UI 업데이트 Broadcast
     OnContainerUpdated.Broadcast();
@@ -143,6 +120,70 @@ bool UCPItemContainerComponent::IsGridSpaceEnough(int32 TargetIndex, int32 ItemW
     return true;
 }
 
+bool UCPItemContainerComponent::CanStoreItem(const FCPItemInstance& InInstance)
+{
+    for (const FContainerItem& Item : ContainerItems){
+        if (!AreInstancesStackable(Item.Instance, InInstance)) continue;
+        if (Item.Stacked >= MaxStack) continue;
+        return true;
+    }
+    
+    if (ContainerType == EContainerType::Grid2D){
+        return FindGridSpace(InInstance.SourceItemData) != INDEX_NONE;
+    }
+    else if (ContainerType == EContainerType::Slot1D){
+        int32 FoundIndex = INDEX_NONE;
+        return FindSlotSpace(FoundIndex);
+    }
+    return false;
+}
+
+void UCPItemContainerComponent::InitializeContainer(const UCPItemContainerComponent& Source)
+{
+    ContainerType = Source.ContainerType;
+    Columns = Source.Columns;
+    Rows = Source.Rows;
+    MaxSlots = Source.MaxSlots;
+    MaxStack = Source.MaxStack;
+    ContainerItems = Source.ContainerItems;
+}
+
+void UCPItemContainerComponent::AddContainerItem(const FContainerItem& InItem)
+{
+    ContainerItems.Add(InItem);
+    OnContainerUpdated.Broadcast();
+}
+
+void UCPItemContainerComponent::ReplaceContainerItems(TArray<FContainerItem> InItems)
+{
+    ContainerItems = MoveTemp(InItems);
+    OnContainerUpdated.Broadcast();
+}
+
+void UCPItemContainerComponent::MoveContainerItemsFrom(UCPItemContainerComponent& Source)
+{
+    ContainerItems = MoveTemp(Source.ContainerItems);
+    OnContainerUpdated.Broadcast();
+}
+
+void UCPItemContainerComponent::ClearContainerItems()
+{
+    ContainerItems.Empty();
+    OnContainerUpdated.Broadcast();
+}
+
+void UCPItemContainerComponent::ResetContainerItems()
+{
+    ContainerItems.Reset();
+    OnContainerUpdated.Broadcast();
+}
+
+void UCPItemContainerComponent::SetContainerItemStack(int32 ArrayIndex, int32 NewStack)
+{
+    ContainerItems[ArrayIndex].Stacked = NewStack;
+    OnContainerUpdated.Broadcast();
+}
+
 int32 UCPItemContainerComponent::FindItemArrayIndexCoveringGridIndex(int32 QueryIndex) const
 {
     if (QueryIndex < 0 || ContainerType != EContainerType::Grid2D)
@@ -175,45 +216,49 @@ int32 UCPItemContainerComponent::FindItemArrayIndexCoveringGridIndex(int32 Query
     return INDEX_NONE;
 }
 
-int32 UCPItemContainerComponent::FindGridSpace(UCPForageableItemData* ItemData, bool& bOutIsRotated)
+int32 UCPItemContainerComponent::FindGridSpace(UCPForageableItemData* ItemData)
 {
-    if (!ItemData)
-    {
-        return -1;
-    }
+    if (!ItemData) return INDEX_NONE;
 
     int32 ItemW = ItemData->ContainerSizeX;
     int32 ItemH = ItemData->ContainerSizeY;
     int32 TotalSlots = Columns * Rows;
 
     // 정방향으로 가방 맨 앞부터 끝까지 빈 곳이 있나 찾기
-    for (int32 i = 0; i < TotalSlots; ++i)
+    for (int32 i = 0; i < TotalSlots; ++i){
+        if (IsGridSpaceEnough(i, ItemW, ItemH)) return i;
+    }
+
+    return INDEX_NONE; // Grid Index가 -1이면 자리가 없는 경우 = 임시 인벤토리로
+}
+
+bool UCPItemContainerComponent::SetMaxSlots(int32 NewMaxSlots)
+{
+    if (ContainerType != EContainerType::Slot1D)
     {
-        bool bIsGridEnough = IsGridSpaceEnough(i, ItemW, ItemH);
-        if (bIsGridEnough)
+        return false;
+    }
+
+    NewMaxSlots = FMath::Clamp(NewMaxSlots, FMath::Max(1, MinSlotLimit), FMath::Max(MinSlotLimit, MaxSlotLimit));
+
+    // 한계에 도달해서 변화가 없으면 false (디버그 PrintString / 구매 UI에서 실패 처리용)
+    if (NewMaxSlots == MaxSlots)
+    {
+        return false;
+    }
+
+    // 줄어드는 칸에 아이템이 남아 있으면 거부 (아이템 유실 방지)
+    for (const FContainerItem& Item : ContainerItems)
+    {
+        if (Item.Instance.SourceItemData && Item.GridIndex >= NewMaxSlots)
         {
-            bOutIsRotated = false;
-            return i; // Grid Index를 반환하여 해당 Index에 아이템을 배치하라고 Return
+            return false;
         }
     }
 
-    // 만약 정방향 자리가 없고 가로/세로 길이가 다른 아이템이라면
-    if (ItemW != ItemH)
-    {
-        for (int32 i = 0; i < TotalSlots; ++i)
-        {
-            // ItemW와 ItemH의 자리를 바꿔서(회전해서) 검사
-            if (IsGridSpaceEnough(i, ItemH, ItemW))
-            {
-                bOutIsRotated = true; // 회전해서 넣어야 한다고 회전값을 true로 변경
-                return i; // Grid Index를 반환하여 해당 Index에 아이템을 배치하라고 Return
-            }
-        }
-    }
-
-    // 모든 공간을 찾았는데도 자리가 없으면 실패
-    bOutIsRotated = false;
-    return -1; // Grid Index가 -1이면 자리가 없는 경우 = 임시 인벤토리로
+    MaxSlots = NewMaxSlots;
+    OnContainerLayoutChanged.Broadcast();
+    return true;
 }
 
 bool UCPItemContainerComponent::FindSlotSpace(int32& OutGridIndex)
@@ -273,7 +318,7 @@ bool UCPItemContainerComponent::RemoveItemFromContainer(int32 TargetGridIndex, i
 
 bool UCPItemContainerComponent::CanPlaceItemAt(const FContainerItem& Item, int32 TargetIndex) const
 {
-    if (TargetIndex < 0 || !Item.Instance.IsValid())
+    if (TargetIndex < 0 || !Item.Instance.IsValid() || !CanAcceptInstance(Item.Instance))
     {
         return false;
     }
@@ -366,35 +411,28 @@ bool UCPItemContainerComponent::PopItemFromContainer(int32 TargetGridIndex, FCon
 bool UCPItemContainerComponent::AutoInsertItemToTargetContainer(int32 SourceGridIndex, UCPItemContainerComponent* TargetContainer)
 {
     // 옮기려는 컨테이너가 유효하지 않거나 자기 자신에게 옮기는 시도라면 무시
-    if (!TargetContainer || TargetContainer == this)
-    {
-        UE_LOG(LogContainer, Log, TEXT("대상 컨테이너가 유효하지 않습니다."))
-        return false;
-    }
+    if (!TargetContainer || TargetContainer == this) return false;
 
     // 옮길 아이템 찾기
     FContainerItem* ItemToMove = nullptr;
-    for (FContainerItem& Item : ContainerItems)
-    {
-        if (Item.GridIndex == SourceGridIndex)
-        {
+    for (FContainerItem& Item : ContainerItems){
+        if (Item.GridIndex == SourceGridIndex){
             ItemToMove = &Item;
             break;
         }
     }
 
     // 아이템이 없거나 데이터가 비어있으면 실패
-    if (!ItemToMove || !ItemToMove->Instance.SourceItemData)
-    {
-        return false;
-    }
+    if (!ItemToMove || !ItemToMove->Instance.SourceItemData) return false;
 
     // 안전하게 데이터 복사해두기 (배열이 수정될 수 있으므로)
-    UCPForageableItemData* DataAsset = ItemToMove->Instance.SourceItemData;
+    // Instance 전체를 복사해야 CurrentEffects(포션 효과), bIsSeed가 유지됨
+    const FCPItemInstance InstanceCopy = ItemToMove->Instance;
+    UCPForageableItemData* DataAsset = InstanceCopy.SourceItemData;
     int32 OriginalCount = ItemToMove->Stacked;
 
     // 대상(Target) 컨테이너에 아이템 밀어 넣기
-    int32 LeftoverCount = TargetContainer->TryGetItemFromData(DataAsset, OriginalCount);
+    int32 LeftoverCount = TargetContainer->TryGetItemFromInstance(InstanceCopy, OriginalCount);
     int32 TransferredCount = OriginalCount - LeftoverCount;
 
     // 1개 이상이 성공적으로 넘어갔다면 갯수 차감
@@ -435,15 +473,27 @@ bool UCPItemContainerComponent::TryPlaceHoldingItem(UCPItemContainerComponent* H
             ? IsGridSpaceEnough(TargetIndex, ItemW, ItemH)
             : (TargetIndex < MaxSlots);
 
-        if (!bCanPlace)
+        if (!bCanPlace || !CanAcceptInstance(HeldItem.Instance))
         {
             return false;
         }
 
+        // MaxStack까지만 내려놓고 나머지는 손에 남김 (가마솥: 1칸에 1개)
+        const int32 AmountToPlace = FMath::Min(HeldItem.Stacked, MaxStack);
+        const int32 Remaining = HeldItem.Stacked - AmountToPlace;
+
         FContainerItem NewItem = HeldItem;
         NewItem.GridIndex = TargetIndex;
+        NewItem.Stacked = AmountToPlace;
         ContainerItems.Add(NewItem);
         OnContainerUpdated.Broadcast();
+
+        if (Remaining > 0)
+        {
+            HandContainer->ContainerItems[0].Stacked = Remaining;
+            HandContainer->OnContainerUpdated.Broadcast();
+            return false;
+        }
 
         HandContainer->ContainerItems.Empty();
         HandContainer->OnContainerUpdated.Broadcast();
@@ -479,6 +529,18 @@ bool UCPItemContainerComponent::TryPlaceHoldingItem(UCPItemContainerComponent* H
     // Case C : Swap
     else
     {
+        // 들고 있는 수량이 MaxStack을 넘으면 Swap 불가 (손에 두 종류를 들 수 없음)
+        if (HeldItem.Stacked > MaxStack)
+        {
+            return false;
+        }
+
+        // 빠질 기존 아이템(TargetIndex)을 제외하고 받을 수 있는지 검사 (예: 가마솥 중복 재료)
+        if (!CanAcceptInstance(HeldItem.Instance, ExistingItem.GridIndex))
+        {
+            return false;
+        }
+
         // 기존 아이템을 먼저 배열에서 완전히 제거
         ContainerItems.RemoveAt(TargetArrayIdx);
 
@@ -510,22 +572,12 @@ bool UCPItemContainerComponent::TryPlaceHoldingItem(UCPItemContainerComponent* H
 
 bool UCPItemContainerComponent::AreInstancesStackable(const FCPItemInstance& A, const FCPItemInstance& B)
 {
-    if (A.SourceItemData != B.SourceItemData)
-    {
-        return false;
-    }
+    if (A.SourceItemData != B.SourceItemData) return false;
 
-    if (A.CurrentEffects.Num() != B.CurrentEffects.Num())
-    {
-        return false;
-    }
+    if (A.CurrentEffects.Num() != B.CurrentEffects.Num()) return false;
 
-    for (const FGameplayTag& Tag : A.CurrentEffects)
-    {
-        if (!B.CurrentEffects.Contains(Tag))
-        {
-            return false;
-        }
+    for (const FGameplayTag& Tag : A.CurrentEffects){
+        if (!B.CurrentEffects.Contains(Tag)) return false;
     }
 
     // 모든 비교 후 동일하다면 Stack 가능하다고 true 리턴

@@ -14,4 +14,7 @@ class CREATEPOTION_API UCPDropContainerComponent : public UCPItemContainerCompon
 public:
 	UCPDropContainerComponent();
 
+	static void SpawnDroppedProp(UCPForageableItemData* ItemData, int32 Count, 
+		AActor* NearActor, const TArray<FGameplayTag>& EffectTags = TArray<FGameplayTag>());
+	
 };

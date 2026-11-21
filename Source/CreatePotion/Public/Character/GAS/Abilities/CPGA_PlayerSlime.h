@@ -74,6 +74,5 @@ private:
 	TWeakObjectPtr<ACharacter> CachedCharacter;
 	TWeakObjectPtr<UCPInteractionComponent> CachedInteraction;
 	TWeakObjectPtr<UCPHealthComponent> CachedHealth;
-	bool bOriginalInteractionBlocked = false;
 	FTimerHandle DurationTimerHandle;
 };

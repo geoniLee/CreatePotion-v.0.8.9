@@ -7,6 +7,7 @@
 #include "Types/CPContainerTypes.h"
 #include "CPShopPurchasePopupWidget.generated.h"
 
+class ACPPlayerController;
 class UImage;
 class UTextBlock;
 class UEditableTextBox;
@@ -51,7 +52,6 @@ private:
 	void OnCancelClicked();
 
 	void RefreshDisplay();
-	void ClosePopup();
 
 	UFUNCTION()
 	void OnPurchaseQuantityChanged(float NewValue);

@@ -4,7 +4,9 @@
 
 #include "Abilities/GameplayAbilityTypes.h"
 #include "Character/CPCarryComponent.h"
+#include "Components/CPInventoryComponent.h"
 #include "GameFramework/Actor.h"
+#include "GameInstance/Subsystem/CPCodexSubsystem.h"
 #include "Lab/Actor/CPThrowablePropBase.h"
 
 UGA_CPPickupProp::UGA_CPPickupProp()
@@ -32,22 +34,19 @@ void UGA_CPPickupProp::ActivateAbility(const FGameplayAbilitySpecHandle Handle, 
 {
     Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
 
-    if (!ActorInfo || !TriggerEventData)
-    {
+    if (!ActorInfo || !TriggerEventData){
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
         return;
     }
 
-    if (!TriggerEventData->EventTag.MatchesTagExact(GetPickupEventTag()))
-    {
+    if (!TriggerEventData->EventTag.MatchesTagExact(GetPickupEventTag())){
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
         return;
     }
 
     UCPCarryComponent* CarryComponent = FindCarryComponent(ActorInfo);
 
-    if (!IsValid(CarryComponent))
-    {
+    if (!IsValid(CarryComponent)){
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
         return;
     }
@@ -56,29 +55,42 @@ void UGA_CPPickupProp::ActivateAbility(const FGameplayAbilitySpecHandle Handle, 
     AActor* TargetActor = const_cast<AActor*>(TriggerEventData->Target.Get());
     ACPThrowablePropBase* TargetProp = Cast<ACPThrowablePropBase>(TargetActor);
 
-    if (!IsValid(TargetProp))
-    {
+    if (!IsValid(TargetProp)){
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
         return;
+    }
+    
+    const FCPItemInstance InventoryInstance = TargetProp->GetWorkingIngredient().MakeInventoryInstance();
+    
+    if (InventoryInstance.IsValid()){
+        AActor* AvatarActor = ActorInfo->AvatarActor.Get();
+        UCPInventoryComponent* Inventory = IsValid(AvatarActor)
+            ? AvatarActor->FindComponentByClass<UCPInventoryComponent>() : nullptr;
+        if (!Inventory){
+            EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+            return;
+        }
+        
+        if (!Inventory->CanStoreItem(InventoryInstance)){
+            EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+            return;
+        }
     }
     
     const bool bWasReplacing = CarryComponent->HasHeldProp() && CarryComponent->GetHeldProp() != TargetProp;
     const bool bPickupSucceeded = CarryComponent->ReplaceHeldProp(TargetProp);
 
-    if (!bPickupSucceeded)
-    {
+    if (!bPickupSucceeded){
         UE_LOG(LogTemp, Warning, TEXT("[PickupAbility] Prop 부착 실패: %s"), *GetNameSafe(TargetProp));
 
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
         return;
     }
 
-    if (bWasReplacing)
-    {
+    if (bWasReplacing){
         UE_LOG(LogTemp, Log, TEXT("[PickupAbility] Prop 교체 성공: %s"), *GetNameSafe(TargetProp));
     }
-    else
-    {
+    else{
         UE_LOG(LogTemp, Log, TEXT("[PickupAbility] Prop 부착 성공: %s"), *GetNameSafe(TargetProp));
     }
 

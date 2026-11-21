@@ -21,6 +21,7 @@ ACPThrowablePropBase::ACPThrowablePropBase()
 
     StaticMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
     SetRootComponent(StaticMeshComponent);
+    StaticMeshComponent->SetSimulatePhysics(true);
     
     InteractableComponent = CreateDefaultSubobject<UCPThrowableComponent>(TEXT("InteractableComponent"));
     InteractableComponent->SetupAttachment(StaticMeshComponent);
@@ -215,47 +216,8 @@ bool ACPThrowablePropBase::Throw(const FVector& Direction, float Speed)
 
     DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
     
-    float ReleaseDistance = 50.f;
-
-    if (const ACharacter* ThrowerCharacter = Cast<ACharacter>(LastThrower))
-    {
-        if (const UCapsuleComponent* Capsule = ThrowerCharacter->GetCapsuleComponent())
-        {
-            const float CapsuleRadius = Capsule->GetScaledCapsuleRadius();
-            const FVector PropExtent = StaticMeshComponent->Bounds.BoxExtent;
-            const float PropRadius = PropExtent.GetMax();
-            ReleaseDistance = CapsuleRadius + PropRadius + 5.f;
-        }
-    }
-
-    const FVector StartLocation = GetActorLocation();
-    const FVector DesiredLocation = StartLocation + ThrowDirection * ReleaseDistance;
-
-    FCollisionQueryParams QueryParams;
-    QueryParams.AddIgnoredActor(this);
-    QueryParams.AddIgnoredActor(LastThrower.Get());
-
-    FHitResult HitResult;
-
-    const FVector PropExtent = StaticMeshComponent->Bounds.BoxExtent;
-    const float SweepRadius = PropExtent.GetMax();
-    
-    const bool bBlocked = GetWorld()->SweepSingleByChannel(
-        HitResult,
-        StartLocation,
-        DesiredLocation,
-        FQuat::Identity,
-        ECC_Visibility,
-        FCollisionShape::MakeSphere(SweepRadius),
-        QueryParams
-    );
-
-    FVector ReleaseLocation = DesiredLocation;
-
-    if (bBlocked)
-    {
-        ReleaseLocation = HitResult.Location - ThrowDirection * 2.f;
-    }
+    FVector ReleaseLocation, InitialVelocity;
+    CalculateThrowLaunch(*LastThrower, ThrowDirection, Speed, ReleaseLocation, InitialVelocity);
 
     SetActorLocation(
         ReleaseLocation,
@@ -276,11 +238,6 @@ bool ACPThrowablePropBase::Throw(const FVector& Direction, float Speed)
     StaticMeshComponent->SetSimulatePhysics(true);
     StaticMeshComponent->WakeAllRigidBodies();
 
-    FVector ThrowerVelocity = LastThrower->GetVelocity();
-    ThrowerVelocity.Z = 0.f;
-
-    const FVector InitialVelocity = ThrowerVelocity + ThrowDirection * Speed;
-
     StaticMeshComponent->SetPhysicsLinearVelocity(InitialVelocity);
 
     SetPropState(ECPThrowablePropState::Thrown);
@@ -289,6 +246,56 @@ bool ACPThrowablePropBase::Throw(const FVector& Direction, float Speed)
     HandleThrowStarted(LastThrower);
 
     return true;
+}
+
+void ACPThrowablePropBase::CalculateThrowLaunch(const AActor& Thrower, const FVector& ThrowDirection, float Speed, FVector& OutLocation, FVector& OutVelocity) const
+{
+    float ReleaseDistance = 50.f;
+
+    if (const ACharacter* ThrowerCharacter = Cast<ACharacter>(&Thrower))
+    {
+        if (const UCapsuleComponent* Capsule = ThrowerCharacter->GetCapsuleComponent())
+        {
+            const float CapsuleRadius = Capsule->GetScaledCapsuleRadius();
+            const FVector PropExtent = StaticMeshComponent->Bounds.BoxExtent;
+            const float PropRadius = PropExtent.GetMax();
+            ReleaseDistance = CapsuleRadius + PropRadius + 5.f;
+        }
+    }
+
+    const FVector StartLocation = GetActorLocation();
+    const FVector DesiredLocation = StartLocation + ThrowDirection * ReleaseDistance;
+
+    FCollisionQueryParams QueryParams;
+    QueryParams.AddIgnoredActor(this);
+    QueryParams.AddIgnoredActor(&Thrower);
+
+    FHitResult HitResult;
+
+    const FVector PropExtent = StaticMeshComponent->Bounds.BoxExtent;
+    const float SweepRadius = PropExtent.GetMax();
+    
+    const bool bBlocked = GetWorld()->SweepSingleByChannel(
+        HitResult,
+        StartLocation,
+        DesiredLocation,
+        FQuat::Identity,
+        ECC_Visibility,
+        FCollisionShape::MakeSphere(SweepRadius),
+        QueryParams
+    );
+
+    OutLocation = DesiredLocation;
+
+    if (bBlocked)
+    {
+        OutLocation = HitResult.Location - ThrowDirection * 2.f;
+    }
+
+    FVector ThrowerVelocity = Thrower.GetVelocity();
+    ThrowerVelocity.Z = 0.f;
+
+    OutVelocity = ThrowerVelocity + ThrowDirection * Speed;
 }
 
 bool ACPThrowablePropBase::CanBePickedUp() const

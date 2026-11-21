@@ -63,6 +63,15 @@ public:
 	UPROPERTY()
 	bool bHasBackup = false;
 	
+	UPROPERTY(EditAnywhere, Category = "Container|UI")
+	float SlotSize = 75.0f;
+	
+	UPROPERTY(EditAnywhere, Category = "Container|UI")
+	float SlotPadding = 10.0f;
+	
+	UPROPERTY(EditAnywhere, Category = "Container|UI")
+	FLinearColor DefaultLiquidColor = FLinearColor::White;
+	
 private:
 	UPROPERTY()
 	FCPInventorySaveData LoadedSaveData;

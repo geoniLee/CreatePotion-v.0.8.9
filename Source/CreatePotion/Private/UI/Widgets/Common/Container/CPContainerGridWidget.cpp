@@ -2,17 +2,15 @@
 
 #include "UI/Widgets/Common/Container/CPContainerGridWidget.h"
 #include "Components/UniformGridPanel.h"
-#include "Components/UniformGridSlot.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/SizeBox.h"
 #include "Components/Overlay.h"
 
-#include "CreatePotion.h"   // 로그용 헤더
 #include "UI/Widgets/Common/Container/CPItemSlotWidget.h"
 #include "UI/Widgets/Common/Container/CPBlankGridSlotWidget.h"
 #include "Components/CPItemContainerComponent.h"
-#include "Settings/CPContainerSettings.h"
+#include "GameInstance/Subsystem/CPContainerSubsystem.h"
 
 void UCPContainerGridWidget::NativeConstruct()
 {
@@ -28,19 +26,16 @@ void UCPContainerGridWidget::NativeConstruct()
 
 void UCPContainerGridWidget::InitializeGrid(UCPItemContainerComponent* TargetContainer)
 {
-	if (!TargetContainer || !BackgroundSlotClass || !ItemGrid)
-	{
-		return;
-	}
+	if (!TargetContainer || !BackgroundSlotClass || !ItemGrid) return;
 
 	// UpdateGrid에서 Columns 값을 쓰기 위해 캐싱
 	CachedContainer = TargetContainer;
 
 	ItemGrid->ClearChildren();
 
-	const UCPContainerSettings* Settings = GetDefault<UCPContainerSettings>();
-	float SlotSize = Settings->SlotSize;
-	float SlotPadding = Settings->SlotPadding;
+	const UCPContainerSubsystem* ContainerSubsystem = GetDefault<UCPContainerSubsystem>();
+	float SlotSize = ContainerSubsystem->SlotSize;
+	float SlotPadding = ContainerSubsystem->SlotPadding;
 
 	ItemGrid->SetSlotPadding(FMargin(0.f, 0.f, SlotPadding, SlotPadding));
 
@@ -100,33 +95,22 @@ void UCPContainerGridWidget::InitializeGrid(UCPItemContainerComponent* TargetCon
 
 void UCPContainerGridWidget::UpdateGrid(const TArray<FContainerItem>& ContainerItems)
 {
-	if (!ItemWidgetClass || !ItemCanvas || !CachedContainer)
-	{
-		return;
-	}
+	if (!ItemWidgetClass || !ItemCanvas || !CachedContainer) return;
 
 	// 기존에 캔버스에 그려진 아이템 위젯들을 모두 지우기
 	ItemCanvas->ClearChildren();
 
-	for (const FContainerItem& Item : ContainerItems)
-	{
+	for (const FContainerItem& Item : ContainerItems){
 		// 데이터가 없는 빈 Grid는 무시, 반복문 바로 종료 후 다음 Grid로 이동
-		if (!Item.Instance.SourceItemData || Item.GridIndex < 0)
-		{
-			continue;
-		}
+		if (!Item.Instance.SourceItemData || Item.GridIndex < 0) continue;
 
 		// 새로운 아이템 위젯을 생성
 		UCPItemSlotWidget* NewItemWidget = CreateWidget<UCPItemSlotWidget>(this, ItemWidgetClass);
-		if (!NewItemWidget)
-		{
-			continue;
-		}
+		if (!NewItemWidget) continue;
 
 		// 캔버스 패널에 먼저 추가 (NativeConstruct가 실행되며 ClearSlot이 호출됨)
 		UCanvasPanelSlot* CanvasSlot = ItemCanvas->AddChildToCanvas(NewItemWidget);
-		if (CanvasSlot)
-		{
+		if (CanvasSlot){
 			float PosX = 0.0f;
 			float PosY = 0.0f;
 
@@ -134,16 +118,15 @@ void UCPContainerGridWidget::UpdateGrid(const TArray<FContainerItem>& ContainerI
 			int32 ItemW = Item.bIsRotated ? Item.Instance.SourceItemData->ContainerSizeY : Item.Instance.SourceItemData->ContainerSizeX;
 			int32 ItemH = Item.bIsRotated ? Item.Instance.SourceItemData->ContainerSizeX : Item.Instance.SourceItemData->ContainerSizeY;
 
-			const UCPContainerSettings* Settings = GetDefault<UCPContainerSettings>();
-			float SlotSize = Settings->SlotSize;
-			float SlotPadding = Settings->SlotPadding;
+			const UCPContainerSubsystem* ContainerSubsystem = GetDefault<UCPContainerSubsystem>();
+			float SlotSize = ContainerSubsystem->SlotSize;
+			float SlotPadding = ContainerSubsystem->SlotPadding;
 
 			float ItemSizeX = (ItemW * SlotSize) + FMath::Max(0, (ItemW - 1)) * SlotPadding;
 			float ItemSizeY = (ItemH * SlotSize) + FMath::Max(0, (ItemH - 1)) * SlotPadding;
 
 			// Slot1D의 경우
-			if (CachedContainer->ContainerType == EContainerType::Slot1D)
-			{
+			if (CachedContainer->ContainerType == EContainerType::Slot1D){
 				// 배경(BigSlot)의 물리적 크기
 				float BigSlotSizeX = (CachedContainer->SlotFitWidth * SlotSize) + FMath::Max(0, (CachedContainer->SlotFitWidth - 1)) * SlotPadding;
 				float BigSlotSizeY = (CachedContainer->SlotFitHeight * SlotSize) + FMath::Max(0, (CachedContainer->SlotFitHeight - 1)) * SlotPadding;
@@ -151,10 +134,19 @@ void UCPContainerGridWidget::UpdateGrid(const TArray<FContainerItem>& ContainerI
 				// 아이템이 슬롯보다 크면, 비율 유지한 채로 축소 (Fit)
 				float ScaleX = BigSlotSizeX / ItemSizeX;
 				float ScaleY = BigSlotSizeY / ItemSizeY;
-				float FitScale = FMath::Min(FMath::Min(ScaleX, ScaleY), 1.0f); // 1.0을 넘으면(원래 더 작으면) 확대는 안 함
+				if (bFillSlot1DCell)
+				{
+					// 칸 크기에 꽉 채움
+					ItemSizeX = BigSlotSizeX;
+					ItemSizeY = BigSlotSizeY;
+				}
+				else
+				{
+					float FitScale = FMath::Min(FMath::Min(ScaleX, ScaleY), 1.0f); // 1.0을 넘으면(원래 더 작으면) 확대는 안 함
 
-				ItemSizeX *= FitScale;
-				ItemSizeY *= FitScale;
+					ItemSizeX *= FitScale;
+					ItemSizeY *= FitScale;
+				}
 
 				// 다음 거대 슬롯으로 넘어갈 때의 간격
 				float BasePosX = Item.GridIndex * (BigSlotSizeX + SlotPadding);
@@ -164,8 +156,7 @@ void UCPContainerGridWidget::UpdateGrid(const TArray<FContainerItem>& ContainerI
 				PosX = BasePosX + ((BigSlotSizeX - ItemSizeX) / 2.0f);
 				PosY = BasePosY + ((BigSlotSizeY - ItemSizeY) / 2.0f);
 			}
-			else
-			{
+			else{
 				// 기존 Grid2D 로직
 				int32 Col = Item.GridIndex % CachedContainer->Columns;
 				int32 Row = Item.GridIndex / CachedContainer->Columns;

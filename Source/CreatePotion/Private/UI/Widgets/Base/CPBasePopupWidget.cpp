@@ -13,6 +13,7 @@ void UCPBasePopupWidget::RequestClose()
 	
 	if (UCPUIManagerSubsystem* UIManager = GetGameInstance()->GetSubsystem<UCPUIManagerSubsystem>())
 	{
+		OnClosed.Broadcast();
 		UIManager->CloseWidget(this);
 	}
 }

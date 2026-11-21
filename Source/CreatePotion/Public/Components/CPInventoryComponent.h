@@ -6,7 +6,7 @@
 #include "Components/CPItemContainerComponent.h"
 #include "CPInventoryComponent.generated.h"
 
-class UCPUIManagerSubsystem;
+struct FCPInventorySaveData;
 
 class UInputMappingContext;
 class UInputAction;
@@ -29,8 +29,6 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Audio")
 	TObjectPtr<class USoundBase> ItemDropSound;
-
-
 
 	virtual int32 TryGetItemFromData(UCPForageableItemData* InItemData, int32 Count) override;
 
@@ -59,6 +57,8 @@ public:
 	bool TrySpendMoney(int32 InAmount);
 
 	void RestoreMoney(int32 InAmount);
+	
+	void RestoreInventoryData(const FCPInventorySaveData& InSaveData);
 
 	UFUNCTION(BlueprintPure, Category = "Inventory|Money")
 	int32 GetOwningMoney() const { return OwningMoney; }

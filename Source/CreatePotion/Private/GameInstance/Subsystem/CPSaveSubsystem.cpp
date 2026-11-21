@@ -44,6 +44,10 @@ bool UCPSaveSubsystem::SaveGame(int32 SlotIndex)
 		SaveData->CauldronData = CauldronSubsystem->GetSaveData();
 	}
 	
+	if (UCPToolProgressSubsystem* ToolProgress = GI->GetSubsystem<UCPToolProgressSubsystem>()){
+		SaveData->ToolData = ToolProgress->GetSaveData();
+	}
+	
 	// 현재 레벨, 플레이어 위치, 방향 저장
 	if (APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0)){
 		SaveData->LevelName = FName(*UGameplayStatics::GetCurrentLevelName(GetWorld(), true));
@@ -93,6 +97,10 @@ UCPSaveGame* UCPSaveSubsystem::LoadGame(int32 SlotIndex)
 		CauldronSubsystem->LoadSaveData(SaveData->CauldronData);
 	}
 	
+	if (UCPToolProgressSubsystem* ToolProgress = GI->GetSubsystem<UCPToolProgressSubsystem>()){
+		ToolProgress->LoadSaveData(SaveData->ToolData);
+	}
+	
 	LoadedLocation = SaveData->PlayerLocation;
 	LoadedRotation = SaveData->PlayerRotation;
 	bHasLoadedTransform = true;
@@ -131,7 +139,11 @@ void UCPSaveSubsystem::ResetGameSession()
 	
 	if (UCPCauldronSubsystem* CauldronSubsystem = GI->GetSubsystem<UCPCauldronSubsystem>()){
 		CauldronSubsystem->ResetData();
-	} 
+	}
+	
+	if (UCPToolProgressSubsystem* ToolProgress = GI->GetSubsystem<UCPToolProgressSubsystem>()){
+		ToolProgress->ResetData();
+	}
 	
 	if (UCPTimeSubsystem* TimeSubsystem = GI->GetSubsystem<UCPTimeSubsystem>()){
 		TimeSubsystem->ResetData();
@@ -145,4 +157,28 @@ void UCPSaveSubsystem::ApplyLoadPlayerTransform(APawn* InPawn)
 	InPawn->SetActorLocationAndRotation(LoadedLocation, LoadedRotation);
 	
 	bHasLoadedTransform = false;
+}
+
+void UCPSaveSubsystem::StartAutoSave(float IntervalSeconds)
+{
+	GetGameInstance()->GetTimerManager().SetTimer(
+		AutoSaveTimerHandle,
+		FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			SaveGame(0);
+		}),
+		IntervalSeconds,
+		true
+	);
+}
+
+void UCPSaveSubsystem::StopAutoSave()
+{
+	GetGameInstance()->GetTimerManager().ClearTimer(AutoSaveTimerHandle);
+}
+
+void UCPSaveSubsystem::Deinitialize()
+{
+	StopAutoSave();
+	Super::Deinitialize();
 }

@@ -7,6 +7,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "UI/Widgets/Base/CPBasePopupWidget.h"
 #include "UI/Widgets/Common/Container/CPInventoryMainWidget.h"
+#include "UI/Widgets/Lab/CPCauldronMainWidget.h"
 
 UUserWidget* UCPUIManagerSubsystem::PushWidget(TSubclassOf<UUserWidget> WidgetClass)
 {
@@ -14,23 +15,19 @@ UUserWidget* UCPUIManagerSubsystem::PushWidget(TSubclassOf<UUserWidget> WidgetCl
 	
 	UUserWidget* Widget = CreateWidget<UUserWidget>(GetGameInstance(), WidgetClass);
 	
-	if (Widget)
-	{
+	if (Widget){
 		int32 ZOrder = 0;
 		ECPInputMode InputMode = ECPInputMode::GameOnly;
 		
 		// 팝업위젯일 경우
-		if (auto* PopupWidget = Cast<UCPBasePopupWidget>(Widget))
-		{
+		if (auto* PopupWidget = Cast<UCPBasePopupWidget>(Widget)){
 			ZOrder = PopupWidget->ZOrder;
 			InputMode = PopupWidget->GetInputMode();
-			// UE_LOG(LogTemp, Warning, TEXT("[UIManager] PushWidgetBP InputMode 읽음: %d"), (int32)InputMode);
 			OpenWidgets.Add({Widget, InputMode});
 		}
 		
 		Widget->AddToViewport(ZOrder);
-		if (const UCPBaseUserWidget* SoundWidget = Cast<UCPBaseUserWidget>(Widget); SoundWidget && SoundWidget->bPlayManagedOpenCloseSounds)
-		{
+		if (const UCPBaseUserWidget* SoundWidget = Cast<UCPBaseUserWidget>(Widget)){
 			PlayWidgetSound(SoundWidget->OpenSound);
 		}
 		UpdateInputMode();
@@ -40,22 +37,14 @@ UUserWidget* UCPUIManagerSubsystem::PushWidget(TSubclassOf<UUserWidget> WidgetCl
 
 void UCPUIManagerSubsystem::CloseWidget(UUserWidget* Widget)
 {
-	UE_LOG(LogTemp, Warning, TEXT("[UIManager] CloseWidget 호출됨, Widget = %s, OpenWidgets.Num()=%d"),
-			Widget ? *Widget->GetName() : TEXT("NULL"), OpenWidgets.Num());
-	
 	int32 Index = OpenWidgets.IndexOfByPredicate([Widget](const FPopupEntry& Entry)
 	{
 		return Entry.Widget == Widget;
 	});
 	
-	UE_LOG(LogTemp, Warning, TEXT("[UIManager] Found Index = %d"), Index);
-	
-	if (Index != INDEX_NONE)
-	{
-		if (OpenWidgets[Index].Widget.IsValid())
-		{
-			if (const UCPBaseUserWidget* SoundWidget = Cast<UCPBaseUserWidget>(OpenWidgets[Index].Widget.Get()); SoundWidget && SoundWidget->bPlayManagedOpenCloseSounds)
-			{
+	if (Index != INDEX_NONE){
+		if (OpenWidgets[Index].Widget.IsValid()){
+			if (const UCPBaseUserWidget* SoundWidget = Cast<UCPBaseUserWidget>(OpenWidgets[Index].Widget.Get())){
 				PlayWidgetSound(SoundWidget->CloseSound);
 			}
 			OpenWidgets[Index].Widget->RemoveFromParent();
@@ -89,9 +78,7 @@ UUserWidget* UCPUIManagerSubsystem::ToggleWidget(TSubclassOf<UUserWidget> Widget
 	}
 	else
 	{
-		{
-			return PushWidget(WidgetClass);
-		}
+		return PushWidget(WidgetClass);
 	}
 }
 
@@ -133,8 +120,7 @@ UUserWidget* UCPUIManagerSubsystem::FindOpenWidget(TSubclassOf<UUserWidget> Widg
 
 void UCPUIManagerSubsystem::PlayWidgetSound(USoundBase* Sound)
 {
-	if (IsValid(Sound))
-	{
+	if (IsValid(Sound)){
 		UGameplayStatics::PlaySound2D(GetWorld(), Sound);
 	}
 }
@@ -186,6 +172,8 @@ void UCPUIManagerSubsystem::UpdateInputMode()
 		}
 		case ECPInputMode::UIOnly:
 		{
+			// UIOnly 전환 시 게임 쪽에서 키 업 이벤트를 받지 못해 키가 눌린 상태로 남는 것 방지
+			PC->FlushPressedKeys();
 			FInputModeUIOnly InputMode;
 			if (TopWidget) InputMode.SetWidgetToFocus(TopWidget->TakeWidget());
 			PC->SetInputMode(InputMode);
@@ -227,6 +215,10 @@ void UCPUIManagerSubsystem::RegisterCreatedWidget(UUserWidget* Widget)
 	if (auto* PopupWidget = Cast<UCPBasePopupWidget>(Widget))
 	{
 		InputMode = PopupWidget->InputMode;
+	}
+	else if (auto* CauldronWidget = Cast<UCPCauldronMainWidget>(Widget))
+	{
+		InputMode = CauldronWidget->InputMode;
 	}
 			
 	// 열린 위젯 배열에 추가

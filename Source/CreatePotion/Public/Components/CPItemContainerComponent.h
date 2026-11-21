@@ -9,6 +9,8 @@
 
 // 아이템 목록이 갱신되었음을 알리는 델리게이트, UI에 사용
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnContainerUpdatedSignature);
+// 슬롯 개수 등 컨테이너 레이아웃이 바뀌었음을 알리는 델리게이트 (UI 그리드 재생성용)
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnContainerLayoutChangedSignature);
 
 class UCPForageableItemData;
 class UCPContainerMainWidget;
@@ -31,12 +33,24 @@ public:
 
     // 특정 인덱스에 특정 크기(Width, Height)의 아이템을 넣을 수 있는지 2D 충돌 검사
     bool IsGridSpaceEnough(int32 TargetIndex, int32 ItemWidth, int32 ItemHeight) const;
+    
+    bool CanStoreItem(const FCPItemInstance& InInstance);
+    const TArray<FContainerItem>& GetContainerItems() const { return ContainerItems; }
+    
+    void InitializeContainer(const UCPItemContainerComponent& Source);
+    
+    void AddContainerItem(const FContainerItem& InItem);
+    void ReplaceContainerItems(TArray<FContainerItem> InItems);
+    void MoveContainerItemsFrom(UCPItemContainerComponent& Source);
+    void ClearContainerItems();
+    void ResetContainerItems();
+    void SetContainerItemStack(int32 ArrayIndex, int32 NewStack);
 
     // 아이템 Swap이 가능한지를 체크하는 함수
     int32 FindItemArrayIndexCoveringGridIndex(int32 QueryIndex) const;
 
     // 2D 그리드 검색 (아이템 고유 크기 사용)
-    int32 FindGridSpace(UCPForageableItemData* ItemData, bool& bOutIsRotated);
+    int32 FindGridSpace(UCPForageableItemData* ItemData);
 
     UFUNCTION(BlueprintCallable, Category = "Container|Action")
     bool RemoveItemFromContainer(int32 TargetGridIndex, int32 AmountToRemove);
@@ -68,8 +82,16 @@ public:
     bool TryPlaceHoldingItem(UCPItemContainerComponent* HandContainer, int32 TargetIndex);
 
     static bool AreInstancesStackable(const FCPItemInstance& A, const FCPItemInstance& B);
-protected:
-	virtual void BeginPlay() override;
+
+    // 이 컨테이너가 해당 아이템을 받을 수 있는지 (자식 클래스에서 제한 추가용, 예: 가마솥 중복 재료 금지)
+    // IgnoreGridIndex: Swap처럼 곧 빠질 칸의 아이템은 검사에서 제외
+    virtual bool CanAcceptInstance(const FCPItemInstance& InInstance, int32 IgnoreGridIndex = INDEX_NONE) const { return true; }
+
+    // Slot1D 컨테이너의 슬롯 개수 변경 (구매/디버그용)
+    // NewMaxSlots는 [MinSlotLimit, MaxSlotLimit]로 Clamp
+    // 실제로 바뀌지 않았거나(한계 도달) 없어지는 칸에 아이템이 있으면 false 반환
+    UFUNCTION(BlueprintCallable, Category = "Container|Settings")
+    bool SetMaxSlots(int32 NewMaxSlots);
 
 private:
     // 1D 슬롯 검색 (크기 무시, 무조건 1칸)
@@ -84,6 +106,12 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container|Settings", meta = (EditCondition = "ContainerType == EContainerType::Slot1D"))
     int32 MaxSlots = 3;
 
+    // SetMaxSlots로 변경 가능한 슬롯 개수 범위 (가마솥: 2~4, BP에서 설정)
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container|Settings", meta = (EditCondition = "ContainerType == EContainerType::Slot1D", ClampMin = "1"))
+    int32 MinSlotLimit = 1;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container|Settings", meta = (EditCondition = "ContainerType == EContainerType::Slot1D", ClampMin = "1"))
+    int32 MaxSlotLimit = 99;
+
     // Slot 모드일 때 하나의 Slot이 사용할 Grid모드의 칸 단위의 width, height
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container|Settings", meta = (EditCondition = "ContainerType == EContainerType::Slot1D"))
     int32 SlotFitWidth = 2;
@@ -96,15 +124,15 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container|Settings", meta = (EditCondition = "ContainerType == EContainerType::Grid2D"))
     int32 Rows = 6;
 
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container")
-    TArray<FContainerItem> ContainerItems;
-
     // TODO : 재료 별 최대 스택 개수는 아이템 DataAsset에서 가져올 수 있도록
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Container")
     int32 MaxStack = 10;
 
     UPROPERTY(BlueprintAssignable, Category = "Container|Event")
     FOnContainerUpdatedSignature OnContainerUpdated;
+
+    UPROPERTY(BlueprintAssignable, Category = "Container|Event")
+    FOnContainerLayoutChangedSignature OnContainerLayoutChanged;
 
 #pragma region ExternalUI
     // 해당 컨테이너가 열렸을 때 어떤 Context을 사용할 지 결정할 때 쓰이는 변수
@@ -115,4 +143,8 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container|UI")
     TSubclassOf<UCPContainerMainWidget> ContainerUIClass;
 #pragma endregion
+    
+protected:
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container")
+    TArray<FContainerItem> ContainerItems;
 };

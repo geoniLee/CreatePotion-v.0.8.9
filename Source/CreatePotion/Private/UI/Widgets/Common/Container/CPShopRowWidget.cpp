@@ -44,8 +44,7 @@ void UCPShopRowWidget::UpdateRow(const FContainerItem& ItemData)
 
 FReply UCPShopRowWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
-	if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton && OwnerShopWidget && OwnerContainer)
-	{
+	if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton && OwnerShopWidget && OwnerContainer){
 		OwnerShopWidget->OpenPurchasePopup(OwnerContainer, SlotGridIndex);
 		return FReply::Handled();
 	}
