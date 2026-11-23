@@ -4,6 +4,7 @@
 #include "Components/ActorComponent.h"
 #include "InputCoreTypes.h"
 #include "Resource/Harvest/CPToolHarvestTypes.h"
+#include "Data/CPToolDefinition.h"
 #include "CPToolHarvestComponent.generated.h"
 
 class UCPHarvestComponent;
@@ -18,33 +19,6 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FCPToolUseProgress, float, Progress)
 // 이번 사용에서 실제 피해가 적용되었는지와 함께 진행 표시를 종료
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FCPToolUseFinished, bool, bApplied);
 
-// 도구 한 레벨의 외형과 데미지
-USTRUCT(BlueprintType)
-struct FCPToolHarvestLevel
-{
-    GENERATED_BODY()
-
-    // 이 레벨에서 손에 드는 메시
-    UPROPERTY(EditAnywhere, BlueprintReadOnly)
-    TObjectPtr<UStaticMesh> Mesh;
-
-    // 이 레벨의 타격당 기본 데미지
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin="0.01"))
-    float Damage = 25.f;
-    
-    // 도구 칸과 상세 팝업에 표시할 이 레벨의 아이콘
-    UPROPERTY(EditAnywhere, BlueprintReadOnly)
-    TObjectPtr<UTexture2D> Icon;
-
-    // 도구 칸과 상세 팝업에 표시할 이 레벨의 이름
-    UPROPERTY(EditAnywhere, BlueprintReadOnly)
-    FText DisplayName;
-
-    // 상세 팝업에 표시할 이 레벨의 설명
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(MultiLine="true"))
-    FText Description;
-};
-
 USTRUCT(BlueprintType)
 struct FCPToolHarvestEquipment
 {
@@ -53,9 +27,9 @@ struct FCPToolHarvestEquipment
     UPROPERTY(EditAnywhere, BlueprintReadOnly)
     ECPHarvestTool Tool = ECPHarvestTool::Axe;
     
-    // 레벨별 외형·데미지(0번이 레벨 1, 개수가 최대 레벨)
+    // 이 도구의 레벨별 설정 자료
     UPROPERTY(EditAnywhere, BlueprintReadOnly)
-    TArray<FCPToolHarvestLevel> Levels;
+    TObjectPtr<UCPToolDefinition> Definition;
     
     // 새 게임에서 이 도구의 시작 레벨(0은 미해금)
     UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin="0"))

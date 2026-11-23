@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Resource/Harvest/CPToolHarvestTypes.h"
 #include "UI/Widgets/Common/Container/CPContainerMainWidget.h"
 #include "CPShopMainWidget.generated.h"
 
@@ -19,7 +20,7 @@ public:
 	virtual void BindContainer(UCPItemContainerComponent* InContainer) override;
 	virtual void UpdateUI() override;
 
-	void OpenPurchasePopup(UCPItemContainerComponent* ShopContainer, int32 GridIndex);
+	void OpenPurchasePopup(UCPItemContainerComponent* ShopContainer, int32 GridIndex, ECPHarvestTool Tool);
 	
 	virtual bool HandleItemTransferRequest(UCPGridSlotWidgetBase* SourceSlot) override;
 	

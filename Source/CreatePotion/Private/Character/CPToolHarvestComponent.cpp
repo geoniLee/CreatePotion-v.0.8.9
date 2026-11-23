@@ -299,8 +299,9 @@ void UCPToolHarvestComponent::ApplySwingHit(USkeletalMeshComponent* SourceMesh, 
     
     const FCPToolHarvestEquipment Tool = Tools[EquippedIndex];
     const int32 ToolLevel = GetLevelOf(EquippedIndex);
+    const FCPToolHarvestLevel* LevelData = FindLevelData(EquippedIndex);
     // 미해금이면 데미지 0으로 넘겨 아래 검사에서 걸러지게 한다
-    const float ToolDamage = ToolLevel > 0 ? Tool.Levels[ToolLevel - 1].Damage : 0.f;
+    const float ToolDamage = LevelData ? LevelData->Damage : 0.f;
     const UCPInteractionComponent* Interaction = GetOwner()->FindComponentByClass<UCPInteractionComponent>();
     if (!Interaction || !Interaction->CanReachToolTarget(Harvest->GetOwner(), Tool.Reach)
         || !Harvest->CanReceiveToolHit(Tool.Tool, ToolLevel, ToolDamage))
@@ -420,20 +421,22 @@ FCPToolSlotInfo UCPToolHarvestComponent::GetToolSlotInfo(int32 Index) const
     if (!Tools.IsValidIndex(Index) || Tools[Index].Tool == ECPHarvestTool::None) return Info;
 
     const FCPToolHarvestEquipment& Tool = Tools[Index];
+    const UCPToolDefinition* Definition = Tool.Definition.Get();
+    
     Info.Tool = Tool.Tool;
     Info.Level = GetLevelOf(Index);
-    Info.MaxLevel = Tool.Levels.Num();
+    Info.MaxLevel = Definition ? Definition->Levels.Num() : 0;
     Info.ToolIndex = Index;
-    // 미해금 도구는 장착될 수 없다. 레벨 0 알림과 해제의 순서에 관계없이 맞는 값이 나오게 한다
+    
+    // 미해금 도구는 장착될 수 없다.
     Info.bEquipped = Index == EquippedIndex && Info.Level > 0;
     Info.EquipKeyText = Tool.EquipKey.IsValid() ? Tool.EquipKey.GetDisplayName() : FText::GetEmpty();
     Info.EquipKeyIcon = Tool.EquipKeyIcon;
 
     // 미해금이면 1레벨 설정을 미리보기로 보여준다
     const int32 ShownLevel = FMath::Max(Info.Level, 1);
-    if (Tool.Levels.IsValidIndex(ShownLevel - 1))
-    {
-        const FCPToolHarvestLevel& LevelData = Tool.Levels[ShownLevel - 1];
+    if (Definition && Definition->Levels.IsValidIndex(ShownLevel - 1)){
+        const FCPToolHarvestLevel& LevelData = Definition->Levels[ShownLevel - 1];
         Info.Damage = LevelData.Damage;
         Info.Icon = LevelData.Icon;
         Info.DisplayName = LevelData.DisplayName;
@@ -539,19 +542,22 @@ USkeletalMeshComponent* UCPToolHarvestComponent::FindMontagePlayMesh(const UAnim
 int32 UCPToolHarvestComponent::GetLevelOf(int32 Index) const
 {
     if (!Tools.IsValidIndex(Index)) return 0;
+    
+    const FCPToolHarvestEquipment& Tool = Tools[Index];
+    const UCPToolDefinition* Definition = Tool.Definition.Get();
+    const int32 MaxLevel = Definition ? Definition->Levels.Num() : 0;
 
     const UWorld* World = GetWorld();
     const UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
     const UCPToolProgressSubsystem* Progress = GI ? GI->GetSubsystem<UCPToolProgressSubsystem>() : nullptr;
 
-    return Progress
-        ? FMath::Clamp(Progress->GetToolLevel(Tools[Index].Tool), 0, Tools[Index].Levels.Num()) : 0;
+    return Progress ? FMath::Clamp(Progress->GetToolLevel(Tools[Index].Tool), 0, MaxLevel) : 0;
 }
 
 const FCPToolHarvestLevel* UCPToolHarvestComponent::FindLevelData(int32 Index) const
 {
     const int32 Level = GetLevelOf(Index);
-    return Level > 0 ? &Tools[Index].Levels[Level - 1] : nullptr;
+    return Level > 0 ? & Tools[Index].Definition->Levels[Level - 1] : nullptr;
 }
 
 void UCPToolHarvestComponent::HandleToolLevelChanged(ECPHarvestTool Tool, int32 NewLevel)
