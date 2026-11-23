@@ -1,0 +1,67 @@
+// CPFastTravelSubsystem.cpp
+
+#include "Field/FastTravel/CPFastTravelSubsystem.h"
+
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+
+bool UCPFastTravelSubsystem::TravelTo(const FVector& Location, float Yaw, APawn* Pawn)
+{
+	if (!IsValid(Pawn)) return false;
+
+	// CPRespawnComponent와 동일하게 이동 전후 이동량/힘 제거
+	ACharacter* Character = Cast<ACharacter>(Pawn);
+	UCharacterMovementComponent* Movement = Character ? Character->GetCharacterMovement() : nullptr;
+	if (Movement)
+	{
+		Movement->StopMovementImmediately();
+		Movement->ClearAccumulatedForces();
+	}
+
+	// 지면 위 + 캡슐 높이만큼 올려서 바닥에 끼지 않도록
+	FVector ArrivalLocation = FindGroundLocation(Location, Pawn);
+	if (Character && Character->GetCapsuleComponent())
+	{
+		ArrivalLocation.Z += Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	}
+
+	const FRotator Rotation(0.f, Yaw, 0.f);
+	if (!Pawn->TeleportTo(ArrivalLocation, Rotation, false, false)) return false;
+
+	if (Movement)
+	{
+		Movement->StopMovementImmediately();
+		Movement->ClearAccumulatedForces();
+	}
+	Pawn->ConsumeMovementInputVector();
+
+	if (AController* Controller = Pawn->GetController())
+	{
+		Controller->SetControlRotation(Rotation);
+	}
+	return true;
+}
+
+FVector UCPFastTravelSubsystem::FindGroundLocation(const FVector& Location, const APawn* Pawn) const
+{
+	UWorld* World = Pawn ? Pawn->GetWorld() : nullptr;
+	if (!World) return Location;
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(CPFastTravelGround), false, Pawn);
+	const FVector End = Location - FVector(0.f, 0.f, GroundTraceHalfHeight);
+
+	// 1차: 입력한 Z 살짝 위에서 아래로 (지붕/나무 위에 서지 않도록)
+	FHitResult Hit;
+	if (World->LineTraceSingleByChannel(Hit, Location + FVector(0.f, 0.f, GroundTraceStartOffset), End, ECC_Visibility, Params))
+	{
+		return Hit.ImpactPoint;
+	}
+
+	// 2차: Z를 대충 입력한 경우 높은 곳에서 다시 탐색
+	if (World->LineTraceSingleByChannel(Hit, Location + FVector(0.f, 0.f, GroundTraceHalfHeight), End, ECC_Visibility, Params))
+	{
+		return Hit.ImpactPoint;
+	}
+	return Location;
+}
