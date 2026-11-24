@@ -6,6 +6,9 @@
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Field/FastTravel/CPFastTravelSubsystem.h"
+#include "GameInstance/Subsystem/CPUIManagerSubsystem.h"
+#include "UI/Widgets/Common/Confirm/CPConfirmPopupWidget.h"
+#include "UI/Widgets/Field/FastTravel/CPFastTravelLoadingWidget.h"
 #include "UI/Widgets/Field/FastTravel/CPFastTravelMarkerWidget.h"
 
 FVector2D UCPFastTravelMapWidget::WorldToMapUV(const FVector& WorldLocation) const
@@ -98,22 +101,80 @@ void UCPFastTravelMapWidget::UpdatePlayerMarker()
 
 void UCPFastTravelMapWidget::HandleMarkerClicked(FName AreaId)
 {
-	const FCPFastTravelArea* Area = Areas.FindByPredicate([AreaId](const FCPFastTravelArea& Entry)
-	{
-		return Entry.AreaId == AreaId;
-	});
+	const FCPFastTravelArea* Area = FindArea(AreaId);
 	if (!Area) return;
 
 	UGameInstance* GameInstance = GetGameInstance();
-	UCPFastTravelSubsystem* FastTravel = GameInstance ? GameInstance->GetSubsystem<UCPFastTravelSubsystem>() : nullptr;
+	UCPUIManagerSubsystem* UIManager = GameInstance ? GameInstance->GetSubsystem<UCPUIManagerSubsystem>() : nullptr;
+	UCPConfirmPopupWidget* Confirm = (ConfirmWidgetClass && UIManager)
+		? Cast<UCPConfirmPopupWidget>(UIManager->PushWidget(ConfirmWidgetClass))
+		: nullptr;
+
+	// 확인 위젯 미설정 시 바로 이동
+	if (!Confirm)
+	{
+		TravelToArea(*Area);
+		return;
+	}
+
+	PendingAreaId = AreaId;
+	Confirm->SetMessage(FText::FormatNamed(ConfirmMessageFormat, TEXT("AreaName"), Area->DisplayName));
+	Confirm->OnConfirmed.AddDynamic(this, &UCPFastTravelMapWidget::HandleTravelConfirmed);
+	Confirm->OnCancelled.AddDynamic(this, &UCPFastTravelMapWidget::HandleTravelCancelled);
+}
+
+void UCPFastTravelMapWidget::HandleTravelConfirmed()
+{
+	const FCPFastTravelArea* Area = FindArea(PendingAreaId);
+	PendingAreaId = NAME_None;
+	if (Area)
+	{
+		TravelToArea(*Area);
+	}
+}
+
+void UCPFastTravelMapWidget::HandleTravelCancelled()
+{
+	PendingAreaId = NAME_None;
+}
+
+void UCPFastTravelMapWidget::TravelToArea(const FCPFastTravelArea& Area)
+{
+	UGameInstance* GameInstance = GetGameInstance();
+	if (!GameInstance) return;
+
+	// 로딩 화면이 있으면 맵을 닫고 로딩 화면 뒤에서 이동
+	UCPUIManagerSubsystem* UIManager = GameInstance->GetSubsystem<UCPUIManagerSubsystem>();
+	if (LoadingWidgetClass && UIManager)
+	{
+		const FVector Location = Area.ArrivalLocation;
+		const float Yaw = Area.ArrivalYaw;
+
+		RequestClose();
+		if (UCPFastTravelLoadingWidget* Loading = Cast<UCPFastTravelLoadingWidget>(UIManager->PushWidget(LoadingWidgetClass)))
+		{
+			Loading->StartTravel(Location, Yaw);
+		}
+		return;
+	}
+
+	UCPFastTravelSubsystem* FastTravel = GameInstance->GetSubsystem<UCPFastTravelSubsystem>();
 	if (!FastTravel) return;
 
-	if (FastTravel->TravelTo(Area->ArrivalLocation, Area->ArrivalYaw, GetOwningPlayerPawn()))
+	if (FastTravel->TravelTo(Area.ArrivalLocation, Area.ArrivalYaw, GetOwningPlayerPawn()))
 	{
 		RequestClose();
 	}
 	else
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[FastTravel] %s 지역으로 이동 실패"), *AreaId.ToString());
+		UE_LOG(LogTemp, Warning, TEXT("[FastTravel] %s 지역으로 이동 실패"), *Area.AreaId.ToString());
 	}
+}
+
+const FCPFastTravelArea* UCPFastTravelMapWidget::FindArea(FName AreaId) const
+{
+	return Areas.FindByPredicate([AreaId](const FCPFastTravelArea& Entry)
+	{
+		return Entry.AreaId == AreaId;
+	});
 }

@@ -10,6 +10,8 @@ class UCanvasPanel;
 class UImage;
 class UWidget;
 class UCPFastTravelMarkerWidget;
+class UCPConfirmPopupWidget;
+class UCPFastTravelLoadingWidget;
 
 /**
  * 맵에서 선택 가능한 빠른 이동 지역
@@ -60,6 +62,18 @@ protected:
 
 	void HandleMarkerClicked(FName AreaId);
 
+	// 확인 팝업 결과
+	UFUNCTION()
+	void HandleTravelConfirmed();
+
+	UFUNCTION()
+	void HandleTravelCancelled();
+
+	// 로딩 화면(있으면) 뒤에서 실제 이동
+	void TravelToArea(const FCPFastTravelArea& Area);
+
+	const FCPFastTravelArea* FindArea(FName AreaId) const;
+
 protected:
 	// 마커를 올릴 캔버스 (맵 이미지와 같은 크기로 배치)
 	UPROPERTY(meta = (BindWidget))
@@ -74,6 +88,18 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "FastTravel")
 	TSubclassOf<UCPFastTravelMarkerWidget> MarkerWidgetClass;
+
+	// 마커 클릭 시 이동 확인 팝업 (비어 있으면 확인 없이 이동)
+	UPROPERTY(EditDefaultsOnly, Category = "FastTravel")
+	TSubclassOf<UCPConfirmPopupWidget> ConfirmWidgetClass;
+
+	// {AreaName} = 지역 표시 이름
+	UPROPERTY(EditDefaultsOnly, Category = "FastTravel")
+	FText ConfirmMessageFormat = NSLOCTEXT("FastTravel", "Confirm", "{AreaName}(으)로 이동하시겠습니까?");
+
+	// 이동 중 로딩 화면 (비어 있으면 로딩 없이 바로 이동)
+	UPROPERTY(EditDefaultsOnly, Category = "FastTravel")
+	TSubclassOf<UCPFastTravelLoadingWidget> LoadingWidgetClass;
 
 	// 이동 가능한 지역 목록
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FastTravel")
@@ -93,4 +119,7 @@ protected:
 private:
 	UPROPERTY()
 	TArray<TObjectPtr<UCPFastTravelMarkerWidget>> Markers;
+
+	// 확인 대기 중인 지역
+	FName PendingAreaId = NAME_None;
 };
