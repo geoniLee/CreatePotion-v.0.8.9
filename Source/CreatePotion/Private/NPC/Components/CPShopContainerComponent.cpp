@@ -7,10 +7,11 @@
 
 FText FCPShopProduct::GetCostText(int32 Quantity) const
 {
-	FText CostText = FText::AsNumber(BuyPrice * Quantity);
+	FText CostText = FText::Format(FText::FromString(TEXT("{0} Gold")), FText::AsNumber(BuyPrice * Quantity));
+		
 	if (RequiredItemCount > 0 && RequiredItem){
 		CostText = FText::Format(
-			FText::FromString(TEXT("{0} Gold + {1} x {2}")), 
+			FText::FromString(TEXT("{0}\n{1} x {2}")), 
 			CostText, RequiredItem->DisplayName, FText::AsNumber(RequiredItemCount * Quantity)
 			);
 	}

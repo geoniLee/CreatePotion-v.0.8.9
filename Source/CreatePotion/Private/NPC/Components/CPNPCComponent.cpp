@@ -87,7 +87,7 @@ bool UCPNPCComponent::TryInteract(AActor* Interactor)
 	// UI가 열려 동작이 차단되기 전에 손에 든 Prop을 수납한다.
 	UCPCarryComponent* Carry = InteractorPawn->FindComponentByClass<UCPCarryComponent>();
 	if (Carry && Carry->HasHeldProp()){
-		PC->OnCarryHeldProp(FInputActionValue());
+		PC->OnCarryHeldProp();
 
 		// 수납하지 못했으면 가마솥과 동일하게 내려놓는다.
 		if (Carry->HasHeldProp()){

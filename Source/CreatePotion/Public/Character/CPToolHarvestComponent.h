@@ -82,6 +82,11 @@ public:
     // 타격 Notify 인스턴스 확인 후 대상에게 피해 1회 적용
     void ApplySwingHit(USkeletalMeshComponent* SourceMesh, int32 SourceInstanceId);
     
+    // 사용 가능한 도구 인덱스를 찾음
+    int32 FindUsableToolIndex(const UCPHarvestComponent* Target) const;
+
+    bool CanToolInteraction();
+
     // F 상호작용으로 전달된 자원을 대상으로 도구 사용을 시작
     bool BeginToolInteraction(UCPHarvestComponent* Target);
     
@@ -111,8 +116,11 @@ public:
     UPROPERTY(BlueprintAssignable, Category="Tool|Progress")
     FCPToolUseFinished OnToolUseFinished;
     
-    // 장착한 도구로 지정 자원을 현재 사용할 수 있는지
-    bool CanUseToolOn(const UCPHarvestComponent* Target) const;
+    // Index 생략 시 장착한 도구, 지정 시 해당 도구로 자원을 사용할 수 있는지
+    bool CanUseToolOn(const UCPHarvestComponent* Target, int32 Index = INDEX_NONE) const;
+
+    // 이미 같은 도구를 들고 있으면 유지하고, 다른 도구라면 교체
+    bool EquipTool(int32 Index);
 
     // 기존 이동 입력 이벤트에서 호출해 타격 전에 채집을 취소
     UFUNCTION(BlueprintCallable, Category="Tool|Harvest")
@@ -121,10 +129,6 @@ public:
     // Tools[Index] 도구의 UI 표시 정보(해당 도구가 없으면 Tool이 None)
     UFUNCTION(BlueprintPure, Category="Tool|UI")
     FCPToolSlotInfo GetToolSlotInfo(int32 Index) const;
-    
-    // 인벤토리 도구 칸 클릭용: Tools[Index]를 장착하거나, 이미 장착 중이면 해제
-    UFUNCTION(BlueprintCallable, Category="Tool|UI")
-    void ToggleToolFromUI(int32 Index);
 
     UPROPERTY(EditAnywhere, Category="Tool")
     TArray<FCPToolHarvestEquipment> Tools;
@@ -133,7 +137,7 @@ private:
     // 사용가능한지
     bool CanOperate() const;
     
-    // 입력 상태와 무관하게 도구를 손에 들 수 있는 소유자 상태인지(생존, 상호작용 중 아님, 손이 비어 있음)
+    // 입력 상태와 무관한 소유자 상태 검사(생존, 상호작용 중 아님)
     bool CanHoldTool() const;
     
     bool BindInputIfNeeded();
@@ -141,10 +145,7 @@ private:
     
     // 도구 선택
     void SelectTool(int32 Index);
-    
-    // 설정을 검사한 뒤 Tools[Index]를 장착하거나, 이미 장착 중이면 해제(키·UI 공통)
-    void ToggleEquip(int32 Index);
-    
+
     bool TryStartSwing(UCPHarvestComponent* Target);
     void HandleSwingBlendOut(UAnimMontage* Montage, bool bInterrupted, int32 InstanceId);
     void CancelSwing();

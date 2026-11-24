@@ -1,7 +1,7 @@
 #include "Character/CPToolHarvestComponent.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
-#include "Character/CPCarryComponent.h"
+#include "Character/CPPlayerController.h"
 #include "Character/CPHealthComponent.h"
 #include "Character/CPInteractionComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -130,8 +130,18 @@ void UCPToolHarvestComponent::ReleaseInput()
 
 void UCPToolHarvestComponent::SelectTool(int32 Index)
 {
-    if (!CanOperate()) return;
-    ToggleEquip(Index);
+    if (!CanOperate() || !Tools.IsValidIndex(Index)) return;
+    
+    const FCPToolSlotInfo Info = GetToolSlotInfo(Index);
+    if (Info.bEquipped || Info.Level <= 0) return;
+    
+    // Prop을 들고 있다면 수납
+    APawn* Pawn = Cast<APawn>(GetOwner());
+    ACPPlayerController* PC = Pawn ? Cast<ACPPlayerController>(Pawn->GetController()) : nullptr;
+    if (!PC || !PC->OnCarryHeldProp()) return;
+
+    // 장비 착용
+    EquipTool(Index);
 }
 
 bool UCPToolHarvestComponent::TryStartSwing(UCPHarvestComponent* Target)
@@ -322,21 +332,46 @@ void UCPToolHarvestComponent::ApplySwingHit(USkeletalMeshComponent* SourceMesh, 
     if (MontageInstanceId == HitInstanceId) EndUseProgress(bApplied);
 }
 
-bool UCPToolHarvestComponent::BeginToolInteraction(UCPHarvestComponent* Target)
+int32 UCPToolHarvestComponent::FindUsableToolIndex(const UCPHarvestComponent* Target) const
+{
+    if (CanUseToolOn(Target)) return EquippedIndex;
+
+    for (int32 Index = 0; Index < Tools.Num(); ++Index)
+    {
+        if (CanUseToolOn(Target, Index)) return Index;
+    }
+
+    return INDEX_NONE;
+}
+
+bool UCPToolHarvestComponent::CanToolInteraction()
 {
     if (IsSwinging() || bAttackHeld || !BindInputIfNeeded() || bRequireRelease) return false;
-    if (Tools.IsValidIndex(EquippedIndex))
-    {
-        float HitTime = 0.f;
-        if (!FindHitNotifyTime(Tools[EquippedIndex].Montage, HitTime))
-        {
-            UE_LOG(LogTemp, Warning, TEXT("Tool montage needs exactly one direct ToolHarvestHit notify."));
-            return false;
-        }
+
+    return GetWorld()->GetTimeSeconds() >= NextSwingAt;
+}
+
+bool UCPToolHarvestComponent::BeginToolInteraction(UCPHarvestComponent* Target)
+{
+    if (!CanToolInteraction()) return false;
+    
+    const int32 ToolIndex = FindUsableToolIndex(Target);
+    if (ToolIndex == INDEX_NONE) return false;
+    
+    // 손에 들고 있는 Prop 수납 후 도구 장착
+    if (EquippedIndex != ToolIndex){
+        APawn* Pawn = Cast<APawn>(GetOwner());
+        ACPPlayerController* PC = Pawn ? Cast<ACPPlayerController>(Pawn->GetController()) : nullptr;
+        if (!PC || !PC->OnCarryHeldProp()) return false;
+        if (!EquipTool(ToolIndex)) return false;
+    }
+
+    bAttackHeld = true;
+    if (!TryStartSwing(Target)){
+        bAttackHeld = false;
+        return false;
     }
     
-    bAttackHeld = true;
-    if (!TryStartSwing(Target)) { bAttackHeld = false; return false; }
     return true;
 }
 
@@ -389,13 +424,13 @@ void UCPToolHarvestComponent::EndUseProgress(bool bApplied)
     OnToolUseFinished.Broadcast(bApplied);
 }
 
-bool UCPToolHarvestComponent::CanUseToolOn(const UCPHarvestComponent* Target) const
+bool UCPToolHarvestComponent::CanUseToolOn(const UCPHarvestComponent* Target, int32 Index) const
 {
-    if (!IsValid(Target) || !Tools.IsValidIndex(EquippedIndex)
-        || !CanOperate() || HasMovementInputOrMotion()) return false;
+    const int32 ToolIndex = Index == INDEX_NONE ? EquippedIndex : Index;
+    if (!IsValid(Target) || !Tools.IsValidIndex(ToolIndex) || !CanOperate() || HasMovementInputOrMotion()) return false;
     
-    const FCPToolHarvestEquipment& Tool = Tools[EquippedIndex];
-    const FCPToolHarvestLevel* LevelData = FindLevelData(EquippedIndex);
+    const FCPToolHarvestEquipment& Tool = Tools[ToolIndex];
+    const FCPToolHarvestLevel* LevelData = FindLevelData(ToolIndex);
     const USkeletalMeshComponent* Mesh = FindMontagePlayMesh(Tool.Montage);
     float HitTime = 0.f;
     
@@ -403,10 +438,10 @@ bool UCPToolHarvestComponent::CanUseToolOn(const UCPHarvestComponent* Target) co
         || !IsValid(Tool.Montage) || !FindToolAttachMesh(Tool.Socket)
         || !FMath::IsFinite(Tool.RepeatInterval) || Tool.RepeatInterval <= 0.f
         || !FindHitNotifyTime(Tool.Montage, HitTime)) return false;
-    
+
     const UCPInteractionComponent* Interaction = GetOwner()->FindComponentByClass<UCPInteractionComponent>();
     return Interaction
-        && Target->CanReceiveToolHit(Tool.Tool, GetLevelOf(EquippedIndex), LevelData->Damage)
+        && Target->CanReceiveToolHit(Tool.Tool, GetLevelOf(ToolIndex), LevelData->Damage)
         && Interaction->CanReachToolTarget(Target->GetOwner(), Tool.Reach);
 }
 
@@ -446,12 +481,6 @@ FCPToolSlotInfo UCPToolHarvestComponent::GetToolSlotInfo(int32 Index) const
     return Info;
 }
 
-void UCPToolHarvestComponent::ToggleToolFromUI(int32 Index)
-{
-    if (!CanHoldTool()) return;
-    ToggleEquip(Index);
-}
-
 bool UCPToolHarvestComponent::CanHoldTool() const
 {
     const APawn* Pawn = Cast<APawn>(GetOwner());
@@ -464,33 +493,31 @@ bool UCPToolHarvestComponent::CanHoldTool() const
     const UCPInteractionComponent* Interaction = GetOwner()->FindComponentByClass<UCPInteractionComponent>();
     if (Interaction && (Interaction->IsInteractionBlocked() || Interaction->IsAnyInteractionActive())) return false;
 
-    const UCPCarryComponent* Carry = GetOwner()->FindComponentByClass<UCPCarryComponent>();
-
-    return !Carry || !Carry->HasHeldProp();
+    return true;
 }
 
-void UCPToolHarvestComponent::ToggleEquip(int32 Index)
+bool UCPToolHarvestComponent::EquipTool(int32 Index)
 {
-    if (!Tools.IsValidIndex(Index)) return;
-    if (EquippedIndex == Index) { UnequipTool(); return; }
-    
+    if (!CanHoldTool() || !Tools.IsValidIndex(Index)) return false;
+    if (EquippedIndex == Index) return true;
+
     const FCPToolHarvestEquipment& Tool = Tools[Index];
-    // 미해금(레벨 0)이면 nullptr이라 아래 검사에서 장착이 거부된다
     const FCPToolHarvestLevel* LevelData = FindLevelData(Index);
-    ACharacter* Character = Cast<ACharacter>(GetOwner());
-    USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
-    
     USkeletalMeshComponent* AttachMesh = FindToolAttachMesh(Tool.Socket);
-    if (!Mesh || !ToolMesh || Tool.Tool == ECPHarvestTool::None || !LevelData || !LevelData->Mesh
+
+    if (!ToolMesh || Tool.Tool == ECPHarvestTool::None || !LevelData || !LevelData->Mesh
         || !Tool.Montage || !AttachMesh || !FMath::IsFinite(LevelData->Damage) || LevelData->Damage <= 0.f
         || !FMath::IsFinite(Tool.Reach) || Tool.Reach <= 0.f
-        || !FMath::IsFinite(Tool.RepeatInterval) || Tool.RepeatInterval <= 0.f) return;
+        || !FMath::IsFinite(Tool.RepeatInterval) || Tool.RepeatInterval <= 0.f) return false;
     
     UnequipTool();
+    
     EquippedIndex = Index;
-    ToolMesh->AttachToComponent(AttachMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Tool.Socket);
+    ToolMesh->AttachToComponent(AttachMesh,
+        FAttachmentTransformRules::SnapToTargetNotIncludingScale, Tool.Socket);
     ToolMesh->SetStaticMesh(LevelData->Mesh);
     ToolMesh->SetHiddenInGame(false);
+    return true;
 }
 
 bool UCPToolHarvestComponent::HasMovementInputOrMotion() const

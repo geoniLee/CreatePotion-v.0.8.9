@@ -28,6 +28,7 @@ class UCPThrowKeyGuideWidget;
 class UCPForageableItemData;
 
 class FCPInteractionInputProcessor;
+class UCPHarvestComponent;
 
 UCLASS()
 class CREATEPOTION_API ACPPlayerController : public APlayerController
@@ -86,8 +87,6 @@ private:
 	void HandlePropAttached(ACPThrowablePropBase* Prop);
 
 	void UpdatePotionHighlight();
-
-public:
 	
 private:
 	// Q/E 장착으로 AttachProp을 호출하는 동안에만 true, 필드로부터 줍기와 구분용
@@ -125,7 +124,7 @@ private:
 #pragma region Container
 public:
 	// 들고 있는 아이템의 수납 또는 장착 취소 처리
-	void OnCarryHeldProp(const FInputActionValue& Value);
+	bool OnCarryHeldProp();
 
 private:
 	bool FindHeldItemSource(UCPItemContainerComponent*& OutContainer, int32& OutGridIndex) const;

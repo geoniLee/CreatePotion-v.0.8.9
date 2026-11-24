@@ -8,6 +8,8 @@
 
 #include "CreatePotion.h"   // 로그용 헤더
 #include "Character/CPCarryComponent.h"
+#include "Character/CPToolHarvestComponent.h"
+#include "Resource/Component/CPHarvestComponent.h"
 #include "Components/CPItemContainerComponent.h"
 #include "Components/CPInventoryComponent.h"
 #include "Components/CPHandItemContainerComponent.h"
@@ -122,7 +124,10 @@ void ACPPlayerController::SetupInputComponent()
 		}
 
 		if (IA_CarryHeldProp){
-			EIC->BindAction(IA_CarryHeldProp, ETriggerEvent::Started, this, &ACPPlayerController::OnCarryHeldProp);
+			EIC->BindActionValueLambda(IA_CarryHeldProp, ETriggerEvent::Started, [this](const FInputActionValue&)
+			{
+				OnCarryHeldProp();
+			});
 		}
 	}
 }
@@ -275,14 +280,6 @@ void ACPPlayerController::EquipItemAtGridIndex(int32 GridIndex)
 	UCPCarryComponent* CarryComponent = ControlledPawn->FindComponentByClass<UCPCarryComponent>();
 	if (!CarryComponent) return;
 
-	// 그냥 손에 든 액터만 파괴
-	if (CarryComponent->HasHeldProp()){
-		if (ACPThrowablePropBase* PrevProp = CarryComponent->GetHeldProp()){
-			CarryComponent->DetachProp(PrevProp, PrevProp->GetActorLocation()); // 참조만 해제
-			PrevProp->Destroy(); // 인벤토리엔 원래 아이템이 그대로 있으니 손에 있던 액터만 파괴
-		}
-	}
-
 	UCPForageableItemData* PotionData = FoundItem->Instance.SourceItemData;
 	UClass* PotionActorClass = PotionData->AlchemyPropClass.LoadSynchronous();
 	if (!PotionActorClass) return;
@@ -295,15 +292,21 @@ void ACPPlayerController::EquipItemAtGridIndex(int32 GridIndex)
 	if (!Potion) return;
 
 	Potion->InitializeFromItemData(PotionData, FoundItem->Instance.CurrentEffects);
-
-	bIsEquippingFromInventory = true;
-	const bool bAttached = CarryComponent->AttachProp(Potion);
-	bIsEquippingFromInventory = false;
-
-	if (!bAttached){
+	
+	// 도구를 해제하기 전에 새 포션의 부착 가능 여부를 확인한다.
+	if (!CarryComponent->HasHeldProp() && !CarryComponent->CanAttachProp(Potion)){
 		Potion->Destroy();
 		return;
 	}
+	
+	if (!OnCarryHeldProp()){
+		Potion->Destroy();
+		return;
+	}
+	
+	bIsEquippingFromInventory = true;
+	const bool bAttached = CarryComponent->AttachProp(Potion);
+	bIsEquippingFromInventory = false;
 
 	// 인벤토리에서 차감은 하지 않고 "지금 이걸 들고 있다"는 정보만 저장
 	CurrentlyHeldPotionInstance = FoundItem->Instance;
@@ -432,34 +435,37 @@ bool ACPPlayerController::FindHeldItemSource(UCPItemContainerComponent*& OutCont
 	return false;
 }
 
-void ACPPlayerController::OnCarryHeldProp(const FInputActionValue& Value)
+bool ACPPlayerController::OnCarryHeldProp()
 {
-	if (bActionBlocked) return;
+    if (bActionBlocked) return false;
 	
-	APawn* ControlledPawn = GetPawn();
-	if (!ControlledPawn || !CachedInventoryComponent) return;
+    APawn* ControlledPawn = GetPawn();
+    if (!ControlledPawn) return false;
 
-	UCPCarryComponent* CarryComponent = ControlledPawn->FindComponentByClass<UCPCarryComponent>();
-	if (!CarryComponent || !CarryComponent->HasHeldProp()) return;
-
+    UCPToolHarvestComponent* Tool = ControlledPawn->FindComponentByClass<UCPToolHarvestComponent>();
+    if (Tool && Tool->HasEquippedTool()){
+        Tool->UnequipTool();
+        return true;
+    }
+	
+	UCPCarryComponent* Carry = ControlledPawn->FindComponentByClass<UCPCarryComponent>();
+	if (!Carry) return false;
+	if (!Carry->HasHeldProp()) return true;
+	
+    if (!CachedInventoryComponent) return false;
 	if (bCurrentHeldItemIsFromInventory){
-		// 포션 : 인벤토리에 원본이 그대로 있으니 손만 비움 (차감 취소, 장착 취소)
-		if (ACPThrowablePropBase* Prop = CarryComponent->GetHeldProp()){
-			CarryComponent->DetachProp(Prop, Prop->GetActorLocation());
-			Prop->Destroy();
-		}
+		ACPThrowablePropBase* Prop = Carry->GetHeldProp();
+		if (!Carry->DetachProp(Prop, Prop->GetActorLocation())) return false;
+		
+		Prop->Destroy();
 		CurrentlyHeldPotionInstance = FCPItemInstance();
 		CurrentlyHeldPotionOriginIndex = -1;
 	}
-	else{
-		// 월드에서 주운 재료 : 인벤토리에 새로 추가
-		if (!CarryComponent->ConsumeHeldPropToInventory(CachedInventoryComponent)){
-			UE_LOG(LogContainer, Warning, TEXT("[Carry] 인벤토리 공간 부족으로 수납 실패"));
-		}
-	}
+	else if (!Carry->ConsumeHeldPropToInventory(CachedInventoryComponent)) return false;
 
-	bCurrentHeldItemIsFromInventory = false;
-	UpdatePotionHighlight();
+    bCurrentHeldItemIsFromInventory = false;
+    UpdatePotionHighlight();
+	return true;
 }
 
 #pragma endregion

@@ -103,7 +103,7 @@ bool UCPCauldronComponent::TryInteract(AActor* Interactor)
 	// UI처리 전 손에 든 Prop의 수납을 시도한다
 	UCPCarryComponent* Carry = InteractorPawn ? InteractorPawn->FindComponentByClass<UCPCarryComponent>() : nullptr;
 	if (PC && Carry && Carry->HasHeldProp()){
-		PC->OnCarryHeldProp(FInputActionValue());
+		PC->OnCarryHeldProp();
 		
 		// 수납하지 못했으면 기존 내려놓기 경로를 사용한다.
 		if (Carry->HasHeldProp()) Carry->ResetCarryState();
