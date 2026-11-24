@@ -93,6 +93,11 @@ bool ACPBaseFieldActor::ExecutePotionReaction(const FGameplayTag& EventTag, AAct
 	return false;
 }
 
+bool ACPBaseFieldActor::ExecutePotionReactionAt(const FGameplayTag& EventTag, AActor* InstigatorActor, const FVector& ImpactPoint)
+{
+	return ExecutePotionReaction(EventTag, InstigatorActor);
+}
+
 void ACPBaseFieldActor::BeginPlay()
 {
 	Super::BeginPlay();

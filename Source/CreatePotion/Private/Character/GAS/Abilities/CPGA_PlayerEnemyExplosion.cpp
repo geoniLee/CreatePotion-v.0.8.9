@@ -10,51 +10,11 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
+#include "Items/Potion/CPExplosionCore.h"
 #include "Kismet/GameplayStatics.h"
 #include "PhysicsEngine/BodyInstance.h"
 #include "Sound/SoundBase.h"
 #include "TimerManager.h"
-
-namespace
-{
-	struct FSharedCueSlot
-	{
-		TWeakObjectPtr<const UWorld> World;
-		FVector Location = FVector::ZeroVector;
-		double Time = -1000.0;
-	};
-
-
-	FSharedCueSlot GatherSlot;
-	FSharedCueSlot ExplodeSlot;
-
-	bool TryClaimSharedCue(const UWorld* World, const FVector& Loc, FSharedCueSlot& Slot)
-	{
-		const double Now = World->GetTimeSeconds();
-		if (Slot.World.Get() == World
-			&& Now - Slot.Time < 0.3
-			&& FVector::DistSquared(Loc, Slot.Location) < 1.0)
-		{
-			return false;
-		}
-
-		Slot.World = World;
-		Slot.Time = Now;
-		Slot.Location = Loc;
-		return true;
-	}
-
-	void ExecuteSharedCue(UAbilitySystemComponent* ASC, const UWorld* World, const FGameplayTag& Tag, const FVector& Center, float Radius, FSharedCueSlot& Slot)
-	{
-		if (!ASC || !World || !Tag.IsValid() || !TryClaimSharedCue(World, Center, Slot)) return;
-
-		FGameplayCueParameters Params;
-		Params.Location = Center;
-		Params.RawMagnitude = Radius;
-		ASC->ExecuteGameplayCue(Tag, Params);
-	}
-
-}
 
 UCPGA_PlayerEnemyExplosion::UCPGA_PlayerEnemyExplosion()
 {
@@ -99,7 +59,7 @@ bool UCPGA_PlayerEnemyExplosion::CanActivateAbility(const FGameplayAbilitySpecHa
 	const ACPEnemyCharacter* Enemy = Cast<ACPEnemyCharacter>(Character);
 	const UCPHealthComponent* Health = Character ? Character->FindComponentByClass<UCPHealthComponent>() : nullptr;
 	USkeletalMeshComponent* Mesh = FindVisualMesh(Character);
-	return IsValid(Character) && (Enemy || (Character->IsPlayerControlled() && Health)) && !(Enemy && Enemy->IsDead()) && !(Health && Health->IsDead()) && Mesh && Mesh->GetPhysicsAsset() && !Mesh->IsSimulatingPhysics() && PullDuration > 0.0f;
+	return IsValid(Character) && (Enemy || (Character->IsPlayerControlled() && Health)) && !(Enemy && Enemy->IsDead()) && !(Health && Health->IsDead()) && Mesh && Mesh->GetPhysicsAsset() && !Mesh->IsSimulatingPhysics();
 }
 
 void UCPGA_PlayerEnemyExplosion::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
@@ -118,6 +78,11 @@ void UCPGA_PlayerEnemyExplosion::ActivateAbility(const FGameplayAbilitySpecHandl
 	CachedController = Character->GetController();
 	CachedHealth = Character->FindComponentByClass<UCPHealthComponent>();
 	DamageInstigator = TriggerEventData->ContextHandle.GetInstigator();
+	// 이펙트와 같은 시각에 움직이도록 시간과 중심 높이를 폭발 진행 액터에서 받아 온다.
+	const ACPExplosionCore* ExplosionCore = ACPExplosionCore::ResolveFromEvent(TriggerEventData);
+	PullDelay = ExplosionCore->GetPullDelay();
+	PullDuration = ExplosionCore->GetPullDuration();
+	CenterZOffset = ExplosionCore->GetCenterZOffset();
 	Center = Hit->ImpactPoint + FVector(0.0f, 0.0f, CenterZOffset);
 	OriginalActorLocation = Character->GetActorLocation();
 	OriginalParent = Mesh->GetAttachParent();
@@ -236,7 +201,6 @@ void UCPGA_PlayerEnemyExplosion::UpdateReaction()
 	{
 		Phase = EPhase::Pulling;
 		PhaseStartTime = Now;
-		ExecuteSharedCue(GetAbilitySystemComponentFromActorInfo(), GetWorld(), GatherCueTag, Center, OrbitRadius, GatherSlot);
 	}
 	if (Phase == EPhase::Pulling)
 	{
@@ -288,7 +252,6 @@ void UCPGA_PlayerEnemyExplosion::Blast()
 {
 	Phase = EPhase::Blasted;
 	PhaseStartTime = GetWorld()->GetTimeSeconds();
-	ExecuteSharedCue(GetAbilitySystemComponentFromActorInfo(), GetWorld(), ExplodeCueTag, Center, OrbitRadius, ExplodeSlot);
 	USkeletalMeshComponent* Mesh = CachedMesh.Get();
 	FVector Position, Velocity;
 	float Mass;

@@ -7,6 +7,7 @@
 
 class ACPRockVineActor;
 class ACPResourceNodeActor;
+class ACPResourceProtectorActor;
 class UCPResourceDefinition;
 class UBoxComponent;
 
@@ -27,6 +28,10 @@ struct FCPResourceSpawnEntry
 	
 	UPROPERTY(EditAnywhere, meta = (ClampMin = "1"))
 	int32 VineHarvestMultiplier = 2;
+	
+	// 덩굴 대신 채집물을 잠글 보호 액터. 비우면 스포너의 덩굴 클래스를 쓴다. 확률과 배수는 위의 덩굴 값을 함께 쓴다.
+	UPROPERTY(EditAnywhere)
+	TSubclassOf<ACPResourceProtectorActor> ProtectorClass;
 	
 	// 특수 채집물 확률
 	UPROPERTY(EditAnywhere, meta=(ClampMin="0", ClampMax="1"))

@@ -94,13 +94,13 @@ UCPForageableItemData* UCPCodexSubsystem::FindRegisteredItemByTag(const FGamepla
 
 bool UCPCodexSubsystem::DiscoverTag(FGameplayTag Tag)
 {
-	if (!Tag.IsValid()) return false;
-	if (const bool* TagState = DiscoveredTags.Find(Tag)){
-		if (*TagState) return false;
-	}
+	if (!MarkTagDiscovered(Tag)) return false;
 	
-	DiscoveredTags.Add(Tag, true);
+	TArray<FGameplayTag> NewTags;
+	NewTags.Add(Tag);
+	
 	OnForageableCodexUpdated.Broadcast();
+	OnCodexTagsDiscovered.Broadcast(NewTags);
 	return true;
 }
 
@@ -118,19 +118,32 @@ bool UCPCodexSubsystem::RecordPotion(const TArray<FGameplayTag>& EffectTags)
 	return !bAlreadyKnown;
 }
 
-// bool UCPCodexSubsystem::HandlePotionPickedUp(const FCPItemInstance& Potion)
-// {
-// 	// 재료(효과 없음)가 빈 키와 매칭되지 않도록 포션만 처리
-// 	if (!Potion.IsPotion()) return false;
-// 	if (PendingNewPotionKeys.Remove(MakePotionKey(Potion.CurrentEffects)) == 0) return false;
-//
-// 	OnNewPotionPickedUp.Broadcast(Potion);
-// 	return true;
-// }
-
 bool UCPCodexSubsystem::IsPotionKnown(const TArray<FGameplayTag>& EffectTags) const
 {
 	return KnownPotionKeys.Contains(MakePotionKey(EffectTags));
+}
+
+TArray<FGameplayTag> UCPCodexSubsystem::DiscoverTags(const TArray<FGameplayTag>& Tags, bool bNotify)
+{
+	TArray<FGameplayTag> NewTags;
+	for (const FGameplayTag& Tag : Tags)
+	{
+		if (MarkTagDiscovered(Tag))
+		{
+			NewTags.Add(Tag);
+		}
+	}
+	
+	if (NewTags.Num() > 0)
+	{
+		OnForageableCodexUpdated.Broadcast();
+		// bNotify가 false면 호출자가 원하는 시점에 직접 알림
+		if (bNotify)
+		{
+			OnCodexTagsDiscovered.Broadcast(NewTags);
+		}
+	}
+	return NewTags;
 }
 
 bool UCPCodexSubsystem::GetForageableEntry(UCPForageableItemData* ItemData, 
@@ -211,5 +224,13 @@ bool UCPCodexSubsystem::RegisterNPCEntry(UCPNPCDataAsset* NPCData)
 	NPCCodexEntries.Add(NPCData, NewEntry);
 	
 	OnNPCCodexUpdated.Broadcast();
+	return true;
+}
+
+bool UCPCodexSubsystem::MarkTagDiscovered(const FGameplayTag& Tag)
+{
+	if (!Tag.IsValid() || IsTagDiscovered(Tag)) return false;
+		
+	DiscoveredTags.Add(Tag, true);
 	return true;
 }
