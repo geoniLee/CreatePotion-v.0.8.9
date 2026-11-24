@@ -241,7 +241,7 @@ void UCPCauldronMainWidget::NativeDestruct()
 		Inventory->CloseInventoryUI();
 	}
 	
-	if (ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer())){
+	if (PC){
 		PC->UnblockPlayerActions();
 	}
 	
