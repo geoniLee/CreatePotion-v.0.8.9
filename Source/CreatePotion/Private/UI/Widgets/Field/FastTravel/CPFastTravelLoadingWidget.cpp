@@ -47,6 +47,8 @@ void UCPFastTravelLoadingWidget::NativeDestruct()
 	ClearTimers();
 	if (GallopAudio) GallopAudio->Stop();
 	GallopAudio = nullptr;
+	if (NeighAudio) NeighAudio->Stop();
+	NeighAudio = nullptr;
 	Super::NativeDestruct();
 }
 
@@ -80,6 +82,19 @@ void UCPFastTravelLoadingWidget::StartTravel(const FVector& Location, float Yaw)
 	PendingYaw = Yaw;
 
 	if (GallopSound) GallopAudio = UGameplayStatics::SpawnSound2D(this, GallopSound);
+	if (NeighSound)
+	{
+		UWorld* World = GetWorld();
+		if (NeighDelay > 0.f && World)
+		{
+			World->GetTimerManager().SetTimer(NeighTimerHandle,
+				FTimerDelegate::CreateUObject(this, &UCPFastTravelLoadingWidget::PlayNeigh), NeighDelay, false);
+		}
+		else
+		{
+			PlayNeigh();
+		}
+	}
 
 	const float Duration = PlayFade(FadeIn, FallbackFadeTime);
 	if (UWorld* World = GetWorld())
@@ -112,6 +127,7 @@ void UCPFastTravelLoadingWidget::HandleMinDisplayFinished()
 {
 	const float Duration = PlayFade(FadeOut, FallbackFadeTime);
 	if (GallopAudio) GallopAudio->FadeOut(Duration, 0.f);
+	if (NeighAudio) NeighAudio->FadeOut(Duration, 0.f);
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().SetTimer(StepTimerHandle,
@@ -141,10 +157,16 @@ void UCPFastTravelLoadingWidget::SetFrame(int32 Index)
 	HorseImage->SetBrushFromTexture(HorseFrames[Index], false);
 }
 
+void UCPFastTravelLoadingWidget::PlayNeigh()
+{
+	NeighAudio = UGameplayStatics::SpawnSound2D(this, NeighSound);
+}
+
 void UCPFastTravelLoadingWidget::ClearTimers()
 {
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(StepTimerHandle);
+		World->GetTimerManager().ClearTimer(NeighTimerHandle);
 	}
 }

@@ -52,6 +52,8 @@ private:
 
 	void ClearTimers();
 
+	void PlayNeigh();
+
 protected:
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UImage> Background;
@@ -89,6 +91,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "FastTravel|Sound")
 	TObjectPtr<USoundBase> GallopSound;
 
+	// 이동 시작 시 한 번 재생할 말 울음 소리
+	UPROPERTY(EditDefaultsOnly, Category = "FastTravel|Sound")
+	TObjectPtr<USoundBase> NeighSound;
+
+	// StartTravel 후 울음 소리까지 지연 (초, 0 = 즉시)
+	UPROPERTY(EditDefaultsOnly, Category = "FastTravel|Sound", meta = (ClampMin = "0.0"))
+	float NeighDelay = 0.f;
+
 	// FadeIn/FadeOut 애니메이션이 없을 때 대기 시간
 	UPROPERTY(EditDefaultsOnly, Category = "FastTravel", meta = (ClampMin = "0.0"))
 	float FallbackFadeTime = 0.3f;
@@ -96,6 +106,9 @@ protected:
 private:
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> GallopAudio;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> NeighAudio;
 
 	FVector PendingLocation = FVector::ZeroVector;
 	float PendingYaw = 0.f;
@@ -105,4 +118,5 @@ private:
 	float FrameElapsed = 0.f;
 
 	FTimerHandle StepTimerHandle;
+	FTimerHandle NeighTimerHandle;
 };
