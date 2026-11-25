@@ -1,5 +1,6 @@
 ﻿#include "Public/Quest/QuestManager.h"
 #include "Settings/CPDTSettings.h"
+#include "GameInstance/Subsystem/CPCodexSubsystem.h"
 
 void UQuestManager::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -70,7 +71,8 @@ TArray<FName> UQuestManager::GetRandomQuestIDs(int32 MaxCount) const
 
 	TArray<FName> AllIDs = RandomQuestAnswerTable->GetRowNames();
 	AllIDs.RemoveAll([this](const FName& ID) {
-		return GetQuestState(ID) != EQuestState::NotAccepted;
+		return GetQuestState(ID) != EQuestState::NotAccepted
+			|| !IsRandomQuestUnlocked(ID);
 		});
 
 	const int32 Count = FMath::Min(MaxCount, AllIDs.Num());
@@ -84,6 +86,23 @@ TArray<FName> UQuestManager::GetRandomQuestIDs(int32 MaxCount) const
 	return Result;
 }
 
+
+bool UQuestManager::IsRandomQuestUnlocked(FName QuestID) const
+{
+	const FQuestAnswerData* Answer = FindAnswerData(QuestID);
+	if (!Answer || Answer->RequestedEffects.IsEmpty()) return true;
+
+	const UGameInstance* GI = GetGameInstance();
+	const UCPCodexSubsystem* Codex = GI ? GI->GetSubsystem<UCPCodexSubsystem>() : nullptr;
+	if (!Codex) return true;
+
+	// 채집 또는 포션 제조로 도감에 기록된 태그만 인정
+	for (const FQuestEffectRequirement& Req : Answer->RequestedEffects)
+	{
+		if (Req.Axis.IsValid() && !Codex->IsTagDiscovered(Req.Axis)) return false;
+	}
+	return true;
+}
 
 TArray<FName> UQuestManager::GetAllTrackedQuestIDs() const
 {
@@ -240,7 +259,71 @@ bool UQuestManager::IsQuestStoryUnlocked(FName QuestID) const
 	const FQuestData* Quest = FindScriptData(QuestID);
 	if (!Quest) return true;
 
-	return Quest->RequiredStoryStage <= GetNPCStoryStage(Quest->OwningNPCId);
+	return IsStoryStageMet(*Quest) && IsDiscoveryMet(*Quest);
+}
+
+bool UQuestManager::IsStoryStageMet(const FQuestData& Quest) const
+{
+	return Quest.RequiredStoryStage <= GetNPCStoryStage(Quest.OwningNPCId);
+}
+
+bool UQuestManager::IsDiscoveryMet(const FQuestData& Quest) const
+{
+	return Quest.RequiredDiscoveryId.IsNone() || DiscoveredIds.Contains(Quest.RequiredDiscoveryId);
+}
+
+bool UQuestManager::RegisterDiscovery(FName DiscoveryId)
+{
+	if (DiscoveryId.IsNone() || DiscoveredIds.Contains(DiscoveryId)) return false;
+
+	// 해제 전 상태를 먼저 기록해서, 이번 발견으로 "새로" 열린 퀘스트만 골라냄
+	TArray<FName> NewlyUnlocked;
+	if (QuestScriptTable)
+	{
+		for (const TPair<FName, uint8*>& Row : QuestScriptTable->GetRowMap())
+		{
+			const FQuestData* Quest = reinterpret_cast<const FQuestData*>(Row.Value);
+			if (!Quest || Quest->RequiredDiscoveryId != DiscoveryId) continue;
+			if (GetQuestState(Row.Key) != EQuestState::NotAccepted) continue;
+			if (!IsStoryStageMet(*Quest)) continue;
+
+			NewlyUnlocked.Add(Row.Key);
+		}
+	}
+
+	DiscoveredIds.Add(DiscoveryId);
+	OnDiscoveryRegistered.Broadcast(DiscoveryId);
+
+	for (const FName& QuestID : NewlyUnlocked)
+	{
+		const FQuestData* Quest = FindScriptData(QuestID);
+		// NPC 마커 갱신용 (ACPQuestNPC::HandleQuestUpdatedForMarker)
+		OnQuestUpdated.Broadcast(QuestID, EQuestState::NotAccepted);
+		OnQuestUnlocked.Broadcast(QuestID, Quest ? Quest->OwningNPCId : NAME_None);
+	}
+
+	return true;
+}
+
+bool UQuestManager::IsDiscovered(FName DiscoveryId) const
+{
+	return !DiscoveryId.IsNone() && DiscoveredIds.Contains(DiscoveryId);
+}
+
+bool UQuestManager::IsWaitingForDiscovery(FName QuestID) const
+{
+	if (GetQuestState(QuestID) != EQuestState::NotAccepted) return false;
+
+	const FQuestData* Quest = FindScriptData(QuestID);
+	if (!Quest || Quest->RequiredDiscoveryId.IsNone()) return false;
+
+	return IsStoryStageMet(*Quest) && !IsDiscoveryMet(*Quest);
+}
+
+TArray<FCPDialogueLine> UQuestManager::GetLockedHintLines(FName QuestID) const
+{
+	const FQuestData* Quest = FindScriptData(QuestID);
+	return Quest ? Quest->LockedHintLines : TArray<FCPDialogueLine>();
 }
 
 TArray<FCPDialogueLine> UQuestManager::GetNPCStoryLines(FName QuestID) const
@@ -523,6 +606,7 @@ FCPQuestSaveData UQuestManager::GetSaveData()
 	SaveData.QuestResults = QuestOrder;
 	SaveData.NPCStoryStages = NPCStoryStages;
 	SaveData.PinnedQuestID = PinnedQuestID;
+	SaveData.DiscoveredIds = DiscoveredIds;
 	return SaveData;
 }
 
@@ -532,6 +616,7 @@ void UQuestManager::LoadSaveData(const FCPQuestSaveData& SaveData)
 	QuestOrder = SaveData.QuestResults;
 	NPCStoryStages = SaveData.NPCStoryStages;
 	PinnedQuestID = SaveData.PinnedQuestID;
+	DiscoveredIds = SaveData.DiscoveredIds;
 }
 
 void UQuestManager::ResetData()
@@ -540,4 +625,5 @@ void UQuestManager::ResetData()
 	QuestOrder.Reset();
 	NPCStoryStages.Reset();
 	PinnedQuestID = NAME_None;
+	DiscoveredIds.Reset();
 }

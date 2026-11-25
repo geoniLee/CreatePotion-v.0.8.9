@@ -10,6 +10,7 @@ class UCPNPCDialogueWidget;
 class UCPQuestNPCDataAsset;
 class UWidgetComponent;
 class UCPInventoryComponent;
+class UQuestManager;
 
 UCLASS()
 class CREATEPOTION_API ACPQuestNPC : public ACPBaseNPC
@@ -53,6 +54,18 @@ protected:
 
 private:
 	TArray<FCPDialogueLine> FindDialogueLines(AActor* Interactor);
+
+	// 진행할 퀘스트가 없을 때의 대사 (발견 힌트 or 랜덤 잡담)
+	TArray<FCPDialogueLine> FindChatterLines(UQuestManager* QuestManager);
+
+	// 진행할 퀘스트가 없을 때: 인사 한 줄을 반환하고, 버튼 뒤에 이어질 대사를 PendingTalkLines에 준비
+	TArray<FCPDialogueLine> BuildGreeting(UQuestManager* QuestManager);
+
+	// 직전에 재생한 잡담 묶음 (연속 중복 방지)
+	int32 LastChatterIndex = INDEX_NONE;
+
+	// 이번 대화에서 "더 이야기하기" 버튼을 누르면 재생할 대사 (힌트 또는 잡담)
+	TArray<FCPDialogueLine> PendingTalkLines;
 
 	// 결과 UI 표시 (대화형 퀘스트 완료 후)
 	void ShowQuestResultWidget(FName QuestID);

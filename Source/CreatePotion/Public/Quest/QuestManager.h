@@ -7,6 +7,8 @@
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnQuestUpdated, FName, QuestID, EQuestState, NewState);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnRewardGranted, int32, GoldAmount);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDiscoveryRegistered, FName, DiscoveryId);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnQuestUnlocked, FName, QuestID, FName, OwningNPCId);
 
 USTRUCT()
 struct FCPQuestSaveData
@@ -24,6 +26,9 @@ struct FCPQuestSaveData
 
 	UPROPERTY()
 	FName PinnedQuestID = NAME_None;
+
+	UPROPERTY()
+	TSet<FName> DiscoveredIds;
 };
 
 UCLASS()
@@ -51,6 +56,28 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Quest|Events")
 	FOnRewardGranted OnRewardGranted;
 
+	// 새 발견 대상이 기록됐을 때
+	UPROPERTY(BlueprintAssignable, Category = "Quest|Events")
+	FOnDiscoveryRegistered OnDiscoveryRegistered;
+
+	// 발견으로 인해 퀘스트가 새로 해제됐을 때 (알림 UI 등에 사용)
+	UPROPERTY(BlueprintAssignable, Category = "Quest|Events")
+	FOnQuestUnlocked OnQuestUnlocked;
+
+	// 발견 기록. 처음 발견이면 true
+	UFUNCTION(BlueprintCallable, Category = "Quest|Discovery")
+	bool RegisterDiscovery(FName DiscoveryId);
+
+	UFUNCTION(BlueprintCallable, Category = "Quest|Discovery")
+	bool IsDiscovered(FName DiscoveryId) const;
+
+	// 스토리 단계는 충족했지만 발견만 남은 퀘스트인지
+	UFUNCTION(BlueprintCallable, Category = "Quest|Discovery")
+	bool IsWaitingForDiscovery(FName QuestID) const;
+
+	UFUNCTION(BlueprintCallable, Category = "Quest|Discovery")
+	TArray<FCPDialogueLine> GetLockedHintLines(FName QuestID) const;
+
 	UFUNCTION(BlueprintCallable, Category = "Quest|State")
 	void AcceptQuest(FName QuestID);
 
@@ -65,6 +92,11 @@ public:
 
 	UFUNCTION(BlueprintCallable, BlueprintPure = false, Category = "Quest|State")
 	TArray<FName> GetRandomQuestIDs(int32 MaxCount = 6) const;
+
+	// 랜덤 퀘스트가 요구하는 효과 태그(RequestedEffects)가 전부 도감에 기록됐는지.
+	// 요구 태그가 없는 퀘스트는 항상 해금 (입문용)
+	UFUNCTION(BlueprintCallable, Category = "Quest|Random")
+	bool IsRandomQuestUnlocked(FName QuestID) const;
 
 	UFUNCTION(BlueprintCallable, Category = "Quest|Journal")
 	TArray<FName> GetAllTrackedQuestIDs() const;
@@ -194,6 +226,12 @@ private:
 
 	UPROPERTY()
 	FCPQuestResult QuestResult;
+
+	UPROPERTY()
+	TSet<FName> DiscoveredIds;
+
+	bool IsStoryStageMet(const FQuestData& Quest) const;
+	bool IsDiscoveryMet(const FQuestData& Quest) const;
 
 	FQuestData* FindScriptData(FName QuestID) const;
 	FQuestAnswerData* FindAnswerData(FName QuestID, bool* bOutIsRandom = nullptr) const;

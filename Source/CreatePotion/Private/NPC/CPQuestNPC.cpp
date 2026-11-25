@@ -113,6 +113,13 @@ void ACPQuestNPC::StartDialogue(AActor* Interactor)
 
 	RegisterCodex();
 
+	// 인사 뒤 "더 이야기하기" 선택지 등록 (퀘스트 대화에서는 PendingTalkLines가 비어 있어 버튼 없음)
+	const FText TalkButtonText = QuestData->TalkButtonText.IsEmpty()
+		? FText::FromString(TEXT("안녕하세요"))
+		: QuestData->TalkButtonText;
+	ActiveDialogueWidget->SetTalkChoice(TalkButtonText, PendingTalkLines);
+	PendingTalkLines.Reset();
+
 	ActiveDialogueWidget->InitDialogueLines(CurrentQuestId, FText::FromName(QuestData->NPCName), DialogueLines);
 }
 
@@ -357,11 +364,19 @@ TArray<FCPDialogueLine> ACPQuestNPC::FindDialogueLines(AActor* Interactor)
 {
 	CurrentQuestId = NAME_None;
 	PendingResultQuestId = NAME_None;
+	PendingTalkLines.Reset();
 	if (!IsValid(Interactor) || !QuestData ) return {};
-	if (QuestData->QuestIDs.IsEmpty()) return QuestData->CompletedDialogueLines;
 
 	UGameInstance* GameInstance = GetGameInstance();
 	UQuestManager* QuestManager = GameInstance ? GameInstance->GetSubsystem<UQuestManager>() : nullptr;
+
+	if (QuestData->QuestIDs.IsEmpty())
+	{
+		return QuestData->CompletedDialogueLines.IsEmpty()
+			? BuildGreeting(QuestManager)
+			: QuestData->CompletedDialogueLines;
+	}
+
 	if (!QuestManager) return {};
 
 	for (const FName& QuestID : QuestData->QuestIDs) {
@@ -423,20 +438,96 @@ TArray<FCPDialogueLine> ACPQuestNPC::FindDialogueLines(AActor* Interactor)
 		return { HintLine };
 	}
 	
+	// 여기까지 왔다면 진행 가능한 퀘스트가 없음 (전부 완료 or 아직 잠김)
 	bool bHasValidQuest = false;
-	
+	bool bAllCompleted = true;
+
 	for (const FName& QuestID : QuestData->QuestIDs){
 		if (QuestID.IsNone()) continue;
-		
+
 		bHasValidQuest = true;
-		if (QuestManager->GetQuestState(QuestID) != EQuestState::Completed) return {};
+		if (QuestManager->GetQuestState(QuestID) != EQuestState::Completed)
+		{
+			bAllCompleted = false;
+			break;
+		}
 	}
-	
-	if (bHasValidQuest){
+
+	if (bHasValidQuest && bAllCompleted && !QuestData->CompletedDialogueLines.IsEmpty()){
 		return QuestData->CompletedDialogueLines;
 	}
-	
-	return {};
+
+	// 잠긴 퀘스트만 남았거나 완료 대사가 없으면 인사 → 더 이야기하기
+	return BuildGreeting(QuestManager);
+}
+
+TArray<FCPDialogueLine> ACPQuestNPC::BuildGreeting(UQuestManager* QuestManager)
+{
+	if (!QuestData) return {};
+
+	// 버튼 뒤에 이어질 대사 (힌트 우선, 없으면 잡담)
+	PendingTalkLines = FindChatterLines(QuestManager);
+
+	// 인사 한 줄 (비어 있는 줄은 후보에서 제외)
+	TArray<int32> Candidates;
+	for (int32 i = 0; i < QuestData->GreetingLines.Num(); ++i)
+	{
+		if (QuestData->GreetingLines[i].Text.IsEmpty()) continue;
+		Candidates.Add(i);
+	}
+
+	// 인사가 없으면 버튼 없이 이어질 대사를 바로 보여줌
+	if (Candidates.IsEmpty())
+	{
+		TArray<FCPDialogueLine> Lines = MoveTemp(PendingTalkLines);
+		PendingTalkLines.Reset();
+
+		// 보여줄 대사가 하나도 없으면 기본 한 줄 (대화창이 아예 열리지 않는 것 방지)
+		if (Lines.IsEmpty())
+		{
+			FCPDialogueLine DefaultLine;
+			DefaultLine.Text = FText::FromString(TEXT("..."));
+			Lines.Add(DefaultLine);
+		}
+		return Lines;
+	}
+
+	return { QuestData->GreetingLines[Candidates[FMath::RandRange(0, Candidates.Num() - 1)]] };
+}
+
+TArray<FCPDialogueLine> ACPQuestNPC::FindChatterLines(UQuestManager* QuestManager)
+{
+	if (!QuestData) return {};
+
+	// 1) 발견만 남은 퀘스트가 있으면 힌트 대사 (QuestIDs 순서상 첫 번째)
+	if (QuestManager)
+	{
+		for (const FName& QuestID : QuestData->QuestIDs)
+		{
+			if (QuestID.IsNone()) continue;
+			if (!QuestManager->IsWaitingForDiscovery(QuestID)) continue;
+
+			TArray<FCPDialogueLine> HintLines = QuestManager->GetLockedHintLines(QuestID);
+			if (!HintLines.IsEmpty()) return HintLines;
+		}
+	}
+
+	// 2) 랜덤 잡담 (직전 묶음은 피함)
+	TArray<int32> Candidates;
+	for (int32 i = 0; i < QuestData->IdleChatter.Num(); ++i)
+	{
+		if (QuestData->IdleChatter[i].Lines.IsEmpty()) continue;
+		Candidates.Add(i);
+	}
+	if (Candidates.IsEmpty()) return {};
+
+	if (Candidates.Num() > 1)
+	{
+		Candidates.Remove(LastChatterIndex);
+	}
+
+	LastChatterIndex = Candidates[FMath::RandRange(0, Candidates.Num() - 1)];
+	return QuestData->IdleChatter[LastChatterIndex].Lines;
 }
 
 void ACPQuestNPC::UpdateQuestMarker()

@@ -21,6 +21,10 @@ public:
     // UFUNCTION 오버로드가 블루프린트에서 지원되지 않아 이름을 다르게 지정
     UFUNCTION(BlueprintCallable, Category = "Dialogue")
     void InitDialogueLines(FName InQuestID, const FText& InNPCName, const TArray<FCPDialogueLine>& InDialogueLines);
+
+    // 마지막 줄에 "더 이야기하기" 선택지를 추가 (InitDialogueLines 전에 호출)
+    // InLines가 비어 있으면 선택지 없음. 버튼을 누르면 InLines를 같은 대화창에서 이어서 재생
+    void SetTalkChoice(const FText& InButtonText, const TArray<FCPDialogueLine>& InLines);
     
 protected:
     virtual void NativeConstruct() override;
@@ -96,4 +100,10 @@ private:
 
     // [신규] DialogueLines 중 현재 몇 번째 줄을 보여주고 있는지 추적하는 인덱스.
     int32 CurrentLineIndex = 0;
+
+    // "더 이야기하기" 선택지 (버튼 문구 + 이어서 재생할 대사). 한 번 누르면 비워짐
+    FString TalkChoiceText;
+    TArray<FCPDialogueLine> TalkChoiceLines;
+
+    void AddChoiceButton(const FText& InText);
 };
