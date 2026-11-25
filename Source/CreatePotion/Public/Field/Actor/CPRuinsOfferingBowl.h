@@ -2,10 +2,10 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "Resource/CPResourceType.h"
 #include "CPRuinsOfferingBowl.generated.h"
 
 class UBoxComponent;
+class UCPFieldStateIdComponent;
 class UCPForageableItemData;
 class UCPRuinsOfferingComponent;
 class UPointLightComponent;
@@ -31,18 +31,9 @@ public:
 protected:
 	virtual void BeginPlay() override;
 
-	// 처음 배치할 때 저장 키로 쓸 고유 Id를 만든다.
-	virtual void PostActorCreated() override;
-
-	// 복제한 액터가 원본과 같은 Id를 쓰지 않게 새로 만든다.
-	virtual void PostEditImport() override;
-
 private:
 	// 채움 상태와 빛 표시를 맞춘다.
 	void SetFilled(bool bInFilled);
-
-	// 상태 서브시스템에서 이 그릇을 가리키는 키를 만든다.
-	FCPResourceNodeKey MakeStateKey() const;
 
 	// 상호작용 탐색에 걸리는 쿼리 전용 영역. 그릇 메시 위에 겹쳐 둔다.
 	UPROPERTY(VisibleAnywhere, Category = "Ruins|Offering")
@@ -56,13 +47,13 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Ruins|Offering")
 	TObjectPtr<UPointLightComponent> FilledLight;
 
+	// 채운 상태를 저장하는 키를 만든다.
+	UPROPERTY(VisibleAnywhere, Category = "Ruins|Offering")
+	TObjectPtr<UCPFieldStateIdComponent> StateIdComponent;
+
 	// 이 그릇이 받는 재료.
 	UPROPERTY(EditInstanceOnly, Category = "Ruins|Offering")
 	TObjectPtr<UCPForageableItemData> RequiredItem;
-
-	// 저장 키로 쓰는 그릇 고유 Id.
-	UPROPERTY(VisibleAnywhere, Category = "Ruins|Offering")
-	FGuid BowlId;
 
 	// 이번 실행에서 채워져 있는지 여부.
 	bool bFilled = false;

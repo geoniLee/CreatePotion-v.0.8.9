@@ -2,12 +2,12 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "Resource/CPResourceType.h"
 #include "CPRuinsRiseController.generated.h"
 
 class ACPRuinsMovingObstacle;
 class ACPRuinsOfferingBowl;
 class ALevelSequenceActor;
+class UCPFieldStateIdComponent;
 class ULevelSequencePlayer;
 
 // 봉헌 그릇이 모두 채워지면 유적 상승 시퀀스를 한 번 재생하고, 그 전후의 코스 상태를 맞춘다.
@@ -22,12 +22,6 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
-
-	// 처음 배치할 때 저장 키로 쓸 고유 Id를 만든다.
-	virtual void PostActorCreated() override;
-
-	// 복제한 액터가 원본과 같은 Id를 쓰지 않게 새로 만든다.
-	virtual void PostEditImport() override;
 
 private:
 	// 그릇 하나가 채워질 때마다 불린다. 모두 채워졌으면 상승을 시작한다.
@@ -49,15 +43,6 @@ private:
 	// 맵의 시퀀스 액터에서 플레이어를 얻는다.
 	ULevelSequencePlayer* GetRisePlayer() const;
 
-	// 상태 서브시스템에서 상승 완료를 가리키는 키를 만든다.
-	FCPResourceNodeKey MakeStateKey() const;
-
-	// 상승을 시작한 적이 있다고 저장되어 있는지 확인한다.
-	bool IsRiseSaved() const;
-
-	// 상승 시작을 저장한다.
-	void SaveRise();
-
 	// 채워야 하는 봉헌 그릇들.
 	UPROPERTY(EditInstanceOnly, Category = "Ruins|Rise")
 	TArray<TObjectPtr<ACPRuinsOfferingBowl>> Bowls;
@@ -74,9 +59,9 @@ private:
 	UPROPERTY(EditInstanceOnly, Category = "Ruins|Rise")
 	TArray<TObjectPtr<AActor>> DormantActors;
 
-	// 저장 키로 쓰는 고유 Id.
+	// 상승 완료를 저장하는 키를 만든다.
 	UPROPERTY(VisibleAnywhere, Category = "Ruins|Rise")
-	FGuid RiseId;
+	TObjectPtr<UCPFieldStateIdComponent> StateIdComponent;
 
 	// 이번 실행에서 상승을 시작했는지 여부.
 	bool bRiseStarted = false;

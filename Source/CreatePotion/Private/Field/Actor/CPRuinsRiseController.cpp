@@ -3,20 +3,19 @@
 #include "AIController.h"
 #include "BrainComponent.h"
 #include "Components/SceneComponent.h"
-#include "Engine/GameInstance.h"
 #include "Field/Actor/CPRuinsMovingObstacle.h"
 #include "Field/Actor/CPRuinsOfferingBowl.h"
+#include "Field/Component/CPFieldStateIdComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "Kismet/GameplayStatics.h"
 #include "LevelSequenceActor.h"
 #include "LevelSequencePlayer.h"
-#include "Resource/System/CPResourceStateSubsystem.h"
 
 ACPRuinsRiseController::ACPRuinsRiseController()
 {
 	PrimaryActorTick.bCanEverTick = false;
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
+	StateIdComponent = CreateDefaultSubobject<UCPFieldStateIdComponent>(TEXT("StateId"));
 }
 
 void ACPRuinsRiseController::BeginPlay()
@@ -32,7 +31,7 @@ void ACPRuinsRiseController::BeginPlay()
 	}
 
 	// 이미 솟아오른 저장이면 맵에 놓인 최종 위치 그대로 시작한다.
-	if (IsRiseSaved())
+	if (StateIdComponent->IsPermanentlyDone())
 	{
 		bRiseStarted = true;
 		return;
@@ -59,23 +58,6 @@ void ACPRuinsRiseController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
-void ACPRuinsRiseController::PostActorCreated()
-{
-	Super::PostActorCreated();
-
-	if (!RiseId.IsValid())
-	{
-		RiseId = FGuid::NewGuid();
-	}
-}
-
-void ACPRuinsRiseController::PostEditImport()
-{
-	Super::PostEditImport();
-
-	RiseId = FGuid::NewGuid();
-}
-
 void ACPRuinsRiseController::NotifyBowlFilled()
 {
 	if (bRiseStarted) return;
@@ -86,7 +68,7 @@ void ACPRuinsRiseController::NotifyBowlFilled()
 	}
 
 	bRiseStarted = true;
-	SaveRise();
+	StateIdComponent->MarkPermanentlyDone();
 
 	ULevelSequencePlayer* Player = GetRisePlayer();
 	if (!Player)
@@ -179,33 +161,4 @@ void ACPRuinsRiseController::SetDormant(AActor* Actor, bool bDormant)
 ULevelSequencePlayer* ACPRuinsRiseController::GetRisePlayer() const
 {
 	return RiseSequence ? RiseSequence->GetSequencePlayer() : nullptr;
-}
-
-FCPResourceNodeKey ACPRuinsRiseController::MakeStateKey() const
-{
-	FCPResourceNodeKey Key;
-	Key.LevelId = FName(UGameplayStatics::GetCurrentLevelName(this, true));
-	Key.SpawnerId = RiseId;
-	Key.SlotIndex = 0;
-	return Key;
-}
-
-bool ACPRuinsRiseController::IsRiseSaved() const
-{
-	const UGameInstance* GI = GetGameInstance();
-	const UCPResourceStateSubsystem* StateSubsystem = GI ? GI->GetSubsystem<UCPResourceStateSubsystem>() : nullptr;
-	const FCPResourceNodeKey Key = MakeStateKey();
-	const FCPResourceNodeState* SavedState = StateSubsystem && Key.IsValid() ? StateSubsystem->FindState(Key) : nullptr;
-	return SavedState && SavedState->RespawnAt == MAX_int64;
-}
-
-void ACPRuinsRiseController::SaveRise()
-{
-	UGameInstance* GI = GetGameInstance();
-	UCPResourceStateSubsystem* StateSubsystem = GI ? GI->GetSubsystem<UCPResourceStateSubsystem>() : nullptr;
-	const FCPResourceNodeKey Key = MakeStateKey();
-	if (StateSubsystem && Key.IsValid())
-	{
-		StateSubsystem->GetOrCreateState(Key).RespawnAt = MAX_int64;
-	}
 }
