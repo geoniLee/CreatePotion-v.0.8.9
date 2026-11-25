@@ -20,6 +20,9 @@ class CREATEPOTION_API ACPRuinsMovingObstacle : public ACPBaseFieldActor
 public:
 	ACPRuinsMovingObstacle();
 
+	// 유적 상승 연출 동안 왕복을 멈추고, 다시 켤 때는 첫 위치부터 시작한다.
+	void SetRuinsMovementActive(bool bActive);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

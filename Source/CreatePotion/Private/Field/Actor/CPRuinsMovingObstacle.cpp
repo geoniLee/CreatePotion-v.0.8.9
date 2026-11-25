@@ -76,6 +76,15 @@ void ACPRuinsMovingObstacle::BeginPlay()
 		FGameplayEventTagMulticastDelegate::FDelegate::CreateUObject(this, &ACPRuinsMovingObstacle::HandleFreezeEvent));
 }
 
+void ACPRuinsMovingObstacle::SetRuinsMovementActive(bool bActive)
+{
+	ObstacleMovement->SetComponentTickEnabled(bActive);
+	if (bActive)
+	{
+		ObstacleMovement->RestartMovement(1.f);
+	}
+}
+
 void ACPRuinsMovingObstacle::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (FreezeEventHandle.IsValid())
