@@ -300,7 +300,9 @@ void UCPWaterRespawnComponent::TeleportToReturnPoint(const AActor* ReturnPoint)
 
 	// TargetPoint는 바닥에 놓으므로 캡슐 중심 높이만큼 올린다
 	const FVector Location = ReturnPoint->GetActorLocation() + FVector(0.f, 0.f, HalfHeight + ReturnHeightOffset);
-	const FRotator Rotation(0.f, ReturnPoint->GetActorRotation().Yaw, 0.f);
+	// 방향 유지면 지금 몸 방향 그대로, 아니면 지점의 방향
+	const float Yaw = bResetControlRotation ? ReturnPoint->GetActorRotation().Yaw : OwnerCharacter->GetActorRotation().Yaw;
+	const FRotator Rotation(0.f, Yaw, 0.f);
 
 	if (Movement)
 	{

@@ -86,11 +86,11 @@ private:
 
 	// 이동한 뒤 검은 화면을 유지하는 시간
 	UPROPERTY(EditAnywhere, Category = "WaterRespawn|Fade", meta = (ClampMin = "0", Units = "s"))
-	float BlackHoldDuration = 0.2f;
+	float BlackHoldDuration = 1.f;
 
 	// 검은 화면에서 다시 밝아지기까지 걸리는 시간
 	UPROPERTY(EditAnywhere, Category = "WaterRespawn|Fade", meta = (ClampMin = "0", Units = "s"))
-	float FadeInDuration = 0.5f;
+	float FadeInDuration = 1.f;
 
 	// 복귀 지점 위로 띄워 놓는 여유 높이(바닥 겹침 방지)
 	UPROPERTY(EditAnywhere, Category = "WaterRespawn", meta = (ClampMin = "0", Units = "cm"))
@@ -100,9 +100,9 @@ private:
 	UPROPERTY(EditAnywhere, Category = "WaterRespawn", meta = (ClampMin = "0.05", Units = "s"))
 	float GroundRecordInterval = 0.25f;
 
-	// 복귀 시 카메라 방향을 지점의 방향에 맞출지
+	// 복귀 시 캐릭터와 카메라를 지점의 방향으로 돌릴지(끄면 빠지기 직전 방향 유지)
 	UPROPERTY(EditAnywhere, Category = "WaterRespawn")
-	bool bResetControlRotation = true;
+	bool bResetControlRotation = false;
 
 	// 소유 캐릭터
 	UPROPERTY(Transient)
