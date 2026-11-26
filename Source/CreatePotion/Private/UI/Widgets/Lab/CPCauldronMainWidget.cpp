@@ -19,6 +19,10 @@ void UCPCauldronMainWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 
+	if (ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer())){
+		PC->BlockPlayerActions();
+	}
+	
 	if (CreatePotionButton){
 		CreatePotionButton->OnClicked.AddUniqueDynamic(this, &UCPCauldronMainWidget::OnCreatePotionButtonClicked);
 	}
@@ -34,7 +38,6 @@ void UCPCauldronMainWidget::NativeConstruct()
 	UCPContainerMainWidget* InventoryUI = Inventory ? Inventory->GetInventoryUIInstance() : nullptr;
 	if (InventoryUI && InventoryUI->GetVisibility() == ESlateVisibility::Collapsed){
 		Inventory->OpenInventoryUI();
-		bOpenedInventoryOnConstruct = true;
 	}
 
 	// 인벤토리 보유량이 바뀌면 최대 제작 수 갱신
@@ -234,11 +237,13 @@ void UCPCauldronMainWidget::NativeDestruct()
 		CauldronComponent->ReturnSlotItemsToInventory(TargetContainer, Inventory);
 	}
 
-	// 가마솥 UI가 열었던 인벤토리라면 함께 닫는다
-	if (bOpenedInventoryOnConstruct && Inventory){
+	if (Inventory){
 		Inventory->CloseInventoryUI();
 	}
-	bOpenedInventoryOnConstruct = false;
-
+	
+	if (PC){
+		PC->UnblockPlayerActions();
+	}
+	
 	Super::NativeDestruct();
 }

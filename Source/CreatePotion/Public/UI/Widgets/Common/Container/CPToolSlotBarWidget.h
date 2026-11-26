@@ -28,9 +28,6 @@ protected:
 private:
 	// 칸의 커서 진입·이탈에 맞춰 상세 팝업을 띄우거나 숨김
 	void HandleSlotHoverChanged(const FCPToolSlotInfo& Info, bool bHovered);
-	
-	// 칸 좌클릭으로 그 도구를 장착하거나 해제. 클릭을 처리했으면 true
-	bool HandleSlotClicked(const FCPToolSlotInfo& Info);
 
 	// 도구 레벨이 바뀌면 칸을 다시 그림
 	void HandleToolLevelChanged(ECPHarvestTool Tool, int32 NewLevel);

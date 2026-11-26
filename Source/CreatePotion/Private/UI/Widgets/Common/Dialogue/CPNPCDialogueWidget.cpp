@@ -5,6 +5,7 @@
 #include "Components/Button.h"
 #include "Quest/QuestManager.h"
 #include "TimerManager.h"
+#include "Character/CPPlayerController.h"
 #include "Settings/CPUISettings.h"
 #include "UI/Widgets/Lab/CPLabResultWidget.h"
 #include "Kismet/GameplayStatics.h"
@@ -46,34 +47,17 @@ void UCPNPCDialogueWidget::NativeConstruct()
 {
     Super::NativeConstruct();
 
-    if (APlayerController* PC = GetOwningPlayer())
+    if (ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer()))
     {
-        FInputModeUIOnly UIInputMode;
-        UIInputMode.SetWidgetToFocus(TakeWidget());
-        UIInputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-
-        PC->SetInputMode(UIInputMode);
-        PC->bShowMouseCursor = true;
-
-        if (APawn* ControlledPawn = PC->GetPawn())
-        {
-            ControlledPawn->DisableInput(PC);
-        }
+        PC->BlockPlayerActions();
     }
 }
 
 void UCPNPCDialogueWidget::NativeDestruct()
 {
-    if (APlayerController* PC = GetOwningPlayer())
+    if (ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer()))
     {
-        FInputModeGameOnly GameInputMode;
-        PC->SetInputMode(GameInputMode);
-        PC->bShowMouseCursor = false;
-
-        if (APawn* ControlledPawn = PC->GetPawn())
-        {
-            ControlledPawn->EnableInput(PC);
-        }
+        PC->UnblockPlayerActions();
     }
 
     Super::NativeDestruct();
