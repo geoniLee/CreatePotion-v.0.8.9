@@ -56,7 +56,7 @@ void UCPGA_PlayerSlime::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	if (Carry && Carry->HasHeldProp())
 	{
 		ACPPlayerController* Controller = Cast<ACPPlayerController>(Character->GetController());
-		if (Controller) Controller->OnCarryHeldProp(FInputActionValue());
+		if (Controller) Controller->OnCarryHeldProp();
 		else Carry->ConsumeHeldPropToInventory(Character->FindComponentByClass<UCPInventoryComponent>());
 		// 수납할 수 없으면 물건을 없애지 않고 기존 내려놓기 경로를 사용한다.
 		if (Carry->HasHeldProp()) Carry->ResetCarryState();

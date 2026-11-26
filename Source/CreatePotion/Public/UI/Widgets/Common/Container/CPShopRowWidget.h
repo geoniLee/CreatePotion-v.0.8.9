@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "NPC/Components/CPShopContainerComponent.h"
 #include "UI/Widgets/Common/Container/CPGridSlotWidgetBase.h"
 #include "Types/CPContainerTypes.h"
 #include "CPShopRowWidget.generated.h"
@@ -17,7 +18,7 @@ class CREATEPOTION_API UCPShopRowWidget : public UCPGridSlotWidgetBase
 	GENERATED_BODY()
 	
 public:
-	void UpdateRow(const FContainerItem& ItemData);
+	void UpdateRow(const FCPShopProduct& Product);
 
 protected:
 	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
@@ -39,4 +40,7 @@ protected:
 
 	UPROPERTY(meta = (BindWidget))
 	UTextBlock* SellPriceText;
+	
+private:
+	ECPHarvestTool Tool = ECPHarvestTool::None;
 };

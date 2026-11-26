@@ -6,6 +6,8 @@
 #include "UI/Widgets/Common/Interaction/CPInteractionPromptWidget.h"
 #include "Animation/AnimInstance.h"
 #include "Character/CPToolHarvestComponent.h"
+#include "Character/CPPlayerController.h"
+#include "GameFramework/Pawn.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/CPInventoryComponent.h"
 #include "Data/CPResourceDefinition.h"
@@ -80,7 +82,7 @@ bool UCPHarvestComponent::CanInteract(AActor* Interactor) const
     if (!IsValid(Interactor)) return false;
     
     const UCPToolHarvestComponent* Tool = Interactor->FindComponentByClass<UCPToolHarvestComponent>();
-    return Tool && Tool->CanUseToolOn(this);
+    return Tool && Tool->FindUsableToolIndex(this) != INDEX_NONE;
 }
 
 bool UCPHarvestComponent::CanHarvest() const
@@ -197,8 +199,7 @@ void UCPHarvestComponent::PlayToolPresentation(const UCPResourceDefinition* Defi
 bool UCPHarvestComponent::TryInteract(AActor* Interactor)
 {
     if (!IsValid(Interactor) || !CanInteract(Interactor) || !Super::TryInteract(Interactor)) return false;
-    if (IsToolResource())
-    {
+    if (IsToolResource()){
         UCPToolHarvestComponent* Tool = Interactor->FindComponentByClass<UCPToolHarvestComponent>();
         return Tool && Tool->BeginToolInteraction(this);
     }

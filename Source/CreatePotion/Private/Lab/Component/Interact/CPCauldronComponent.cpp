@@ -103,7 +103,7 @@ bool UCPCauldronComponent::TryInteract(AActor* Interactor)
 	// UI처리 전 손에 든 Prop의 수납을 시도한다
 	UCPCarryComponent* Carry = InteractorPawn ? InteractorPawn->FindComponentByClass<UCPCarryComponent>() : nullptr;
 	if (PC && Carry && Carry->HasHeldProp()){
-		PC->OnCarryHeldProp(FInputActionValue());
+		PC->OnCarryHeldProp();
 		
 		// 수납하지 못했으면 기존 내려놓기 경로를 사용한다.
 		if (Carry->HasHeldProp()) Carry->ResetCarryState();
@@ -118,11 +118,8 @@ bool UCPCauldronComponent::TryInteract(AActor* Interactor)
 	UCPContainerMainWidget* InventoryUI = Inventory ? Inventory->GetInventoryUIInstance() : nullptr;
 	UCPContainerMainWidget* ExistingUI = InventoryUI ? InventoryUI->GetExternalContainerUI() : nullptr;
 	
-	// 같은 가마솥과 다시 상호작용하면 기존 창을 닫는다.
 	if (ExistingUI && ExistingUI->GetTargetContainer() == SlotContainer){
-		const bool bHandled = ExistingUI->HandleEscape();
-		OnCauldronInteracted.Broadcast();
-		return bHandled;
+		return false;
 	}
 
 	// 열 수 없는 대상이면 기존 창을 유지한다.
