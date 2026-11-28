@@ -8,44 +8,32 @@
 #include "Data/CPForageableItemData.h"
 #include "UI/Widgets/Common/Container/CPShopMainWidget.h"
 
-void UCPShopRowWidget::UpdateRow(const FContainerItem& ItemData)
+void UCPShopRowWidget::UpdateRow(const FCPShopProduct& Product)
 {
-	SlotGridIndex = ItemData.GridIndex;
+	SlotGridIndex = Product.GridIndex;
+	Tool = Product.Tool;
 
-	UCPForageableItemData* Data = ItemData.Instance.SourceItemData;
-	if (!Data)
-	{
-		return;
+	if (ItemIcon){
+		ItemIcon->SetBrushFromTexture(Product.Icon, true);
 	}
 
-	if (ItemIcon)
-	{
-		if (UTexture2D* LoadedTexture = Data->Icon.LoadSynchronous())
-		{
-			ItemIcon->SetBrushFromTexture(LoadedTexture, true);
-		}
+	if (BuyPriceText){
+		BuyPriceText->SetText(Product.GetCostText(1));
 	}
 
-	if (BuyPriceText)
-	{
-		BuyPriceText->SetText(FText::AsNumber(Data->BuyPrice));
+	if (StockText){
+		StockText->SetText(FText::AsNumber(Product.Stock));
 	}
 
-	if (StockText)
-	{
-		StockText->SetText(FText::AsNumber(ItemData.Stacked));
-	}
-
-	if (SellPriceText)
-	{
-		SellPriceText->SetText(FText::AsNumber(Data->GetSellPrice()));
+	if (SellPriceText){
+		SellPriceText->SetText(FText::AsNumber(Product.SellPrice));
 	}
 }
 
 FReply UCPShopRowWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
 	if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton && OwnerShopWidget && OwnerContainer){
-		OwnerShopWidget->OpenPurchasePopup(OwnerContainer, SlotGridIndex);
+		OwnerShopWidget->OpenPurchasePopup(OwnerContainer, SlotGridIndex, Tool);
 		return FReply::Handled();
 	}
 	return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);

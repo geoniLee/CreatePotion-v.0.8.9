@@ -59,7 +59,6 @@ public:
 
 protected:
 	virtual void NativeConstruct() override;
-	// 어떤 경로로 닫히든(ESC/닫기 버튼/F키 토글) 슬롯 재료를 인벤토리로 반환
 	virtual void NativeDestruct() override;
 
 private:
@@ -109,8 +108,4 @@ protected:
 
 	UPROPERTY(BlueprintReadOnly, Category = "Lab|Cauldron")
 	UCPCauldronComponent* CauldronComponent;
-
-private:
-	// 가마솥 UI가 열면서 인벤토리를 열었는지 (원래 열려 있던 인벤토리는 닫지 않기 위함)
-	bool bOpenedInventoryOnConstruct = false;
 };
