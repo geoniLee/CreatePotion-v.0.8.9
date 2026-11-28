@@ -12,32 +12,7 @@ class UExponentialHeightFogComponent;
 class UVolumetricCloudComponent;
 class ADirectionalLight;
 class UCPTimeSubsystem;
-class UMaterialInterface;
-class UMaterialInstanceDynamic;
-class ULevel;
-
-// 낮에는 꺼지고 밤에만 켜지는 발광 머티리얼 대상
-USTRUCT(BlueprintType)
-struct FCPNightEmissiveTarget
-{
-	GENERATED_BODY()
-
-	// 이 머티리얼을 부모(베이스)로 쓰는 모든 슬롯이 대상
-	UPROPERTY(EditAnywhere)
-	TObjectPtr<UMaterialInterface> BaseMaterial;
-
-	// 낮에 0으로 내릴 파라미터 이름
-	UPROPERTY(EditAnywhere)
-	FName ParameterName;
-
-	// true = 벡터(색) 파라미터, false = 스칼라 파라미터
-	UPROPERTY(EditAnywhere)
-	bool bIsVector = false;
-
-	// 파라미터가 Custom Primitive Data로 연결된 경우 그 인덱스 (-1 = 머티리얼에서 자동 감지)
-	UPROPERTY(EditAnywhere)
-	int32 CustomPrimitiveDataIndex = -1;
-};
+enum class ECPTimePhase : uint8;
 
 // 시간에 따른 환경 변화 연출용 액터
 UCLASS()
@@ -60,14 +35,10 @@ private:
 	
 	void UpdateVisualTime();
 
-	// 가짜라이트 머티리얼을 쓰는 컴포넌트를 찾아 MID로 교체 후 원래 발광값 저장
-	void CollectFakeLights(const TArray<AActor*>& Actors);
-
-	void HandleLevelAddedToWorld(ULevel* InLevel, UWorld* InWorld);
-
-	// NightFactor(0=낮, 1=밤)에 맞춰 가짜라이트 발광값 적용
-	void UpdateFakeLights(float NightFactor, bool bForce = false);
-
+	// 시간 단계에 맞춰 가짜라이트(FLight) 밝기(Powar) 조절
+	UFUNCTION()
+	void HandleTimePhaseChanged(ECPTimePhase Phase);
+	
 private:
 	// Root Component
 	UPROPERTY(VisibleAnywhere)
@@ -125,38 +96,6 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Time Of Day")
 	TObjectPtr<UNiagaraParameterCollection> EnvironmentNiagaraParameter;
 	
-	// 마을 가짜라이트·집 발광 머티리얼 (낮 = 0, 밤 = 원래값)
-	UPROPERTY(EditAnywhere, Category = "Time Of Day|Fake Light")
-	TArray<FCPNightEmissiveTarget> NightEmissiveTargets;
-	
-	struct FFakeLightEntry
-	{
-		TWeakObjectPtr<UMaterialInstanceDynamic> MID;
-		FName ParameterName;
-		bool bIsVector = false;
-		FLinearColor OriginalValue = FLinearColor::Black;
-	};
-	
-	TArray<FFakeLightEntry> FakeLights;
-
-	// Custom Primitive Data로 발광값을 받는 컴포넌트 (예: FLight의 Powar = 5번)
-	struct FFakeLightCPDEntry
-	{
-		TWeakObjectPtr<UPrimitiveComponent> Component;
-		int32 DataIndex = INDEX_NONE;
-		TArray<float> OriginalValues;
-	};
-
-	TArray<FFakeLightCPDEntry> FakeLightCPDs;
-	
-	// 원본 머티리얼 → 공유 MID (같은 머티리얼 슬롯은 MID 하나를 같이 써서 배칭 유지)
-	UPROPERTY(Transient)
-	TMap<TObjectPtr<UMaterialInterface>, TObjectPtr<UMaterialInstanceDynamic>> SharedFakeLightMIDs;
-
-	float LastFakeLightNightFactor = -1.f;
-
-	FDelegateHandle LevelAddedHandle;
-
 	// 밤하늘 강도 조절용
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> Material;
@@ -166,6 +105,13 @@ private:
 	
 	UPROPERTY(Transient)
 	TObjectPtr<UCPTimeSubsystem> TimeSubsystem;
+
+	// 벽 랜턴 BP (하위 FLight의 Powar = Custom Primitive Data 5번)
+	UPROPERTY(EditAnywhere, Category = "Time Of Day")
+	TSubclassOf<AActor> WallLanternClass;
+
+	// 벽 랜턴 FLight와 설정된 Powar 값
+	TArray<TPair<TWeakObjectPtr<UPrimitiveComponent>, float>> FakeLights;
 	
 	// 화면에 표시된 현재 시간
 	double VisualGameMinutes = 0.0;
