@@ -2,6 +2,7 @@
 #include "UI/Widgets/Common/Dialogue/CPNPCDialogueButtonWidget.h"
 #include "Components/TextBlock.h"
 #include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
 #include "Components/Button.h"
 #include "Quest/QuestManager.h"
 #include "TimerManager.h"
@@ -102,6 +103,7 @@ void UCPNPCDialogueWidget::OnChoiceSelected(const FString& ButtonText) {
         TalkChoiceLines.Reset();
         TalkChoiceText.Reset();
         CurrentLineIndex = 0;
+        OnTalkChoiceSelected.Broadcast();
         PlayCurrentLine();
         return;
     }
@@ -279,7 +281,10 @@ void UCPNPCDialogueWidget::AddChoiceButton(const FText& InText)
     if (NewButton) {
         NewButton->SetButtonText(InText);
         NewButton->OnButtonClickedEvent.AddDynamic(this, &UCPNPCDialogueWidget::OnChoiceSelected);
-        HBox_ChoiceList->AddChild(NewButton);
+        // 버튼 사이 간격
+        if (UHorizontalBoxSlot* ChoiceSlot = HBox_ChoiceList->AddChildToHorizontalBox(NewButton)) {
+            ChoiceSlot->SetPadding(FMargin(ChoiceButtonSpacing, 0.f));
+        }
     }
 }
 
@@ -312,7 +317,10 @@ void UCPNPCDialogueWidget::CreateChoiceButtons()
     if (NewButton) {
         NewButton->SetButtonText(ButtonText);
         NewButton->OnButtonClickedEvent.AddDynamic(this, &UCPNPCDialogueWidget::OnChoiceSelected);
-        HBox_ChoiceList->AddChild(NewButton);
+        // 버튼 사이 간격
+        if (UHorizontalBoxSlot* ChoiceSlot = HBox_ChoiceList->AddChildToHorizontalBox(NewButton)) {
+            ChoiceSlot->SetPadding(FMargin(ChoiceButtonSpacing, 0.f));
+        }
     }
 }
 
@@ -328,7 +336,10 @@ void UCPNPCDialogueWidget::CreateContinueButton()
     if (NewButton) {
         NewButton->SetButtonText(FText::FromString(TEXT("다음")));
         NewButton->OnButtonClickedEvent.AddDynamic(this, &UCPNPCDialogueWidget::OnChoiceSelected);
-        HBox_ChoiceList->AddChild(NewButton);
+        // 버튼 사이 간격
+        if (UHorizontalBoxSlot* ChoiceSlot = HBox_ChoiceList->AddChildToHorizontalBox(NewButton)) {
+            ChoiceSlot->SetPadding(FMargin(ChoiceButtonSpacing, 0.f));
+        }
     }
 }
 

@@ -120,6 +120,22 @@ void ACPQuestNPC::StartDialogue(AActor* Interactor)
 	ActiveDialogueWidget->SetTalkChoice(TalkButtonText, PendingTalkLines);
 	PendingTalkLines.Reset();
 
+	// 버튼 뒤 대사가 힌트라면, 버튼을 눌러 실제로 들었을 때 기록
+	ActiveDialogueWidget->OnTalkChoiceSelected.RemoveAll(this);
+	if (!PendingHintQuestId.IsNone())
+	{
+		const FName HintQuestId = PendingHintQuestId;
+		ActiveDialogueWidget->OnTalkChoiceSelected.AddWeakLambda(this, [this, HintQuestId]()
+		{
+			UGameInstance* GI = GetGameInstance();
+			if (UQuestManager* QM = GI ? GI->GetSubsystem<UQuestManager>() : nullptr)
+			{
+				QM->MarkHintHeard(HintQuestId);
+			}
+		});
+	}
+	PendingHintQuestId = NAME_None;
+
 	ActiveDialogueWidget->InitDialogueLines(CurrentQuestId, FText::FromName(QuestData->NPCName), DialogueLines);
 }
 
@@ -482,6 +498,13 @@ TArray<FCPDialogueLine> ACPQuestNPC::BuildGreeting(UQuestManager* QuestManager)
 		TArray<FCPDialogueLine> Lines = MoveTemp(PendingTalkLines);
 		PendingTalkLines.Reset();
 
+		// 힌트를 버튼 없이 바로 보여주는 경우 지금 들은 것으로 기록
+		if (!PendingHintQuestId.IsNone() && QuestManager)
+		{
+			QuestManager->MarkHintHeard(PendingHintQuestId);
+		}
+		PendingHintQuestId = NAME_None;
+
 		// 보여줄 대사가 하나도 없으면 기본 한 줄 (대화창이 아예 열리지 않는 것 방지)
 		if (Lines.IsEmpty())
 		{
@@ -497,6 +520,7 @@ TArray<FCPDialogueLine> ACPQuestNPC::BuildGreeting(UQuestManager* QuestManager)
 
 TArray<FCPDialogueLine> ACPQuestNPC::FindChatterLines(UQuestManager* QuestManager)
 {
+	PendingHintQuestId = NAME_None;
 	if (!QuestData) return {};
 
 	// 1) 발견만 남은 퀘스트가 있으면 힌트 대사 (QuestIDs 순서상 첫 번째)
@@ -508,7 +532,11 @@ TArray<FCPDialogueLine> ACPQuestNPC::FindChatterLines(UQuestManager* QuestManage
 			if (!QuestManager->IsWaitingForDiscovery(QuestID)) continue;
 
 			TArray<FCPDialogueLine> HintLines = QuestManager->GetLockedHintLines(QuestID);
-			if (!HintLines.IsEmpty()) return HintLines;
+			if (!HintLines.IsEmpty())
+			{
+				PendingHintQuestId = QuestID;
+				return HintLines;
+			}
 		}
 	}
 

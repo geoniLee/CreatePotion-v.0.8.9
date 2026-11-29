@@ -34,13 +34,46 @@ bool UCPDiscoveryComponent::TryInteract(AActor* Interactor)
 	UQuestManager* QuestManager = GI ? GI->GetSubsystem<UQuestManager>() : nullptr;
 	if (!QuestManager) return false;
 
+	// 아직 NPC에게 힌트를 듣지 못했으면 일반 대사만 (발견 기록 안 함)
+	if (bRequireHintHeard && !QuestManager->IsDiscovered(DiscoveryId) && !QuestManager->IsHintHeard(DiscoveryId))
+	{
+		QuestManager->MarkPreSeen(DiscoveryId);
+		ShowLines(PreHintLines);
+		return true;
+	}
+
 	const bool bFirstTime = QuestManager->RegisterDiscovery(DiscoveryId);
 
 	const TArray<FCPDialogueLine>& Lines = (!bFirstTime && !RevisitLines.IsEmpty()) ? RevisitLines : DiscoveryLines;
 	ShowLines(Lines);
 
+	if (bHideAfterDiscovery)
+	{
+		HideOwner();
+	}
+
 	RefreshUI();
 	return true;
+}
+
+void UCPDiscoveryComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// 이미 발견한 대상은 로드 시 숨김
+	if (bHideAfterDiscovery && IsAlreadyDiscovered())
+	{
+		HideOwner();
+	}
+}
+
+void UCPDiscoveryComponent::HideOwner() const
+{
+	if (AActor* Owner = GetOwner())
+	{
+		Owner->SetActorHiddenInGame(true);
+		Owner->SetActorEnableCollision(false);
+	}
 }
 
 void UCPDiscoveryComponent::ShowLines(const TArray<FCPDialogueLine>& Lines) const

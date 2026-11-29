@@ -272,6 +272,33 @@ bool UQuestManager::IsDiscoveryMet(const FQuestData& Quest) const
 	return Quest.RequiredDiscoveryId.IsNone() || DiscoveredIds.Contains(Quest.RequiredDiscoveryId);
 }
 
+void UQuestManager::MarkHintHeard(FName QuestID)
+{
+	const FQuestData* Quest = FindScriptData(QuestID);
+	if (!Quest || Quest->RequiredDiscoveryId.IsNone()) return;
+
+	HintHeardDiscoveryIds.Add(Quest->RequiredDiscoveryId);
+
+	// 이미 대상을 봤다면 다시 찾아갈 필요 없이 바로 발견 처리 (해금 알림도 이때 표시)
+	if (PreSeenDiscoveryIds.Contains(Quest->RequiredDiscoveryId))
+	{
+		RegisterDiscovery(Quest->RequiredDiscoveryId);
+	}
+}
+
+void UQuestManager::MarkPreSeen(FName DiscoveryId)
+{
+	if (!DiscoveryId.IsNone())
+	{
+		PreSeenDiscoveryIds.Add(DiscoveryId);
+	}
+}
+
+bool UQuestManager::IsHintHeard(FName DiscoveryId) const
+{
+	return !DiscoveryId.IsNone() && HintHeardDiscoveryIds.Contains(DiscoveryId);
+}
+
 bool UQuestManager::RegisterDiscovery(FName DiscoveryId)
 {
 	if (DiscoveryId.IsNone() || DiscoveredIds.Contains(DiscoveryId)) return false;
@@ -607,6 +634,8 @@ FCPQuestSaveData UQuestManager::GetSaveData()
 	SaveData.NPCStoryStages = NPCStoryStages;
 	SaveData.PinnedQuestID = PinnedQuestID;
 	SaveData.DiscoveredIds = DiscoveredIds;
+	SaveData.HintHeardDiscoveryIds = HintHeardDiscoveryIds;
+	SaveData.PreSeenDiscoveryIds = PreSeenDiscoveryIds;
 	return SaveData;
 }
 
@@ -617,6 +646,8 @@ void UQuestManager::LoadSaveData(const FCPQuestSaveData& SaveData)
 	NPCStoryStages = SaveData.NPCStoryStages;
 	PinnedQuestID = SaveData.PinnedQuestID;
 	DiscoveredIds = SaveData.DiscoveredIds;
+	HintHeardDiscoveryIds = SaveData.HintHeardDiscoveryIds;
+	PreSeenDiscoveryIds = SaveData.PreSeenDiscoveryIds;
 }
 
 void UQuestManager::ResetData()
@@ -626,4 +657,6 @@ void UQuestManager::ResetData()
 	NPCStoryStages.Reset();
 	PinnedQuestID = NAME_None;
 	DiscoveredIds.Reset();
+	HintHeardDiscoveryIds.Reset();
+	PreSeenDiscoveryIds.Reset();
 }

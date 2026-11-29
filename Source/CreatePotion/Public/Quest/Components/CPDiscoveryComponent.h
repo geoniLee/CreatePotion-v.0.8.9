@@ -25,6 +25,7 @@ public:
 
 	virtual bool CanInteract(AActor* Interactor) const override;
 	virtual bool TryInteract(AActor* Interactor) override;
+	virtual void BeginPlay() override;
 
 	UFUNCTION(BlueprintPure, Category = "Discovery")
 	bool IsAlreadyDiscovered() const;
@@ -53,6 +54,19 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Discovery")
 	FText SpeakerName;
 
+	// 켜면 NPC에게 힌트를 들은 뒤에만 발견으로 기록됨
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Discovery")
+	bool bRequireHintHeard = true;
+
+	// 힌트를 듣기 전에 조사했을 때 대사 (발견 기록 안 함). 비우면 아무 반응 없음
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Discovery")
+	TArray<FCPDialogueLine> PreHintLines;
+
+	// 발견 후 액터를 숨기고 충돌을 끔 (주워 간 느낌)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Discovery")
+	bool bHideAfterDiscovery = false;
+
 private:
 	void ShowLines(const TArray<FCPDialogueLine>& Lines) const;
+	void HideOwner() const;
 };

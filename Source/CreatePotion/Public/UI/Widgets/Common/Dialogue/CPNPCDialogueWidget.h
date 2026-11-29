@@ -11,6 +11,7 @@ class UCPNPCDialogueButtonWidget;
 class UButton;
 
 DECLARE_MULTICAST_DELEGATE(FOnNPCDialogueClosed);
+DECLARE_MULTICAST_DELEGATE(FOnNPCTalkChoiceSelected);
 
 UCLASS()
 class CREATEPOTION_API UCPNPCDialogueWidget : public UCPBasePopupWidget {
@@ -65,6 +66,9 @@ private:
 
 public:
     FOnNPCDialogueClosed OnClosed;
+
+    // "더 이야기하기" 선택지를 눌렀을 때 (힌트를 들었는지 기록하는 데 사용)
+    FOnNPCTalkChoiceSelected OnTalkChoiceSelected;
     
 protected:
     UPROPERTY(meta = (BindWidget))
@@ -85,6 +89,10 @@ protected:
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue|Typewriter")
     float TypewriterSpeed = 0.05f;
+
+    // 선택지 버튼 좌우 여백 (버튼 사이 간격은 이 값의 2배)
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dialogue|Layout")
+    float ChoiceButtonSpacing = 8.f;
 
 private:
     FName CurrentQuestID;

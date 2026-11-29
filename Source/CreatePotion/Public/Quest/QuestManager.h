@@ -29,6 +29,14 @@ struct FCPQuestSaveData
 
 	UPROPERTY()
 	TSet<FName> DiscoveredIds;
+
+	// NPC에게 잠금 힌트를 들은 발견 ID
+	UPROPERTY()
+	TSet<FName> HintHeardDiscoveryIds;
+
+	// 힌트를 듣기 전에 미리 조사해 둔 발견 ID
+	UPROPERTY()
+	TSet<FName> PreSeenDiscoveryIds;
 };
 
 UCLASS()
@@ -77,6 +85,17 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Quest|Discovery")
 	TArray<FCPDialogueLine> GetLockedHintLines(FName QuestID) const;
+
+	// 퀘스트의 잠금 힌트를 들었다고 기록 (그 퀘스트의 RequiredDiscoveryId 기준)
+	// 대상을 미리 조사해 뒀다면 이때 바로 발견 처리
+	void MarkHintHeard(FName QuestID);
+
+	// 힌트를 듣기 전에 대상을 조사했다고 기록
+	void MarkPreSeen(FName DiscoveryId);
+
+	// 이 발견 ID의 힌트를 NPC에게 들었는지
+	UFUNCTION(BlueprintCallable, Category = "Quest|Discovery")
+	bool IsHintHeard(FName DiscoveryId) const;
 
 	UFUNCTION(BlueprintCallable, Category = "Quest|State")
 	void AcceptQuest(FName QuestID);
@@ -229,6 +248,12 @@ private:
 
 	UPROPERTY()
 	TSet<FName> DiscoveredIds;
+
+	UPROPERTY()
+	TSet<FName> HintHeardDiscoveryIds;
+
+	UPROPERTY()
+	TSet<FName> PreSeenDiscoveryIds;
 
 	bool IsStoryStageMet(const FQuestData& Quest) const;
 	bool IsDiscoveryMet(const FQuestData& Quest) const;

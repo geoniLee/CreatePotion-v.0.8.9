@@ -76,36 +76,19 @@ void UCPNPCCodexWidget::RefreshNPCDescription()
 	const UQuestManager* QuestManager = GI ? GI->GetSubsystem<UQuestManager>() : nullptr;
 	if (!QuestManager) return;
 	
-	// 이 NPC에게 할당된 퀘스트 중 완료한 개수만큼 이야기를 공개
-	// (0개 완료: 안내 문구 / 1개 완료: .00~.01 / 전부 완료: 전체)
-	int32 CompletedCount = 0;
-	if (const UCPQuestNPCDataAsset* QuestNPCData = Cast<UCPQuestNPCDataAsset>(CurrentNPCData)){
-		for (const FName& QuestID : QuestNPCData->QuestIDs){
-			if (QuestID.IsNone()) continue;
-			if (QuestManager->GetQuestState(QuestID) == EQuestState::Completed) ++CompletedCount;
-		}
-	}
-
-	// 아직 해결한 퀘스트가 없으면 이야기를 보여주지 않음
-	if (CompletedCount == 0){
-		Txt_Description->SetText(FText::FromString(TEXT("아직 알려진 이야기가 없습니다.")));
-		return;
-	}
+	// 퀘스트 진행이 단계를 기록한 ID로 조회 (표시 이름 NPCName과 다를 수 있음)
+	const UCPQuestNPCDataAsset* QuestNPCData = Cast<UCPQuestNPCDataAsset>(CurrentNPCData);
+	const FName StoryOwnerId = QuestNPCData ? QuestNPCData->GetStoryOwnerId() : CurrentNPCData->NPCName;
+	const int32 StoryStage = QuestManager->GetNPCStoryStage(StoryOwnerId);
+	const FString TextKeyString = FString::Printf(
+		TEXT("%s.%02d"), *CurrentNPCData->CodexTextKey.ToString(), StoryStage);
 	
-	const FName TableId = NPCStringTable->GetStringTableId();
+	// 현재 단계의 문구 하나만 표시 (키가 없으면 비워 둠)
 	const FStringTableConstRef Table = NPCStringTable->GetStringTable();
+	if (!Table->FindEntry(FTextKey(TextKeyString)).IsValid()) return;
 
-	// 0단계부터 완료한 퀘스트 수까지의 문구를 이어서 표시 (키가 없는 단계는 건너뜀)
-	TArray<FText> Pages;
-	for (int32 Stage = 0; Stage <= CompletedCount; ++Stage){
-		const FString TextKeyString = FString::Printf(
-			TEXT("%s.%02d"), *CurrentNPCData->CodexTextKey.ToString(), Stage);
-		if (!Table->FindEntry(FTextKey(TextKeyString)).IsValid()) continue;
-
-		Pages.Add(FText::FromStringTable(TableId, TextKeyString));
-	}
-
-	Txt_Description->SetText(FText::Join(FText::FromString(TEXT("\n\n")), Pages));
+	const FName TableId = NPCStringTable->GetStringTableId();
+	Txt_Description->SetText(FText::FromStringTable(TableId, TextKeyString));
 }
 
 void UCPNPCCodexWidget::SetQuestDescription(FName QuestID)

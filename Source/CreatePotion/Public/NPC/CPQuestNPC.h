@@ -67,6 +67,9 @@ private:
 	// 이번 대화에서 "더 이야기하기" 버튼을 누르면 재생할 대사 (힌트 또는 잡담)
 	TArray<FCPDialogueLine> PendingTalkLines;
 
+	// PendingTalkLines가 힌트일 때 그 퀘스트 ID (버튼을 눌러 실제로 들었을 때 기록)
+	FName PendingHintQuestId = NAME_None;
+
 	// 결과 UI 표시 (대화형 퀘스트 완료 후)
 	void ShowQuestResultWidget(FName QuestID);
 
