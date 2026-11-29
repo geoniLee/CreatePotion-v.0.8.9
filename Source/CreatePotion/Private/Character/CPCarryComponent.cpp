@@ -1,7 +1,6 @@
 // CPCarryComponent.cpp
 
 #include "Character/CPCarryComponent.h"
-#include "Character/CPToolHarvestComponent.h"
 #include "Lab/Actor/CPThrowablePropBase.h"
 #include "Components/CPInventoryComponent.h"
 #include "AbilitySystemBlueprintLibrary.h"
@@ -34,19 +33,13 @@ void UCPCarryComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 bool UCPCarryComponent::CanAttachProp(ACPThrowablePropBase* Prop) const
 {
-    if (const UCPToolHarvestComponent* Tool = GetOwner()->FindComponentByClass<UCPToolHarvestComponent>())
-        if (Tool->HasEquippedTool()) return false;
 	// GA 집기와 Controller 장착 모두 슬라임 상태에서는 막는다.
 	const UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner());
 	if (ASC && ASC->HasMatchingGameplayTag(FGameplayTag::RequestGameplayTag(TEXT("State.Effect.Slime")))) return false;
 
-    if (!IsValid(Prop))
-    {
-        return false;
-    }
+    if (!IsValid(Prop)) return false;
     
-    if (HeldProp == Prop)
-    {
+    if (HeldProp == Prop){
         return Prop->IsHeld();
     }
 

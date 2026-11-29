@@ -7,6 +7,7 @@
 #include "Components/CPDropContainerComponent.h"
 #include "Components/CPHandItemContainerComponent.h"
 #include "Components/CPInventoryComponent.h"
+#include "UI/Widgets/Common/Container/CPContainerMainWidget.h"
 
 UCPContainerMainWidget* UCPDropZoneWidget::GetContainerWidget() const
 {
@@ -19,6 +20,9 @@ bool UCPDropZoneWidget::HandleLeftClickOnly()
 {
 	ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer());
 	if (!PC || !PC->LeftClickPickedContainer || !PC->LeftClickPickedContainer->IsHoldingItem()) return false;
+	
+	const UCPContainerMainWidget* InventoryUI = GetContainerWidget();
+	if (InventoryUI && InventoryUI->GetExternalContainerUI()) return true;
 
 	const UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(PC->GetPawn());
 	if (ASC && ASC->HasMatchingGameplayTag(FGameplayTag::RequestGameplayTag(TEXT("State.Effect.Slime")))) return true;

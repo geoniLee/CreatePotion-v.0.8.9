@@ -12,9 +12,6 @@ class UWidget;
 // 커서가 도구 칸에 들어왔는지(true) 나갔는지(false)를 그 칸의 표시 정보와 함께 알림
 DECLARE_DELEGATE_TwoParams(FCPToolSlotHoverChanged, const FCPToolSlotInfo&, bool);
 
-// 도구 칸이 좌클릭되었음을 그 칸의 표시 정보와 함께 알림. 받은 쪽이 처리했으면 true
-DECLARE_DELEGATE_RetVal_OneParam(bool, FCPToolSlotClicked, const FCPToolSlotInfo&);
-
 // 채집 도구 하나의 아이콘·레벨·잠금 상태를 보여주는 칸
 UCLASS()
 class CREATEPOTION_API UCPToolSlotWidget : public UCPBaseUserWidget
@@ -27,16 +24,11 @@ public:
 
 	// 커서 진입·이탈을 도구 칸 묶음에 전달
 	FCPToolSlotHoverChanged OnHoverChanged;
-	
-	// 좌클릭을 도구 칸 묶음에 전달
-	FCPToolSlotClicked OnClicked;
 
 protected:
 	virtual void NativeConstruct() override;
 	virtual void NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 	virtual void NativeOnMouseLeave(const FPointerEvent& InMouseEvent) override;
-	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
-	virtual FReply NativeOnMouseButtonDoubleClick(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 
 	// 이 칸이 지금 표시하는 도구 정보
 	UPROPERTY(BlueprintReadOnly, Category = "Tool|Slot")
