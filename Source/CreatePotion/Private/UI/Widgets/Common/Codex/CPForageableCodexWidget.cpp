@@ -11,6 +11,8 @@
 #include "Data/CPTagDefinitionTypes.h"
 #include "GameInstance/Subsystem/CPCodexSubsystem.h"
 #include "Internationalization/StringTable.h"
+#include "Internationalization/StringTableCore.h"
+#include "Internationalization/StringTable.h"
 #include "Settings/CPDTSettings.h"
 #include "UI/Widgets/Common/Codex/CPCodexCombineRowWidget.h"
 
@@ -85,14 +87,23 @@ void UCPForageableCodexWidget::NativeDestruct()
 		FText::FromString(TEXT("{0} 회")), FText::AsNumber(CurrentCodexEntry.HarvestCount)));
 	
 	// ST에서 사용할 키 생성 후 가져오기
-	if (!CurrentItemData->CodexTextKeys.IsEmpty())	{
+	if (!CurrentItemData->CodexTextKeys.IsEmpty() && CodexStringTable)	{
 		const FName CodexKeyPrefix = CurrentItemData->CodexTextKeys[0];
-
-		const FString TextKeyString = FString::Printf(
-			TEXT("%s.%02d"), *CodexKeyPrefix.ToString(), CurrentCodexEntry.Level);
-		
 		const FName TableId = CodexStringTable->GetStringTableId();
-		Txt_DescriptionText->SetText(FText::FromStringTable(TableId, TextKeyString));
+		const FStringTableConstRef Table = CodexStringTable->GetStringTable();
+
+		// 레벨 1부터 현재 레벨까지의 문구를 이어서 표시 (키가 없는 레벨은 건너뜀)
+		TArray<FText> Pages;
+		for (int32 Level = 1; Level <= CurrentCodexEntry.Level; ++Level){
+			const FString TextKeyString = FString::Printf(
+				TEXT("%s.%02d"), *CodexKeyPrefix.ToString(), Level);
+			if (!Table->FindEntry(FTextKey(TextKeyString)).IsValid()) continue;
+
+			Pages.Add(FText::FromStringTable(TableId, TextKeyString));
+		}
+		Txt_DescriptionText->SetText(Pages.IsEmpty()
+			? FText::FromString(TEXT("조사가 필요합니다."))
+			: FText::Join(FText::FromString(TEXT("\n\n")), Pages));
 	}
 	else {
 		Txt_DescriptionText->SetText(FText::FromString(TEXT("조사가 필요합니다.")));

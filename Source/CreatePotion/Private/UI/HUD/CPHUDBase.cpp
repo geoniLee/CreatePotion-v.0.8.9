@@ -10,6 +10,7 @@
 #include "Data/CPForageableItemData.h"
 #include "Data/CPTagDefinitionTypes.h"
 #include "GameInstance/Subsystem/CPToolProgressSubsystem.h"
+#include "Quest/QuestManager.h"
 #include "UI/Widgets/Lab/CPNewPotionNotifWidget.h"
 
 void ACPHUDBase::BeginPlay()
@@ -63,6 +64,11 @@ void ACPHUDBase::BeginPlay()
 	{
 		ToolUnlockedHandle = ToolProgress->OnToolUnlocked.AddUObject(this, &ACPHUDBase::HandleToolUnlocked);
 	}
+
+	if (UQuestManager* QuestManager = GI->GetSubsystem<UQuestManager>())
+	{
+		QuestManager->OnQuestUnlocked.AddDynamic(this, &ACPHUDBase::HandleQuestUnlocked);
+	}
 	
 	OnMainHUDWidgetCreated();
 	
@@ -78,8 +84,35 @@ void ACPHUDBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		ToolProgress->OnToolUnlocked.Remove(ToolUnlockedHandle);
 	}
 	ToolUnlockedHandle.Reset();
+
+	if (UQuestManager* QuestManager = GI ? GI->GetSubsystem<UQuestManager>() : nullptr)
+	{
+		QuestManager->OnQuestUnlocked.RemoveDynamic(this, &ACPHUDBase::HandleQuestUnlocked);
+	}
 	
 	Super::EndPlay(EndPlayReason);
+}
+
+void ACPHUDBase::HandleQuestUnlocked(FName QuestID, FName OwningNPCId)
+{
+	if (!IsValid(NotificationWidgetClass)) return;
+
+	UGameInstance* GI = GetGameInstance();
+	UQuestManager* QuestManager = GI ? GI->GetSubsystem<UQuestManager>() : nullptr;
+	if (!QuestManager) return;
+
+	UCPCommonNotificationWidget* NotificationWidget = Cast<UCPCommonNotificationWidget>(
+		CreateWidget(GetOwningPlayerController(), NotificationWidgetClass));
+	if (!IsValid(NotificationWidget)) return;
+
+	FFormatNamedArguments Args;
+	Args.Add(TEXT("Title"), QuestManager->GetQuestTitle(QuestID));
+
+	const FText Message = FText::Format(
+		NSLOCTEXT("Notice", "QuestUnlocked", "새 의뢰를 받을 수 있어요: {Title}"),
+		Args);
+	NotificationWidget->SetNotificationText(Message);
+	NotificationWidget->ShowNotification();
 }
 
 void ACPHUDBase::HandleToolUnlocked(ECPHarvestTool Tool)

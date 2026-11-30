@@ -9,6 +9,7 @@
 #include "Data/NPC/CPNPCDataAsset.h"
 #include "Data/NPC/CPQuestNPCDataAsset.h"
 #include "Internationalization/StringTable.h"
+#include "Internationalization/StringTableCore.h"
 #include "Quest/QuestManager.h"
 #include "UI/Widgets/Common/Codex/CPNPCQuestButtonWidget.h"
 
@@ -75,10 +76,17 @@ void UCPNPCCodexWidget::RefreshNPCDescription()
 	const UQuestManager* QuestManager = GI ? GI->GetSubsystem<UQuestManager>() : nullptr;
 	if (!QuestManager) return;
 	
-	const int32 StoryStage = QuestManager->GetNPCStoryStage(CurrentNPCData->NPCName);
+	// 퀘스트 진행이 단계를 기록한 ID로 조회 (표시 이름 NPCName과 다를 수 있음)
+	const UCPQuestNPCDataAsset* QuestNPCData = Cast<UCPQuestNPCDataAsset>(CurrentNPCData);
+	const FName StoryOwnerId = QuestNPCData ? QuestNPCData->GetStoryOwnerId() : CurrentNPCData->NPCName;
+	const int32 StoryStage = QuestManager->GetNPCStoryStage(StoryOwnerId);
 	const FString TextKeyString = FString::Printf(
 		TEXT("%s.%02d"), *CurrentNPCData->CodexTextKey.ToString(), StoryStage);
 	
+	// 현재 단계의 문구 하나만 표시 (키가 없으면 비워 둠)
+	const FStringTableConstRef Table = NPCStringTable->GetStringTable();
+	if (!Table->FindEntry(FTextKey(TextKeyString)).IsValid()) return;
+
 	const FName TableId = NPCStringTable->GetStringTableId();
 	Txt_Description->SetText(FText::FromStringTable(TableId, TextKeyString));
 }
