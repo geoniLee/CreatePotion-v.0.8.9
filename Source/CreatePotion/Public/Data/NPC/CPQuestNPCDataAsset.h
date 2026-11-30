@@ -13,7 +13,11 @@ class CREATEPOTION_API UCPQuestNPCDataAsset : public UCPNPCDataAsset
 public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NPC|Quest")
 	TArray<FName> QuestIDs;
-	
+
+	// 도감 스탬프 카드 칸 수. 0이면 QuestIDs 개수를 사용
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NPC|Codex", meta = (ClampMin = "0", ClampMax = "8"))
+	int32 QuestStampCount = 0;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NPC|Quest")
 		TArray<FCPDialogueLine> CompletedDialogueLines;
 	};
