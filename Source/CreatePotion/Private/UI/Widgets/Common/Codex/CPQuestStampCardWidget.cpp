@@ -14,11 +14,39 @@
 
 void UCPQuestStampCardWidget::SetStampCount(int32 InStampCount, int32 InCompletedCount, bool bAnimateNewest)
 {
+	// 미리보기/목업용: 퀘스트 정보 없이 앞에서부터 채움
+	Slots.Reset();
 	StampCount = FMath::Clamp(InStampCount, 1, 8);
 	CompletedCount = FMath::Clamp(InCompletedCount, 0, StampCount);
 	RebuildStamps();
 
-	if (!bAnimateNewest || !NewestStamp) return;
+	if (bAnimateNewest) ApplyStampAnimStart();
+}
+
+void UCPQuestStampCardWidget::SetQuestSlots(const TArray<FCPQuestStampSlot>& InSlots, bool bAnimateNewest)
+{
+	Slots = InSlots;
+	StampCount = FMath::Clamp(Slots.Num(), 1, 8);
+	RebuildStamps();
+
+	if (bAnimateNewest) ApplyStampAnimStart();
+}
+
+void UCPQuestStampCardWidget::ApplyFocusState(FName FocusedQuestID)
+{
+	for (UCPNPCQuestButtonWidget* SlotButton : SlotButtons){
+		if (SlotButton) SlotButton->ApplyFocusState(FocusedQuestID);
+	}
+}
+
+void UCPQuestStampCardWidget::HandleSlotClicked(FName QuestID)
+{
+	OnStampClicked.Broadcast(QuestID);
+}
+
+void UCPQuestStampCardWidget::ApplyStampAnimStart()
+{
+	if (!NewestStamp) return;
 
 	// 시작 상태: 크고 투명하게, 기울어진 채로
 	AnimatingStamp = NewestStamp;
@@ -91,6 +119,7 @@ void UCPQuestStampCardWidget::RebuildStamps()
 {
 	if (!StampCanvas || !WidgetTree) return;
 	StampCanvas->ClearChildren();
+	SlotButtons.Reset();
 	NewestStamp = nullptr;
 	AnimatingStamp = nullptr;
 
@@ -129,7 +158,8 @@ void UCPQuestStampCardWidget::RebuildStamps()
 			}
 		}
 
-		if (StampTexture && i < Completed){
+		const bool bStamped = Slots.IsValidIndex(i) ? Slots[i].bCompleted : i < Completed;
+		if (StampTexture && bStamped){
 			UImage* Stamp = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
 			Stamp->SetBrushFromTexture(StampTexture);
 			if (UCanvasPanelSlot* StampSlot = StampCanvas->AddChildToCanvas(Stamp)){
@@ -139,6 +169,38 @@ void UCPQuestStampCardWidget::RebuildStamps()
 			}
 			Stamp->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
 			NewestStamp = Stamp;
+		}
+	}
+
+	// 라벨 + 클릭 영역은 원/도장 위에 추가
+	for (int32 i = 0; i < Count && Slots.IsValidIndex(i); ++i){
+		const FCPQuestStampSlot& SlotInfo = Slots[i];
+		if (SlotInfo.QuestID.IsNone()) continue; // 빈 칸: 라벨 없음
+
+		const bool bTopRow = (Count <= 1) || (i % 2 == 0);
+		const TSubclassOf<UCPNPCQuestButtonWidget> SlotClass = bTopRow ? TopSlotButtonClass : BottomSlotButtonClass;
+		if (!SlotClass) continue;
+
+		UCPNPCQuestButtonWidget* SlotButton = CreateWidget<UCPNPCQuestButtonWidget>(this, SlotClass);
+		if (!SlotButton) continue;
+		SlotButton->SetQuest(SlotInfo.QuestID, SlotInfo.bCompleted ? SlotInfo.Title : LockedTitleText);
+
+		if (UCanvasPanelSlot* ButtonSlot = StampCanvas->AddChildToCanvas(SlotButton)){
+			const FVector2D Center = GetCircleCenter(i);
+			const float HalfCircle = CircleSize.Y * 0.5f;
+			// 위 줄: 원 아래 끝 기준으로 위로 펼침 / 아래 줄: 원 위 끝 기준으로 아래로 펼침
+			ButtonSlot->SetAlignment(FVector2D(0.5f, bTopRow ? 1.f : 0.f));
+			ButtonSlot->SetPosition(Center + FVector2D(0.f, bTopRow ? HalfCircle : -HalfCircle));
+			ButtonSlot->SetSize(SlotButtonSize);
+		}
+
+		if (SlotInfo.bCompleted){
+			SlotButton->ApplyFocusState(NAME_None);
+			SlotButton->OnNPCQuestButtonClicked.AddDynamic(this, &UCPQuestStampCardWidget::HandleSlotClicked);
+			SlotButtons.Add(SlotButton);
+		}else{
+			// ??? 표시 + 클릭 불가
+			SlotButton->SetVisibility(ESlateVisibility::HitTestInvisible);
 		}
 	}
 }

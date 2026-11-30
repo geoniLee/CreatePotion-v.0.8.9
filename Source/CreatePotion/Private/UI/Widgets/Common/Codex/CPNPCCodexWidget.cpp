@@ -15,6 +15,22 @@
 #include "UI/Widgets/Common/Codex/CPNPCQuestButtonWidget.h"
 #include "UI/Widgets/Common/Codex/CPQuestStampCardWidget.h"
 
+void UCPNPCCodexWidget::BindEvents()
+{
+	Super::BindEvents();
+	if (QuestStampCard){
+		QuestStampCard->OnStampClicked.AddUniqueDynamic(this, &UCPNPCCodexWidget::HandleQuestButtonClicked);
+	}
+}
+
+void UCPNPCCodexWidget::UnbindEvents()
+{
+	if (QuestStampCard){
+		QuestStampCard->OnStampClicked.RemoveDynamic(this, &UCPNPCCodexWidget::HandleQuestButtonClicked);
+	}
+	Super::UnbindEvents();
+}
+
 void UCPNPCCodexWidget::SetNPCData(UCPNPCDataAsset* InNPCData)
 {
 	CurrentNPCData = InNPCData;
@@ -55,11 +71,17 @@ void UCPNPCCodexWidget::RefreshQuestStampCard()
 	const UGameInstance* GI = GetGameInstance();
 	const UQuestManager* QuestManager = GI ? GI->GetSubsystem<UQuestManager>() : nullptr;
 
-	int32 Completed = 0;
-	if (QuestManager){
-		for (const FName& QuestID : QuestNPCData->QuestIDs){
-			if (!QuestID.IsNone() && QuestManager->GetQuestState(QuestID) == EQuestState::Completed) ++Completed;
-		}
+	// 칸 i = QuestIDs[i], QuestIDs보다 칸이 많으면 남는 칸은 빈 칸
+	TArray<FCPQuestStampSlot> Slots;
+	Slots.SetNum(FMath::Min(Total, 8));
+	for (int32 i = 0; i < Slots.Num(); ++i){
+		if (!QuestNPCData->QuestIDs.IsValidIndex(i)) continue;
+
+		FCPQuestStampSlot& SlotInfo = Slots[i];
+		SlotInfo.QuestID = QuestNPCData->QuestIDs[i];
+		SlotInfo.bCompleted = QuestManager && !SlotInfo.QuestID.IsNone()
+			&& QuestManager->GetQuestState(SlotInfo.QuestID) == EQuestState::Completed;
+		if (SlotInfo.bCompleted) SlotInfo.Title = QuestManager->GetQuestTitle(SlotInfo.QuestID);
 	}
 
 	// 방금 완료한 퀘스트가 있으면 마지막 도장을 찍는 연출
@@ -67,7 +89,8 @@ void UCPNPCCodexWidget::RefreshQuestStampCard()
 	const bool bAnimate = CodexSubsystem && CodexSubsystem->ConsumePendingStamp(CurrentNPCData);
 
 	QuestStampCard->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-	QuestStampCard->SetStampCount(Total, Completed, bAnimate);
+	QuestStampCard->SetQuestSlots(Slots, bAnimate);
+	QuestStampCard->ApplyFocusState(FocusQuestID);
 }
 
 void UCPNPCCodexWidget::RefreshCompletedQuestButtons()
@@ -148,4 +171,5 @@ void UCPNPCCodexWidget::HandleQuestButtonClicked(FName QuestID)
 		if (!QuestButton) continue;
 		QuestButton->ApplyFocusState(FocusQuestID);
 	}
+	if (QuestStampCard) QuestStampCard->ApplyFocusState(FocusQuestID);
 }

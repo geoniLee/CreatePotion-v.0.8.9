@@ -24,6 +24,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Codex|NPC")
 	void SetNPCData(UCPNPCDataAsset* InNPCData);
 	
+protected:
+	virtual void BindEvents() override;
+	virtual void UnbindEvents() override;
+
 private:
 	void RefreshCodex();
 	void RefreshCompletedQuestButtons();

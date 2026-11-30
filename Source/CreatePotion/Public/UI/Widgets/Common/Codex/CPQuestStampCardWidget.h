@@ -4,12 +4,29 @@
 
 #include "CoreMinimal.h"
 #include "UI/Widgets/Base/CPBaseUserWidget.h"
+#include "UI/Widgets/Common/Codex/CPNPCQuestButtonWidget.h"
 #include "CPQuestStampCardWidget.generated.h"
 
 class UCanvasPanel;
 class UImage;
 class USoundBase;
 class UTexture2D;
+
+// 스탬프 한 칸 정보 (QuestID None = 빈 칸)
+USTRUCT(BlueprintType)
+struct FCPQuestStampSlot
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadWrite, Category = "Codex|Stamp")
+	FName QuestID = NAME_None;
+
+	UPROPERTY(BlueprintReadWrite, Category = "Codex|Stamp")
+	FText Title;
+
+	UPROPERTY(BlueprintReadWrite, Category = "Codex|Stamp")
+	bool bCompleted = false;
+};
 
 /**
  * NPC 도감 퀘스트 스탬프 카드
@@ -26,6 +43,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Codex|Stamp")
 	void SetStampCount(int32 InStampCount, int32 InCompletedCount, bool bAnimateNewest = false);
 
+	// 칸마다 퀘스트를 지정해서 다시 그린다 (라벨 + 클릭)
+	void SetQuestSlots(const TArray<FCPQuestStampSlot>& InSlots, bool bAnimateNewest = false);
+
+	// 선택된 퀘스트 라벨 강조
+	void ApplyFocusState(FName FocusedQuestID);
+
+	// 완료된 칸 클릭 시 QuestID 전달
+	UPROPERTY(BlueprintAssignable, Category = "Codex|Stamp")
+	FOnNPCQuestButtonClicked OnStampClicked;
+
 protected:
 	virtual void NativePreConstruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
@@ -33,6 +60,10 @@ protected:
 private:
 	void RebuildStamps();
 	FVector2D GetCircleCenter(int32 Index) const;
+	void ApplyStampAnimStart();
+
+	UFUNCTION()
+	void HandleSlotClicked(FName QuestID);
 
 public:
 	// 스탬프 칸 수
@@ -98,7 +129,30 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Codex|Stamp|Anim")
 	TObjectPtr<USoundBase> StampSound;
 
+	// 위 줄 칸: 라벨이 원 위쪽 (WBP 부모 = UCPNPCQuestButtonWidget)
+	UPROPERTY(EditAnywhere, Category = "Codex|Stamp|Slot")
+	TSubclassOf<UCPNPCQuestButtonWidget> TopSlotButtonClass;
+
+	// 아래 줄 칸: 라벨이 원 아래쪽
+	UPROPERTY(EditAnywhere, Category = "Codex|Stamp|Slot")
+	TSubclassOf<UCPNPCQuestButtonWidget> BottomSlotButtonClass;
+
+	// 원 + 라벨을 덮는 클릭 영역 크기
+	UPROPERTY(EditAnywhere, Category = "Codex|Stamp|Slot")
+	FVector2D SlotButtonSize = FVector2D(150.f, 150.f);
+
+	// 미완료 퀘스트 라벨
+	UPROPERTY(EditAnywhere, Category = "Codex|Stamp|Slot")
+	FText LockedTitleText = FText::FromString(TEXT("???"));
+
 private:
+	UPROPERTY(Transient)
+	TArray<FCPQuestStampSlot> Slots;
+
+	// 클릭 가능한(완료된) 칸 버튼
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UCPNPCQuestButtonWidget>> SlotButtons;
+
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UCanvasPanel> StampCanvas;
 
