@@ -8,9 +8,12 @@
 #include "Components/TextBlock.h"
 #include "Data/NPC/CPNPCDataAsset.h"
 #include "Data/NPC/CPQuestNPCDataAsset.h"
+//include "GameInstance/Subsystem/CPCodexSubsystem.h"
+#include "GameInstance/Subsystem/CPCodexSubsystem.h"
 #include "Internationalization/StringTable.h"
 #include "Quest/QuestManager.h"
 #include "UI/Widgets/Common/Codex/CPNPCQuestButtonWidget.h"
+#include "UI/Widgets/Common/Codex/CPQuestStampCardWidget.h"
 
 void UCPNPCCodexWidget::SetNPCData(UCPNPCDataAsset* InNPCData)
 {
@@ -32,6 +35,39 @@ void UCPNPCCodexWidget::RefreshCodex()
 	RefreshNPCDescription();
 	
 	RefreshCompletedQuestButtons();
+	RefreshQuestStampCard();
+}
+
+void UCPNPCCodexWidget::RefreshQuestStampCard()
+{
+	if (!QuestStampCard) return;
+
+	const UCPQuestNPCDataAsset* QuestNPCData = Cast<UCPQuestNPCDataAsset>(CurrentNPCData);
+	const int32 Total = !QuestNPCData ? 0
+		: (QuestNPCData->QuestStampCount > 0 ? QuestNPCData->QuestStampCount : QuestNPCData->QuestIDs.Num());
+
+	// 퀘스트가 없는 NPC는 카드 숨김
+	if (Total <= 0){
+		QuestStampCard->SetVisibility(ESlateVisibility::Collapsed);
+		return;
+	}
+
+	const UGameInstance* GI = GetGameInstance();
+	const UQuestManager* QuestManager = GI ? GI->GetSubsystem<UQuestManager>() : nullptr;
+
+	int32 Completed = 0;
+	if (QuestManager){
+		for (const FName& QuestID : QuestNPCData->QuestIDs){
+			if (!QuestID.IsNone() && QuestManager->GetQuestState(QuestID) == EQuestState::Completed) ++Completed;
+		}
+	}
+
+	// 방금 완료한 퀘스트가 있으면 마지막 도장을 찍는 연출
+	UCPCodexSubsystem* CodexSubsystem = GI ? GI->GetSubsystem<UCPCodexSubsystem>() : nullptr;
+	const bool bAnimate = CodexSubsystem && CodexSubsystem->ConsumePendingStamp(CurrentNPCData);
+
+	QuestStampCard->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+	QuestStampCard->SetStampCount(Total, Completed, bAnimate);
 }
 
 void UCPNPCCodexWidget::RefreshCompletedQuestButtons()
