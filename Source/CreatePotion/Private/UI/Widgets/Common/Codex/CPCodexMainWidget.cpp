@@ -4,6 +4,7 @@
 #include "UI/Widgets/Common/Codex/CPCodexMainWidget.h"
 
 #include "Components/WidgetSwitcher.h"
+#include "Components/Button.h"
 #include "UI/Widgets/Common/Codex/CPForageableCodexWidget.h"
 #include "GameInstance/Subsystem/CPCodexSubsystem.h"
 #include "UI/Widgets/Common/Codex/CPNPCCodexWidget.h"
@@ -11,7 +12,11 @@
 void UCPCodexMainWidget::BindEvents()
 {
 	Super::BindEvents();
-	
+
+	if (Btn_Close){
+		Btn_Close->OnClicked.AddUniqueDynamic(this, &UCPCodexMainWidget::HandleCloseClicked);
+	}
+
 	if (!CodexSubsystem)
 	{
 		UGameInstance* GI = GetGameInstance();
@@ -25,6 +30,9 @@ void UCPCodexMainWidget::BindEvents()
 
 void UCPCodexMainWidget::UnbindEvents()
 {
+	if (Btn_Close){
+		Btn_Close->OnClicked.RemoveDynamic(this, &UCPCodexMainWidget::HandleCloseClicked);
+	}
 	if (CodexSubsystem)
 	{
 		CodexSubsystem->OnCodexItemSelected.RemoveDynamic(this, &UCPCodexMainWidget::OpenItemDetail);	
@@ -44,4 +52,9 @@ void UCPCodexMainWidget::OpenNPCDetail(UCPNPCDataAsset* SelectedNPCData)
 	CachedUIManager->PlayWidgetSound(NavigationSound);
 	WBP_CPNPCCodex->SetNPCData(SelectedNPCData);
 	WidgetSwitcher->SetActiveWidgetIndex(3);
+}
+
+void UCPCodexMainWidget::HandleCloseClicked()
+{
+	RequestClose();
 }
