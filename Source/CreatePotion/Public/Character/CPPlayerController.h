@@ -125,6 +125,8 @@ private:
 public:
 	// 들고 있는 아이템의 수납 또는 장착 취소 처리
 	bool OnCarryHeldProp();
+	
+	void UpdateSlotPlace(int32 DestinationGridIndex, const FCPItemInstance& PlacedInstance);
 
 private:
 	bool FindHeldItemSource(UCPItemContainerComponent*& OutContainer, int32& OutGridIndex) const;

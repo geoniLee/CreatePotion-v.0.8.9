@@ -160,24 +160,20 @@ void ACPPlayerController::ConsumeHeldPotionCharge()
 void ACPPlayerController::HandlePropAttached(ACPThrowablePropBase* Prop)
 {
 	// Q/E 장착 경로는 이미 인벤토리에 있으므로 무시
-	if (bIsEquippingFromInventory || !IsValid(Prop) || !CachedInventoryComponent)
-	{
-		return;
-	}
+	if (bIsEquippingFromInventory || !IsValid(Prop) || !CachedInventoryComponent) return;
 
 	CurrentlyHeldPotionInstance = FCPItemInstance();
+	CurrentlyHeldPotionOriginIndex = INDEX_NONE;
 	bCurrentHeldItemIsFromInventory = false;
 
 	const FCPItemInstance Instance = Prop->GetWorkingIngredient().MakeInventoryInstance();
-	if (!Instance.IsValid())
-	{
+	if (!Instance.IsValid()){
 		UpdatePotionHighlight();
 		return;
 	}
 
 	int32 Leftover = CachedInventoryComponent->TryGetItemFromInstance(Instance, 1);
-	if (Leftover > 0)
-	{
+	if (Leftover > 0){
 		// 인벤토리가 가득 차면 기존처럼 "필드에서 주운 것"으로 남겨둠 
 		UE_LOG(LogContainer, Warning, TEXT("[Carry] 인벤토리 공간 부족으로 아이템을 인벤토리에 넣지 못함"));
 		UpdatePotionHighlight();
@@ -408,28 +404,39 @@ void ACPPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 #pragma region Container
 bool ACPPlayerController::FindHeldItemSource(UCPItemContainerComponent*& OutContainer, int32& OutGridIndex) const
 {
-	if (!CurrentlyHeldPotionInstance.IsValid()) return false;
-
-	// 원본이 있을 수 있는 후보 목록 - 인벤토리, HandHeld(=LeftClickPicked), 상호작용중인 컨테이너
-	UCPContainerMainWidget* InventoryUI = CachedInventoryComponent ? CachedInventoryComponent->GetInventoryUIInstance() : nullptr;
-	UCPContainerMainWidget* ExternalUI = InventoryUI ? InventoryUI->GetExternalContainerUI() : nullptr;
-	UCPItemContainerComponent* InteractingContainer = ExternalUI ? ExternalUI->GetTargetContainer() : nullptr;
-	TArray<UCPItemContainerComponent*> Candidates = {CachedInventoryComponent, LeftClickPickedContainer, InteractingContainer};
+	if (!CachedInventoryComponent || !CurrentlyHeldPotionInstance.IsValid()) return false;
+	const TArray<FContainerItem>& Items = CachedInventoryComponent->GetContainerItems();
 	
-	// 원본이 있을 수 있는 후보에서 재료 찾기
-	for (UCPItemContainerComponent* Container : Candidates){
-		if (!Container) continue;
+	if (CurrentlyHeldPotionOriginIndex != INDEX_NONE){
+		const int32 ItemIndex = CachedInventoryComponent->FindItemArrayIndexCoveringGridIndex(CurrentlyHeldPotionOriginIndex);
 
-		if (const FContainerItem* Found = Container->GetContainerItems().FindByPredicate(
-			[this](const FContainerItem& It)
-			{
-				return UCPItemContainerComponent::AreInstancesStackable(It.Instance, CurrentlyHeldPotionInstance);
-			}))
-		{
-			OutContainer = Container;
-			OutGridIndex = Found->GridIndex;
+		// 인벤토리에서 탐색
+		if (Items.IsValidIndex(ItemIndex)
+			&& Items[ItemIndex].GridIndex == CurrentlyHeldPotionOriginIndex
+			&& UCPItemContainerComponent::AreInstancesStackable(Items[ItemIndex].Instance, CurrentlyHeldPotionInstance)){
+			OutContainer = CachedInventoryComponent;
+			OutGridIndex = CurrentlyHeldPotionOriginIndex;
 			return true;
 		}
+	}
+
+	// HandHeld에서 탐색
+	if (LeftClickPickedContainer && LeftClickPickedContainer->IsHoldingItem()){
+		const FContainerItem& HandItem = LeftClickPickedContainer->GetContainerItems()[0];
+		if (UCPItemContainerComponent::AreInstancesStackable(HandItem.Instance, CurrentlyHeldPotionInstance)){
+			OutContainer = LeftClickPickedContainer;
+			OutGridIndex = HandItem.GridIndex;
+			return true;	
+		}
+	}
+	
+	// 인벤토리 전체 순회
+	for (const FContainerItem& Item : Items){
+		if (!UCPItemContainerComponent::AreInstancesStackable(Item.Instance, CurrentlyHeldPotionInstance)) continue;
+		
+		OutContainer = CachedInventoryComponent;
+		OutGridIndex = Item.GridIndex;
+		return true;
 	}
 
 	return false;
@@ -466,6 +473,23 @@ bool ACPPlayerController::OnCarryHeldProp()
     bCurrentHeldItemIsFromInventory = false;
     UpdatePotionHighlight();
 	return true;
+}
+
+void ACPPlayerController::UpdateSlotPlace(int32 DestinationGridIndex, const FCPItemInstance& PlacedInstance)
+{
+	if (!CachedInventoryComponent || !bCurrentHeldItemIsFromInventory || CurrentlyHeldPotionOriginIndex == INDEX_NONE) return;
+	
+	APawn* ControlledPawn = GetPawn();
+	const UCPCarryComponent* CarrryComponent = ControlledPawn ? ControlledPawn->FindComponentByClass<UCPCarryComponent>() : nullptr;
+	if (!CarrryComponent || !CarrryComponent->HasHeldProp()) return;
+	if (!UCPItemContainerComponent::AreInstancesStackable(PlacedInstance, CurrentlyHeldPotionInstance)) return;
+	
+	UCPItemContainerComponent* SourceContainer = nullptr;
+	int32 SourceGridIndex = INDEX_NONE;
+	if (FindHeldItemSource(SourceContainer, SourceGridIndex) && SourceGridIndex == CurrentlyHeldPotionOriginIndex) return;
+	
+	CurrentlyHeldPotionOriginIndex = DestinationGridIndex;
+	UpdatePotionHighlight();
 }
 
 #pragma endregion
