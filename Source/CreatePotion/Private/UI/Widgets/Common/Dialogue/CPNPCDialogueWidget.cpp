@@ -2,9 +2,11 @@
 #include "UI/Widgets/Common/Dialogue/CPNPCDialogueButtonWidget.h"
 #include "Components/TextBlock.h"
 #include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
 #include "Components/Button.h"
 #include "Quest/QuestManager.h"
 #include "TimerManager.h"
+#include "Character/CPPlayerController.h"
 #include "Settings/CPUISettings.h"
 #include "UI/Widgets/Lab/CPLabResultWidget.h"
 #include "Kismet/GameplayStatics.h"
@@ -46,34 +48,17 @@ void UCPNPCDialogueWidget::NativeConstruct()
 {
     Super::NativeConstruct();
 
-    if (APlayerController* PC = GetOwningPlayer())
+    if (ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer()))
     {
-        FInputModeUIOnly UIInputMode;
-        UIInputMode.SetWidgetToFocus(TakeWidget());
-        UIInputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-
-        PC->SetInputMode(UIInputMode);
-        PC->bShowMouseCursor = true;
-
-        if (APawn* ControlledPawn = PC->GetPawn())
-        {
-            ControlledPawn->DisableInput(PC);
-        }
+        PC->BlockPlayerActions();
     }
 }
 
 void UCPNPCDialogueWidget::NativeDestruct()
 {
-    if (APlayerController* PC = GetOwningPlayer())
+    if (ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer()))
     {
-        FInputModeGameOnly GameInputMode;
-        PC->SetInputMode(GameInputMode);
-        PC->bShowMouseCursor = false;
-
-        if (APawn* ControlledPawn = PC->GetPawn())
-        {
-            ControlledPawn->EnableInput(PC);
-        }
+        PC->UnblockPlayerActions();
     }
 
     Super::NativeDestruct();
@@ -108,6 +93,26 @@ void UCPNPCDialogueWidget::OnChoiceSelected(const FString& ButtonText) {
     {
         CurrentLineIndex++;
         PlayCurrentLine();
+        return;
+    }
+
+    // "더 이야기하기" - 등록된 대사로 바꿔서 첫 줄부터 재생. 한 번 쓰면 선택지는 사라짐
+    if (!TalkChoiceText.IsEmpty() && ButtonText == TalkChoiceText)
+    {
+        DialogueLines = MoveTemp(TalkChoiceLines);
+        TalkChoiceLines.Reset();
+        TalkChoiceText.Reset();
+        CurrentLineIndex = 0;
+        OnTalkChoiceSelected.Broadcast();
+        PlayCurrentLine();
+        return;
+    }
+
+    // "안녕히 계세요" - 대화 종료
+    if (ButtonText == TEXT("안녕히 계세요"))
+    {
+        OnClosed.Broadcast();
+        RequestClose();
         return;
     }
 
@@ -264,11 +269,39 @@ void UCPNPCDialogueWidget::OnTypewriterTick()
     }
 }
 
+void UCPNPCDialogueWidget::SetTalkChoice(const FText& InButtonText, const TArray<FCPDialogueLine>& InLines)
+{
+    TalkChoiceLines = InLines;
+    TalkChoiceText = InLines.IsEmpty() ? FString() : InButtonText.ToString();
+}
+
+void UCPNPCDialogueWidget::AddChoiceButton(const FText& InText)
+{
+    UCPNPCDialogueButtonWidget* NewButton = CreateWidget<UCPNPCDialogueButtonWidget>(this, DialogueButtonClass);
+    if (NewButton) {
+        NewButton->SetButtonText(InText);
+        NewButton->OnButtonClickedEvent.AddDynamic(this, &UCPNPCDialogueWidget::OnChoiceSelected);
+        // 버튼 사이 간격
+        if (UHorizontalBoxSlot* ChoiceSlot = HBox_ChoiceList->AddChildToHorizontalBox(NewButton)) {
+            ChoiceSlot->SetPadding(FMargin(ChoiceButtonSpacing, 0.f));
+        }
+    }
+}
+
 void UCPNPCDialogueWidget::CreateChoiceButtons()
 {
     if (!HBox_ChoiceList || !DialogueButtonClass) { return; }
 
     HBox_ChoiceList->ClearChildren();
+
+    // 인사 뒤: [더 이야기하기] [안녕히 계세요]
+    if (!TalkChoiceText.IsEmpty() && !TalkChoiceLines.IsEmpty())
+    {
+        AddChoiceButton(FText::FromString(TalkChoiceText));
+        AddChoiceButton(FText::FromString(TEXT("안녕히 계세요")));
+        return;
+    }
+
     FText ButtonText = FText::FromString(TEXT("네"));
     
     UGameInstance* GI = GetGameInstance();
@@ -284,7 +317,10 @@ void UCPNPCDialogueWidget::CreateChoiceButtons()
     if (NewButton) {
         NewButton->SetButtonText(ButtonText);
         NewButton->OnButtonClickedEvent.AddDynamic(this, &UCPNPCDialogueWidget::OnChoiceSelected);
-        HBox_ChoiceList->AddChild(NewButton);
+        // 버튼 사이 간격
+        if (UHorizontalBoxSlot* ChoiceSlot = HBox_ChoiceList->AddChildToHorizontalBox(NewButton)) {
+            ChoiceSlot->SetPadding(FMargin(ChoiceButtonSpacing, 0.f));
+        }
     }
 }
 
@@ -300,7 +336,10 @@ void UCPNPCDialogueWidget::CreateContinueButton()
     if (NewButton) {
         NewButton->SetButtonText(FText::FromString(TEXT("다음")));
         NewButton->OnButtonClickedEvent.AddDynamic(this, &UCPNPCDialogueWidget::OnChoiceSelected);
-        HBox_ChoiceList->AddChild(NewButton);
+        // 버튼 사이 간격
+        if (UHorizontalBoxSlot* ChoiceSlot = HBox_ChoiceList->AddChildToHorizontalBox(NewButton)) {
+            ChoiceSlot->SetPadding(FMargin(ChoiceButtonSpacing, 0.f));
+        }
     }
 }
 

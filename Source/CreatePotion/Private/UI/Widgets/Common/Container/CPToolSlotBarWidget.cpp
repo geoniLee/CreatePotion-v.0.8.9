@@ -65,7 +65,6 @@ void UCPToolSlotBarWidget::RefreshSlots()
 
 		ToolSlot->SetToolInfo(ToolComponent ? ToolComponent->GetToolSlotInfo(ToolIndex) : FCPToolSlotInfo());
 		ToolSlot->OnHoverChanged.BindUObject(this, &UCPToolSlotBarWidget::HandleSlotHoverChanged);
-		ToolSlot->OnClicked.BindUObject(this, &UCPToolSlotBarWidget::HandleSlotClicked);
 		++ToolIndex;
 	});
 
@@ -113,34 +112,6 @@ void UCPToolSlotBarWidget::HandleSlotHoverChanged(const FCPToolSlotInfo& Info, b
 	{
 		Popup->ShowDetail(Info);
 	}
-}
-
-bool UCPToolSlotBarWidget::HandleSlotClicked(const FCPToolSlotInfo& Info)
-{
-	// 빈 칸과 미해금 도구는 장착할 수 없으므로 클릭을 처리하지 않는다
-	if (Info.Tool == ECPHarvestTool::None || Info.Level <= 0)
-	{
-		return false;
-	}
-
-	// 아이템을 집은 상태의 클릭은 장착으로 쓰지 않는다
-	const ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer());
-	if (PC && PC->LeftClickPickedContainer->IsHoldingItem())
-	{
-		return false;
-	}
-
-	APawn* Pawn = GetOwningPlayerPawn();
-	UCPToolHarvestComponent* ToolComponent = Pawn
-		? Pawn->FindComponentByClass<UCPToolHarvestComponent>() : nullptr;
-	if (!ToolComponent)
-	{
-		return false;
-	}
-
-	ToolComponent->ToggleToolFromUI(Info.ToolIndex);
-	RefreshSlots();
-	return true;
 }
 
 void UCPToolSlotBarWidget::HandleToolLevelChanged(ECPHarvestTool Tool, int32 NewLevel)

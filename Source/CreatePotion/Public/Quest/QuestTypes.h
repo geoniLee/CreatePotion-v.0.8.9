@@ -43,6 +43,24 @@ struct FQuestData : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Story")
 	int32 AdvanceToStage = -1;
+
+	// 필드에서 이 ID를 가진 발견 대상(UCPDiscoveryComponent)을 조사해야 퀘스트가 해제됨. None이면 조건 없음
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Story|Discovery")
+	FName RequiredDiscoveryId = NAME_None;
+
+	// 발견 전 NPC에게 말을 걸면 잡담 대신 가끔 나오는 힌트 대사 (발견 대상 쪽으로 유도)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Story|Discovery")
+	TArray<FCPDialogueLine> LockedHintLines;
+};
+
+// NPC 잡담 한 묶음 (말 걸 때마다 묶음 하나가 대화로 재생됨)
+USTRUCT(BlueprintType)
+struct FCPChatterSet
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dialogue")
+	TArray<FCPDialogueLine> Lines;
 };
 
 UENUM(BlueprintType)

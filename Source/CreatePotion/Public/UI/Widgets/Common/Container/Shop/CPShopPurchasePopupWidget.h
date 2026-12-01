@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Resource/Harvest/CPToolHarvestTypes.h"
 #include "UI/Widgets/Base/CPBasePopupWidget.h"
 #include "Types/CPContainerTypes.h"
 #include "CPShopPurchasePopupWidget.generated.h"
@@ -24,7 +25,8 @@ class CREATEPOTION_API UCPShopPurchasePopupWidget : public UCPBasePopupWidget
 
 public:
 	// 상점 컨테이너 Row 클릭시 호출
-	void OpenForPurchase(UCPItemContainerComponent* InShopContainer, int32 InGridIndex, UCPInventoryComponent* InPlayerInventory);
+	void OpenForPurchase(UCPItemContainerComponent* InShopContainer, int32 InGridIndex, 
+		UCPInventoryComponent* InPlayerInventory, ECPHarvestTool InTool);
 
 	void OpenForSale(UCPItemContainerComponent* InPlayerContainer, int32 InGridIndex, UCPItemContainerComponent* InShopContainer, UCPInventoryComponent* InPlayerInventory);
 
@@ -61,6 +63,7 @@ private:
 
 private:
 	EShopPopupMode CurrentMode = EShopPopupMode::Buy;
+	ECPHarvestTool PurchaseTool = ECPHarvestTool::None;
 
 	// 판매 모드일 때 필요한 추가 참조 (구매 모드에선 필요 x)
 	UPROPERTY()
