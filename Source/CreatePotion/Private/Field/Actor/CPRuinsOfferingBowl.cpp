@@ -3,6 +3,7 @@
 #include "Components/BoxComponent.h"
 #include "Components/CPInventoryComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Data/CPForageableItemData.h"
 #include "Field/Component/CPFieldStateIdComponent.h"
 #include "Field/Component/CPRuinsOfferingComponent.h"
@@ -32,6 +33,16 @@ ACPRuinsOfferingBowl::ACPRuinsOfferingBowl()
 	FilledLight->SetAttenuationRadius(400.f);
 	FilledLight->SetLightColor(FLinearColor(0.25f, 1.f, 0.85f));
 	FilledLight->SetVisibility(false);
+
+	OfferedMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("OfferedMesh"));
+	OfferedMesh->SetupAttachment(InteractionVolume);
+	OfferedMesh->SetRelativeLocation(FVector(0.f, 0.f, 30.f));
+	// 상호작용 시야 검사는 InteractionVolume이 받으므로 메시는 충돌하지 않는다.
+	OfferedMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	OfferedMesh->SetGenerateOverlapEvents(false);
+	OfferedMesh->SetCanEverAffectNavigation(false);
+	// 에디터에서는 보여 위치를 맞출 수 있고, 게임에서는 채워졌을 때만 보인다.
+	OfferedMesh->SetHiddenInGame(true);
 
 	StateIdComponent = CreateDefaultSubobject<UCPFieldStateIdComponent>(TEXT("StateId"));
 }
@@ -72,4 +83,5 @@ void ACPRuinsOfferingBowl::SetFilled(bool bInFilled)
 {
 	bFilled = bInFilled;
 	FilledLight->SetVisibility(bFilled);
+	OfferedMesh->SetHiddenInGame(!bFilled);
 }

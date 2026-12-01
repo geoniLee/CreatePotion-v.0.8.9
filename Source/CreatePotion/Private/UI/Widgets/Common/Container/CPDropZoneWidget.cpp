@@ -29,6 +29,9 @@ bool UCPDropZoneWidget::HandleLeftClickOnly()
 
 	const FContainerItem& HeldItem = PC->LeftClickPickedContainer->GetContainerItems()[0];
 
+	// 한 번만 얻는 아이템은 버리지 않고 커서에 든 채로 둔다.
+	if (HeldItem.Instance.SourceItemData && HeldItem.Instance.SourceItemData->bOneTimeItem) return true;
+
 	int32 RemainingCount = HeldItem.Stacked;
 
 	if (HeldItem.Instance.IsValid()){

@@ -9,6 +9,7 @@ class UCPFieldStateIdComponent;
 class UCPForageableItemData;
 class UCPRuinsOfferingComponent;
 class UPointLightComponent;
+class UStaticMeshComponent;
 
 // 유적 제단의 봉헌 그릇. 정해진 재료를 상호작용으로 한 번 받고 채워진 상태를 저장한다.
 UCLASS()
@@ -32,7 +33,7 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
-	// 채움 상태와 빛 표시를 맞춘다.
+	// 채움 상태에 빛과 제물 메시 표시를 맞춘다.
 	void SetFilled(bool bInFilled);
 
 	// 상호작용 탐색에 걸리는 쿼리 전용 영역. 그릇 메시 위에 겹쳐 둔다.
@@ -46,6 +47,10 @@ private:
 	// 채워졌을 때 켜지는 빛.
 	UPROPERTY(VisibleAnywhere, Category = "Ruins|Offering")
 	TObjectPtr<UPointLightComponent> FilledLight;
+
+	// 채워졌을 때 그릇 위에 보이는 제물 메시. 메시와 위치는 배치한 그릇마다 Details에서 정한다.
+	UPROPERTY(VisibleAnywhere, Category = "Ruins|Offering")
+	TObjectPtr<UStaticMeshComponent> OfferedMesh;
 
 	// 채운 상태를 저장하는 키를 만든다.
 	UPROPERTY(VisibleAnywhere, Category = "Ruins|Offering")
