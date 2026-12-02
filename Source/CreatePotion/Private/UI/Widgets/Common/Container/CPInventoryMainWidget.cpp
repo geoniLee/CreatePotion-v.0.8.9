@@ -40,6 +40,7 @@ bool UCPInventoryMainWidget::HandleLeftClickOnly(UCPGridSlotWidgetBase* ClickedS
 		if (ClickedSlot->OwnerContainer->PopItemFromContainer(ClickedSlot->SlotGridIndex, PoppedItem)){
 			if (PC->LeftClickPickedContainer && PC->LeftClickPickedContainer->
 				BeginHoldingItem(PoppedItem, ClickedSlot->OwnerContainer, ClickedSlot->SlotGridIndex)){
+				PC->UpdatePotionHighlight();
 				if (UCPItemDetailPopupWidget* Popup = PC->JustGetItemDetailPopup()){
 					Popup->HideDetail();
 				}

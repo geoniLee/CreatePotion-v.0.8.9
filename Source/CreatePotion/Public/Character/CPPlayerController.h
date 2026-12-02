@@ -78,7 +78,7 @@ private:
 #pragma endregion
 
 #pragma region CarryProp
-private:
+public:
 	void UpdatePotionHighlight();
 #pragma endregion
 
