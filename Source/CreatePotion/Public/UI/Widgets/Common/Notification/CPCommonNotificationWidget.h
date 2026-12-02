@@ -26,14 +26,36 @@ public:
 	void RequestClose() override;
 	
 protected:
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
+
 	UPROPERTY(meta = (BindWidget))
 	UTextBlock* TextBlock_Notification;
-	
+
 	UPROPERTY(EditDefaultsOnly, Category = "Notification")
 	float NotificationDuration = 2.f;
-	
+
+	// 열릴 때 위에서 슬라이드 다운, 닫힐 때 슬라이드 업 (기본 꺼짐: WBP에서 켬)
+	UPROPERTY(EditDefaultsOnly, Category = "Notification|Anim")
+	bool bUseSlideAnim = false;
+
+	// 슬라이드 이동 거리 (위쪽으로 이만큼 떨어진 곳에서 시작)
+	UPROPERTY(EditDefaultsOnly, Category = "Notification|Anim", meta = (EditCondition = "bUseSlideAnim", ClampMin = "0"))
+	float SlideDistance = 40.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Notification|Anim", meta = (EditCondition = "bUseSlideAnim", ClampMin = "0.01"))
+	float SlideInDuration = 0.25f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Notification|Anim", meta = (EditCondition = "bUseSlideAnim", ClampMin = "0.01"))
+	float SlideOutDuration = 0.2f;
+
 	FTimerHandle AutoCloseTimerHandle;
-	
+
 private:
+	void ApplySlide(float Alpha);
+
+	enum class ESlideState : uint8 { None, In, Out };
+	ESlideState SlideState = ESlideState::None;
+	float SlideElapsed = 0.f;
+
 	static constexpr int NotificationZOrder = 1000;
 };
