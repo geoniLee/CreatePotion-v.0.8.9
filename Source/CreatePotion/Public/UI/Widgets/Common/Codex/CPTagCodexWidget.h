@@ -7,6 +7,8 @@
 #include "UI/Widgets/Base/CPBaseFixedWidget.h"
 #include "CPTagCodexWidget.generated.h"
 
+class UButton;
+class USizeBox;
 class UCPCodexSubsystem;
 class UTextBlock;
 class UVerticalBox;
@@ -30,6 +32,13 @@ private:
 	UFUNCTION()
 	void RebuildCombinations();
 	
+	UFUNCTION()
+	void ShowPreviousSpread();
+	
+	UFUNCTION()
+	void ShowNextSpread();
+	
+	void CacheUniqueCombinations(const TArray<FCPTagDefinitionRow*>& TagRows);
 	FString MakeCombinationKey(const FGameplayTag& FirstTag, const FGameplayTag& SecondTag, const FGameplayTag& ResultTag) const;
 	
 	FCPTagCodexDisplayData MakeTagDisplayData(
@@ -40,12 +49,31 @@ private:
 	TSubclassOf<UCPCodexCombineRowWidget> CombinationRowWidgetClass;
 	
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UVerticalBox> VB_TagCombinations;
+	TObjectPtr<UVerticalBox> VB_LeftTagCombinations;
 	
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UTextBlock> Txt_NoCombinations;
+	TObjectPtr<UVerticalBox> VB_RightTagCombinations;
+	
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<USizeBox> SB_LeftCombinationsPage;
+	
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<USizeBox> SB_RightCombinationsPage;
+	
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UButton> Btn_PreviousSpread;
+	
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UButton> Btn_NextSpread;
 	
 	UPROPERTY(Transient)
 	TObjectPtr<UCPCodexSubsystem> CodexSubsystem;
+	
+	int32 PageIndex;
+	
+	TOptional<double> ImageCombinationsHeight;
+	TOptional<double> CombinationsHeight;
+	
+	TOptional<TArray<FString>> CachedCombinations;
 };
 

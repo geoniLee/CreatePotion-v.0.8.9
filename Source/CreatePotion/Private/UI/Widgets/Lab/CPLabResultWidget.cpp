@@ -5,6 +5,8 @@
 #include "Components/CPInventoryComponent.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
+//include "GameInstance/Subsystem/CPCodexSubsystem.h"
+#include "GameInstance/Subsystem/CPCodexSubsystem.h"
 #include "Quest/QuestManager.h"
 #include "UI/Widgets/Lab/CPLabResultLabelValueRowWidget.h"
 #include "UI/Widgets/Lab/Helper/CPLabResultUICalc.h"
@@ -58,12 +60,27 @@ bool UCPLabResultWidget::InitializeResult(FName QuestId)
 	{
 		UGameplayStatics::PlaySound2D(this, CompletionSound);
 	}
+	RevealQuestId = (Result.DeliveryGrade == EDeliveryGrade::Perfect) ? QuestId : NAME_None;
 	QuestManager->ClearResult();
 	
 	World->GetTimerManager().ClearTimer(AutoCloseTimerHandle);
 	World->GetTimerManager().SetTimer(
 		AutoCloseTimerHandle, this, &UCPLabResultWidget::RequestClose,	AutoCloseDelay,false);
 	return true;
+}
+
+void UCPLabResultWidget::RequestClose()
+{
+	const FName QuestId = RevealQuestId;
+	RevealQuestId = NAME_None;
+	UGameInstance* GameInstance = GetGameInstance();
+
+	Super::RequestClose();
+
+	if (QuestId.IsNone()) return;
+	if (UCPCodexSubsystem* CodexSubsystem = GameInstance ? GameInstance->GetSubsystem<UCPCodexSubsystem>() : nullptr){
+		CodexSubsystem->RequestQuestStampReveal(QuestId);
+	}
 }
 
 void UCPLabResultWidget::UnbindEvents()
