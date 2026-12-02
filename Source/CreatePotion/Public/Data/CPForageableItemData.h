@@ -40,6 +40,10 @@ public:
 	int32 ContainerSizeX = 1;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Inventory")
 	int32 ContainerSizeY = 1;
+
+	// 켜면 한 번만 얻는 아이템이다. 버리기·판매·공방 투입이 막히고, 채집한 자리에 다시 생기지 않는다.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Inventory")
+	bool bOneTimeItem = false;
 #pragma endregion
 
 #pragma region Shop

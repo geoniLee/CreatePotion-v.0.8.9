@@ -125,6 +125,9 @@ bool UCPInventoryMainWidget::HandleAltLeftClick(UCPGridSlotWidgetBase* ClickedSl
 	UCPItemSlotWidget* ItemSlot = Cast<UCPItemSlotWidget>(ClickedSlot);
 	if (!ItemSlot || !ItemSlot->CachedItemData.Instance.SourceItemData) return false;
 
+	// 한 번만 얻는 아이템은 수량을 빼지 않는다.
+	if (ItemSlot->CachedItemData.Instance.SourceItemData->bOneTimeItem) return true;
+
 	UCPForageableItemData* ItemData = ItemSlot->CachedItemData.Instance.SourceItemData;
 	TArray<FGameplayTag> EffectTags = ItemSlot->CachedItemData.Instance.CurrentEffects;
 

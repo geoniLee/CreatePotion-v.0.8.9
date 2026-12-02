@@ -199,10 +199,27 @@ bool UCPTrajectoryPreviewComponent::PredictTrajectory(TArray<FVector>& Path, FHi
 	{
 		Velocity = (Velocity + Gravity * Step) * Drag;
 		const FVector Next = Position + Velocity * Step;
-		if (World->SweepSingleByChannel(OutHit, Position, Next, FQuat::Identity, Body->GetCollisionObjectType(), Shape, Query, Responses))
+		// 물은 포션을 막지 않고 겹치기만 한다. 겹침까지 받아 수면에서도 끝나게 한다.
+		TArray<FHitResult> Hits;
+		World->SweepMultiByChannel(Hits, Position, Next, FQuat::Identity, Body->GetCollisionObjectType(), Shape, Query, Responses);
+		for (const FHitResult& Hit : Hits)
 		{
-			if (OutHit.IsValidBlockingHit()) Path.Add(OutHit.Location);
-			return OutHit.IsValidBlockingHit();
+			const bool bWaterSurface = !Hit.bBlockingHit && !Hit.bStartPenetrating
+				&& UCPPotionImpactComponent::IsWaterSurfaceComponent(Hit.GetComponent());
+
+			if (bWaterSurface || Hit.IsValidBlockingHit())
+			{
+				OutHit = Hit;
+				Path.Add(Hit.Location);
+				return true;
+			}
+
+			// 시작부터 겹친 막힘은 기존과 같이 탄착 없음으로 끝낸다.
+			if (Hit.bBlockingHit)
+			{
+				OutHit = Hit;
+				return false;
+			}
 		}
 		Path.Add(Next);
 		Position = Next;

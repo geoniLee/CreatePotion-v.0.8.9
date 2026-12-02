@@ -151,6 +151,9 @@ void UCPShopPurchasePopupWidget::OpenForSale(UCPItemContainerComponent* InPlayer
 		[InGridIndex](const FContainerItem& It) { return It.GridIndex == InGridIndex; });
 	if (!PlayerItem || !PlayerItem->Instance.SourceItemData) return;
 
+	// 한 번만 얻는 아이템은 판매 팝업을 열지 않는다.
+	if (PlayerItem->Instance.SourceItemData->bOneTimeItem) return;
+
 	CurrentMode = EShopPopupMode::Sell;
 	PlayerContainerForSale = InPlayerContainer;
 	ShopContainer = InShopContainer;
