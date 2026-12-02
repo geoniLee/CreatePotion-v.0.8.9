@@ -132,95 +132,23 @@ void ACPPlayerController::SetupInputComponent()
 	}
 }
 
-#pragma region PotionThrow
-void ACPPlayerController::ConsumeHeldPotionCharge()
-{
-	if (bCurrentHeldItemIsFromInventory){
-		UCPItemContainerComponent* SourceContainer = nullptr;
-		int32 SourceIndex = -1;
-
-		if (FindHeldItemSource(SourceContainer, SourceIndex)){
-			SourceContainer->RemoveItemFromContainer(SourceIndex, 1);
-
-			// HandHeld에서 차감했는데 개수가 0이면 Carry 상태도 리셋
-			if (SourceContainer == LeftClickPickedContainer && LeftClickPickedContainer && !LeftClickPickedContainer->IsHoldingItem()){
-				LeftClickPickedContainer->ResetHoldingItem();
-			}
-		}
-	}
-
-	CurrentlyHeldPotionInstance = FCPItemInstance();
-	CurrentlyHeldPotionOriginIndex = -1;
-	bCurrentHeldItemIsFromInventory = false;
-	UpdatePotionHighlight();
-}
-#pragma endregion
-
 #pragma region CarryProp
-void ACPPlayerController::HandlePropAttached(ACPThrowablePropBase* Prop)
-{
-	// Q/E 장착 경로는 이미 인벤토리에 있으므로 무시
-	if (bIsEquippingFromInventory || !IsValid(Prop) || !CachedInventoryComponent) return;
-
-	CurrentlyHeldPotionInstance = FCPItemInstance();
-	CurrentlyHeldPotionOriginIndex = INDEX_NONE;
-	bCurrentHeldItemIsFromInventory = false;
-
-	const FCPItemInstance Instance = Prop->GetWorkingIngredient().MakeInventoryInstance();
-	if (!Instance.IsValid()){
-		UpdatePotionHighlight();
-		return;
-	}
-
-	int32 Leftover = CachedInventoryComponent->TryGetItemFromInstance(Instance, 1);
-	if (Leftover > 0){
-		// 인벤토리가 가득 차면 기존처럼 "필드에서 주운 것"으로 남겨둠 
-		UE_LOG(LogContainer, Warning, TEXT("[Carry] 인벤토리 공간 부족으로 아이템을 인벤토리에 넣지 못함"));
-		UpdatePotionHighlight();
-		return;
-	}
-
-	// Q/E로 장착한 것과 동일하게 취급
-	CurrentlyHeldPotionInstance = Instance;
-	bCurrentHeldItemIsFromInventory = true;
-	Prop->SetBackedByInventory(true);
-	UpdatePotionHighlight();
-}
-
 void ACPPlayerController::UpdatePotionHighlight()
 {
-	if (!CachedInventoryComponent)
-	{
-		return;
-	}
+	if (!CachedInventoryComponent) return;
 
 	UCPContainerMainWidget* InventoryUI = CachedInventoryComponent->GetInventoryUIInstance();
-	if (!InventoryUI)
-	{
-		return;
-	}
+	if (!InventoryUI) return;
 
 	int32 HighlightIndex = -1;
-
-	bool bIsHoldingPotion = false;
-	if (APawn* ControlledPawn = GetPawn())
-	{
-		if (UCPCarryComponent* CarryComponent = ControlledPawn->FindComponentByClass<UCPCarryComponent>())
-		{
-			bIsHoldingPotion = bCurrentHeldItemIsFromInventory && CarryComponent->HasHeldProp();
-		}
-	}
-
-	if (bIsHoldingPotion)
-	{
-		UCPItemContainerComponent* SourceContainer = nullptr;
-		int32 SourceIndex = -1;
-
-		// 인벤토리에 있을 때만 하이라이트 (HandHeld나 외부 컨테이너에 있으면 인벤토리엔 표시할 칸이 없음)
-		if (FindHeldItemSource(SourceContainer, SourceIndex) && SourceContainer == CachedInventoryComponent)
-		{
-			HighlightIndex = SourceIndex;
-		}
+	
+	APawn* ControlledPawn = GetPawn();
+	const UCPCarryComponent* Carry = ControlledPawn ? ControlledPawn->FindComponentByClass<UCPCarryComponent>() : nullptr;
+	UCPItemContainerComponent* SourceContainer = nullptr;
+	int32 SourceIndex = INDEX_NONE;
+	if (Carry && Carry->FindHeldItemSource(SourceContainer, SourceIndex)
+		&& SourceContainer == CachedInventoryComponent){
+		HighlightIndex = SourceIndex;
 	}
 
 	InventoryUI->SetHighlightedGridIndex(HighlightIndex);
@@ -300,16 +228,9 @@ void ACPPlayerController::EquipItemAtGridIndex(int32 GridIndex)
 		return;
 	}
 	
-	bIsEquippingFromInventory = true;
-	const bool bAttached = CarryComponent->AttachProp(Potion);
-	bIsEquippingFromInventory = false;
-
-	// 인벤토리에서 차감은 하지 않고 "지금 이걸 들고 있다"는 정보만 저장
-	CurrentlyHeldPotionInstance = FoundItem->Instance;
-	CurrentlyHeldPotionOriginIndex = GridIndex;
-	bCurrentHeldItemIsFromInventory = true;
-	Potion->SetBackedByInventory(true);	// 인벤토리로부터 왔다는 정보
-	UpdatePotionHighlight();
+	if (!CarryComponent->AttachProp(Potion, GridIndex)){
+		Potion->Destroy();
+	}
 }
 #pragma endregion
 
@@ -371,8 +292,6 @@ void ACPPlayerController::SetPawn(APawn* InPawn)
 
 		if (UCPCarryComponent* CarryComponent = InPawn->FindComponentByClass<UCPCarryComponent>())
 		{
-			CarryComponent->OnPropAttached.RemoveAll(this); // Delegate 중복 구독 방지를 위해 기존 항목 제거
-			CarryComponent->OnPropAttached.AddUObject(this, &ACPPlayerController::HandlePropAttached);
 			CarryComponent->OnHeldPropChanged.AddUniqueDynamic(this, &ACPPlayerController::HandleHeldPropChanged);
 		}
 		
@@ -402,46 +321,6 @@ void ACPPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 }
 
 #pragma region Container
-bool ACPPlayerController::FindHeldItemSource(UCPItemContainerComponent*& OutContainer, int32& OutGridIndex) const
-{
-	if (!CachedInventoryComponent || !CurrentlyHeldPotionInstance.IsValid()) return false;
-	const TArray<FContainerItem>& Items = CachedInventoryComponent->GetContainerItems();
-	
-	if (CurrentlyHeldPotionOriginIndex != INDEX_NONE){
-		const int32 ItemIndex = CachedInventoryComponent->FindItemArrayIndexCoveringGridIndex(CurrentlyHeldPotionOriginIndex);
-
-		// 인벤토리에서 탐색
-		if (Items.IsValidIndex(ItemIndex)
-			&& Items[ItemIndex].GridIndex == CurrentlyHeldPotionOriginIndex
-			&& UCPItemContainerComponent::AreInstancesStackable(Items[ItemIndex].Instance, CurrentlyHeldPotionInstance)){
-			OutContainer = CachedInventoryComponent;
-			OutGridIndex = CurrentlyHeldPotionOriginIndex;
-			return true;
-		}
-	}
-
-	// HandHeld에서 탐색
-	if (LeftClickPickedContainer && LeftClickPickedContainer->IsHoldingItem()){
-		const FContainerItem& HandItem = LeftClickPickedContainer->GetContainerItems()[0];
-		if (UCPItemContainerComponent::AreInstancesStackable(HandItem.Instance, CurrentlyHeldPotionInstance)){
-			OutContainer = LeftClickPickedContainer;
-			OutGridIndex = HandItem.GridIndex;
-			return true;	
-		}
-	}
-	
-	// 인벤토리 전체 순회
-	for (const FContainerItem& Item : Items){
-		if (!UCPItemContainerComponent::AreInstancesStackable(Item.Instance, CurrentlyHeldPotionInstance)) continue;
-		
-		OutContainer = CachedInventoryComponent;
-		OutGridIndex = Item.GridIndex;
-		return true;
-	}
-
-	return false;
-}
-
 bool ACPPlayerController::OnCarryHeldProp()
 {
     if (bActionBlocked) return false;
@@ -459,37 +338,16 @@ bool ACPPlayerController::OnCarryHeldProp()
 	if (!Carry) return false;
 	if (!Carry->HasHeldProp()) return true;
 	
-    if (!CachedInventoryComponent) return false;
-	if (bCurrentHeldItemIsFromInventory){
-		ACPThrowablePropBase* Prop = Carry->GetHeldProp();
-		if (!Carry->DetachProp(Prop, Prop->GetActorLocation())) return false;
-		
-		Prop->Destroy();
-		CurrentlyHeldPotionInstance = FCPItemInstance();
-		CurrentlyHeldPotionOriginIndex = -1;
-	}
-	else if (!Carry->ConsumeHeldPropToInventory(CachedInventoryComponent)) return false;
-
-    bCurrentHeldItemIsFromInventory = false;
-    UpdatePotionHighlight();
-	return true;
+	return Carry->ConsumeHeldPropToInventory(CachedInventoryComponent);
 }
 
 void ACPPlayerController::UpdateSlotPlace(int32 DestinationGridIndex, const FCPItemInstance& PlacedInstance)
 {
-	if (!CachedInventoryComponent || !bCurrentHeldItemIsFromInventory || CurrentlyHeldPotionOriginIndex == INDEX_NONE) return;
-	
 	APawn* ControlledPawn = GetPawn();
-	const UCPCarryComponent* CarrryComponent = ControlledPawn ? ControlledPawn->FindComponentByClass<UCPCarryComponent>() : nullptr;
-	if (!CarrryComponent || !CarrryComponent->HasHeldProp()) return;
-	if (!UCPItemContainerComponent::AreInstancesStackable(PlacedInstance, CurrentlyHeldPotionInstance)) return;
-	
-	UCPItemContainerComponent* SourceContainer = nullptr;
-	int32 SourceGridIndex = INDEX_NONE;
-	if (FindHeldItemSource(SourceContainer, SourceGridIndex) && SourceGridIndex == CurrentlyHeldPotionOriginIndex) return;
-	
-	CurrentlyHeldPotionOriginIndex = DestinationGridIndex;
-	UpdatePotionHighlight();
+	UCPCarryComponent* Carry = ControlledPawn ? ControlledPawn->FindComponentByClass<UCPCarryComponent>() : nullptr;
+	if (Carry && Carry->UpdateSlotPlace(DestinationGridIndex, PlacedInstance)){
+		UpdatePotionHighlight();
+	}
 }
 
 #pragma endregion
@@ -531,6 +389,8 @@ void ACPPlayerController::InitKeyGuideWidget()
 
 void ACPPlayerController::HandleHeldPropChanged(ACPThrowablePropBase* HeldProp)
 {
+	UpdatePotionHighlight();
+
 	// 아이템 장착 중 키 가이드 UI 보여주기
 	if (IsValid(HeldProp) && IsValid(ThrowKeyGuideWidget)){
 		ThrowKeyGuideWidget->ShowWidget();			

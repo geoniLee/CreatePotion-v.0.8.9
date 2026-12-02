@@ -20,16 +20,9 @@ int32 UCPItemContainerComponent::TryGetItemFromData(UCPForageableItemData* InIte
     return TryGetItemFromInstance(Instance, Count);
 }
 
-int32 UCPItemContainerComponent::TryGetItemFromInstance(const FCPItemInstance& InInstance, int32 Count)
+int32 UCPItemContainerComponent::TryGetItemFromInstance(const FCPItemInstance& InInstance, int32 Count, int32* OutGridIndex)
 {
-    if (!InInstance.SourceItemData || Count <= 0) return Count;
-
-    if (!CanAcceptInstance(InInstance))
-    {
-        UE_LOG(LogContainer, Log, TEXT("TryGetItem 거부: [%s]는 이 컨테이너에 넣을 수 없습니다."),
-            *InInstance.SourceItemData->DisplayName.ToString());
-        return Count;
-    }
+    if (!InInstance.SourceItemData || Count <= 0 || !CanAcceptInstance(InInstance)) return Count;
 
     // 이미 기존 아이템이 존재하는지 확인 후, 존재한다면 Stack
     for (FContainerItem& Item : ContainerItems){
@@ -39,6 +32,7 @@ int32 UCPItemContainerComponent::TryGetItemFromInstance(const FCPItemInstance& I
 
             Item.Stacked += AmountToAdd;
             Count -= AmountToAdd;
+            if (OutGridIndex) *OutGridIndex = Item.GridIndex;
 
             // 남은 수량이 없으면 = 완벽하게 다 Stack되었으면
             if (Count <= 0){
@@ -72,6 +66,7 @@ int32 UCPItemContainerComponent::TryGetItemFromInstance(const FCPItemInstance& I
 
             ContainerItems.Add(NewItem);
             Count -= AmountToAdd;
+            if (OutGridIndex) *OutGridIndex = NewItem.GridIndex;
         }
         else break;
     }

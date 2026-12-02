@@ -77,21 +77,9 @@ private:
 
 #pragma endregion
 
-#pragma region PotionThrow
-public:
-	void ConsumeHeldPotionCharge();
-#pragma endregion
-
 #pragma region CarryProp
 private:
-	void HandlePropAttached(ACPThrowablePropBase* Prop);
-
 	void UpdatePotionHighlight();
-	
-private:
-	// Q/E 장착으로 AttachProp을 호출하는 동안에만 true, 필드로부터 줍기와 구분용
-	bool bIsEquippingFromInventory = false;
-	
 #pragma endregion
 
 #pragma region Wheel
@@ -112,13 +100,6 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Input|Wheel")
 	UInputMappingContext* IMC_PotionWheel;
 
-private:
-	UPROPERTY()
-	FCPItemInstance CurrentlyHeldPotionInstance;
-
-	int32 CurrentlyHeldPotionOriginIndex = -1;
-
-	bool bCurrentHeldItemIsFromInventory = false;
 #pragma endregion
 
 #pragma region Container
@@ -127,9 +108,6 @@ public:
 	bool OnCarryHeldProp();
 	
 	void UpdateSlotPlace(int32 DestinationGridIndex, const FCPItemInstance& PlacedInstance);
-
-private:
-	bool FindHeldItemSource(UCPItemContainerComponent*& OutContainer, int32& OutGridIndex) const;
 
 protected:
 	UPROPERTY(EditAnywhere, Category = "Input|Carry")
