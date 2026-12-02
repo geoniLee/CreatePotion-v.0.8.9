@@ -14,6 +14,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NPC|Quest")
 	TArray<FName> QuestIDs;
 
+	// 도감 스탬프 카드 칸 수. 0이면 QuestIDs 개수를 사용
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NPC|Codex", meta = (ClampMin = "0", ClampMax = "8"))
+	int32 QuestStampCount = 0;
+
 	// 스토리 단계를 기록/조회할 때 쓰는 ID (퀘스트 테이블의 OwningNPCId와 같은 값, 예: "Park")
 	// 비우면 첫 퀘스트의 OwningNPCId → NPCName 순으로 자동 판단
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NPC|Quest")
