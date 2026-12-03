@@ -37,6 +37,9 @@ private:
 	// 장애물 왕복과 대기 액터를 켠다.
 	void ActivateCourse();
 
+	// 제단 입구를 막던 바위를 숨기고 충돌을 꺼 나가는 통로를 연다.
+	void OpenAltarExit();
+
 	// 대기 액터를 숨기거나 다시 보인다. 캐릭터는 이동과 AI 판단도 함께 멈추거나 재개한다.
 	static void SetDormant(AActor* Actor, bool bDormant);
 
@@ -58,6 +61,10 @@ private:
 	// 상승이 끝날 때까지 숨겨 둘 액터들(순찰자, 텍스트 안내).
 	UPROPERTY(EditInstanceOnly, Category = "Ruins|Rise")
 	TArray<TObjectPtr<AActor>> DormantActors;
+
+	// 상승이 시작되면 치워서 제단에서 나가는 통로를 여는 입구 쪽 바위들.
+	UPROPERTY(EditInstanceOnly, Category = "Ruins|Rise")
+	TArray<TObjectPtr<AActor>> AltarExitBlockers;
 
 	// 상승 완료를 저장하는 키를 만든다.
 	UPROPERTY(VisibleAnywhere, Category = "Ruins|Rise")
