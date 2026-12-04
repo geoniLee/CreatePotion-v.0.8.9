@@ -6,16 +6,30 @@ UCPTimePhaseLightComponent::UCPTimePhaseLightComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
 
-	// 밤(18:00 ~ 05:59)에 켜기
-	OnPhases = { ECPTimePhase::Dawn, ECPTimePhase::Morning };
+	// 하늘이 밤인 구간(게임 시계 12:00 ~ 23:59)에 켜기
+	OnPhases = { ECPTimePhase::Night, ECPTimePhase::Dawn };
 }
 
 void UCPTimePhaseLightComponent::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// 소유 BP의 BeginPlay가 라이트 밝기(CPD)를 넣은 뒤에 읽도록 다음 틱에 초기화
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().SetTimerForNextTick(this, &UCPTimePhaseLightComponent::InitializeLights);
+	}
+}
+
+void UCPTimePhaseLightComponent::InitializeLights()
+{
 	CacheLights();
-	if (Lights.IsEmpty()) return;
+	if (Lights.IsEmpty())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("%s: '%s' 컴포넌트의 Custom Primitive Data[%d]를 찾지 못했습니다."),
+			*GetNameSafe(GetOwner()), *LightComponentName.ToString(), PowerDataIndex);
+		return;
+	}
 
 	const UWorld* World = GetWorld();
 	const UGameInstance* GI = World ? World->GetGameInstance() : nullptr;

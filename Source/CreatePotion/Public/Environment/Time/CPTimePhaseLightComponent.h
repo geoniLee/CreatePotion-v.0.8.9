@@ -24,6 +24,9 @@ private:
 	UFUNCTION()
 	void HandleTimePhaseChanged(ECPTimePhase Phase);
 
+	// 라이트를 찾고 시간 단계 변경에 연결
+	void InitializeLights();
+
 	// 소유 액터에서 대상 컴포넌트와 원래 밝기 저장
 	void CacheLights();
 
@@ -36,7 +39,7 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Time Phase Light", meta = (ClampMin = "0"))
 	int32 PowerDataIndex = 5;
 
-	// 라이트를 켜는 시간 단계 (GetCurrentPhase 기준: 18~24시 Dawn, 0~6시 Morning)
+	// 라이트를 켜는 시간 단계 (태양 궤도 기준 하늘이 밤인 구간 = GetCurrentPhase의 Night·Dawn)
 	UPROPERTY(EditAnywhere, Category = "Time Phase Light")
 	TArray<ECPTimePhase> OnPhases;
 
