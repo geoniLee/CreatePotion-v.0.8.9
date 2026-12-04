@@ -16,10 +16,11 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnNPCCodexUpdated);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnForageableCodexRegistered, UCPForageableItemData*, ItemData);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnForageableCodexLevelUp, UCPForageableItemData*, ItemData, int32, NewLevel);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnNPCCodexRegistered, UCPNPCDataAsset*, NPCData);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPotionCodexRegistered, const FCPItemInstance&, Potion);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCodexTagsDiscovered, const TArray<FGameplayTag>&, NewTags);
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCodexItemSelected, UCPForageableItemData*, ItemData);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCodexNPCSelected, UCPNPCDataAsset*, NPCData);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPotionCodexRegistered, const FCPItemInstance&, Potion);
 
 
 USTRUCT(BlueprintType)
@@ -98,10 +99,10 @@ public:
 	// 제작해 본 적 있는 효과 조합인지 (태그 순서 무관)
 	UFUNCTION(BlueprintPure, Category = "Codex|Potion")
 	bool IsPotionKnown(const TArray<FGameplayTag>& EffectTags) const;
-
-	// 처음 제작한 조합의 포션을 처음 집었으면 OnNewPotionPickedUp 브로드캐스트 후 true
-	// bool HandlePotionPickedUp(const FCPItemInstance& Potion);
-
+	
+	UFUNCTION(BlueprintCallable, Category = "Codex|Tag")
+	TArray<FGameplayTag> DiscoverTags(const TArray<FGameplayTag>& Tags, bool bNotify = true);
+	
 	// 등록된 채집물이 있는 경우 정보를 반환, 등록 여부만 필요할 경우 ItemData만 인자로 전달
 	bool GetForageableEntry(UCPForageableItemData* ItemData, FCPForageableCodexEntry* OutForageableEntry = nullptr) const;
 	
@@ -114,6 +115,13 @@ public:
 	
 	UFUNCTION(BlueprintCallable, Category = "Codex|NPC")
 	bool RegisterNPCEntry(UCPNPCDataAsset* NPCData);
+
+	// 퀘스트 완료 → 해당 NPC의 새 도장을 애니메이션 대상으로 표시하고 도감을 그 NPC 페이지로 연다
+	UFUNCTION(BlueprintCallable, Category = "Codex|NPC")
+	void RequestQuestStampReveal(FName QuestID);
+
+	// NPC 페이지에서 호출: 이 NPC에 재생 대기 중인 도장이 있으면 true (호출 시 해제)
+	bool ConsumePendingStamp(const UCPNPCDataAsset* NPCData);
 	
 public:
 	UPROPERTY(BlueprintAssignable, Category = "Codex|Forageable")
@@ -141,6 +149,14 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Codex|Potion")
 	FOnPotionCodexRegistered OnPotionCodexRegistered;
 	
+	// 새로운 태그가 하나 이상 발견됐을 때
+	UPROPERTY(BlueprintAssignable, Category = "Codex|Tag")
+	FOnCodexTagsDiscovered OnCodexTagsDiscovered;
+	
+	bool MarkTagDiscovered(const FGameplayTag& Tag);
+
+	
+	
 protected:
 	UPROPERTY(BlueprintReadOnly, Category = "Codex|Forageable")
 	TMap<TObjectPtr<UCPForageableItemData>, FCPForageableCodexEntry> ForageableCodexEntries;
@@ -154,8 +170,9 @@ protected:
 	UPROPERTY()
 	TSet<FString> KnownPotionKeys;
 
-	// 처음 제작했지만 아직 집지 않은 조합 (저장하지 않음)
-	// TSet<FString> PendingNewPotionKeys;
+	// 도장 애니메이션 대기 중인 NPC (저장하지 않음)
+	UPROPERTY()
+	TObjectPtr<UCPNPCDataAsset> PendingStampNPC;
 
 private:
 	inline static constexpr int32 RequiredCount[] = {1, 5, 10, 20};

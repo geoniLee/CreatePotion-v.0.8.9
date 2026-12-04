@@ -89,20 +89,3 @@ void UCPToolSlotWidget::NativeOnMouseLeave(const FPointerEvent& InMouseEvent)
 
 	OnHoverChanged.ExecuteIfBound(Info, false);
 }
-
-FReply UCPToolSlotWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
-{
-	if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton
-	&& OnClicked.IsBound() && OnClicked.Execute(Info))
-	{
-		return FReply::Handled();
-	}
-
-	return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
-}
-
-FReply UCPToolSlotWidget::NativeOnMouseButtonDoubleClick(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
-{
-	// 빠르게 두 번 누르면 두 번째 클릭이 더블클릭 이벤트로 온다. 일반 클릭과 같이 처리한다
-	return NativeOnMouseButtonDown(InGeometry, InMouseEvent);
-}

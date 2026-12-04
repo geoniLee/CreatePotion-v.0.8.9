@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "GameplayTagContainer.h"
 #include "CPHUDBase.generated.h"
 
 class UCPUIManagerSubsystem;
@@ -50,9 +51,17 @@ public:
 
 	UFUNCTION()
 	void HandlePotionCodexRegistered(const FCPItemInstance& Potion);
+
+	// 새로 발견한 태그를 도감 알림으로 표시
+	UFUNCTION()
+	void HandleCodexTagsDiscovered(const TArray<FGameplayTag>& NewTags);
 	
 	// 도구 해금
 	void HandleToolUnlocked(ECPHarvestTool Tool);
+
+	// 발견으로 퀘스트가 새로 해금됐을 때 알림
+	UFUNCTION()
+	void HandleQuestUnlocked(FName QuestID, FName OwningNPCId);
 	
 protected:
 	// 필요한 추가 위젯 켜기

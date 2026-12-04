@@ -35,12 +35,7 @@ private:
 	FBodyInstance* GetCoreBody(USkeletalMeshComponent* Mesh) const;
 
 protected:
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Explosion|Pull", meta = (ClampMin = "0"))
-	float PullDelay = 0.5f;
-
-	// 피격 지점에서 Z로 올릴 높이
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Explosion|Pull")
-	float CenterZOffset = 150.0f;
+	// 흡입 대기·흡입 시간·중심 높이는 ACPExplosionCore가 갖고, 발동할 때 받아 온다.
 
 	// 궤도 반지름
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Explosion|Pull", meta = (ClampMin = "0"))
@@ -53,10 +48,6 @@ protected:
 	// 회전 속도
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Explosion|Pull")
 	float OrbitSpeedDegPerSec = 300.0f;
-
-	// 끌려 들어오기 시작해서 터질 때까지의 전체 시간
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Explosion|Pull", meta = (ClampMin = "0.05"))
-	float PullDuration = 2.0f;
 
 	// 목표 반지름/높이로 수렴하는 속도 계수
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Explosion|Pull", meta = (ClampMin = "0"))
@@ -109,12 +100,6 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Explosion|Blast")
 	float BounceSpin = 200.0f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Explosion|Cue")
-	FGameplayTag GatherCueTag;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Explosion|Cue")
-	FGameplayTag ExplodeCueTag;
-
 private:
 	FVector Center = FVector::ZeroVector;
 	float StartRadius = 0.0f;
@@ -122,6 +107,11 @@ private:
 	float PullStartTime = 0.0f;
 	float LastTickTime = 0.0f;
 	float TurbulenceTimer = 0.0f;
+
+	// 발동할 때 ACPExplosionCore에서 받아 온 흡입 대기·흡입 시간·중심 높이
+	float PullDelay = 0.0f;
+	float PullDuration = 0.0f;
+	float CenterZOffset = 0.0f;
 
 	int32 CoreBodyIndex = INDEX_NONE;
 

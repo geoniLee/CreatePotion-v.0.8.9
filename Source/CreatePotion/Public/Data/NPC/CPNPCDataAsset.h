@@ -50,6 +50,9 @@ public:
 	FName NPCName;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NPC|Codex")
+	FText CodexDisplayName;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NPC|Codex")
 	TSoftObjectPtr<UTexture2D> CodexImage;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "NPC|Codex")

@@ -28,8 +28,7 @@ public:
     virtual int32 TryGetItemFromData(UCPForageableItemData* InItemData, int32 Count);
 
     // Effects 등 추가 정보가 필요한 경우 (Potion 등)
-    UFUNCTION(BlueprintCallable, Category = "Container")
-    virtual int32 TryGetItemFromInstance(const FCPItemInstance& InInstance, int32 Count);
+    virtual int32 TryGetItemFromInstance(const FCPItemInstance& InInstance, int32 Count, int32* OutGridIndex = nullptr);
 
     // 특정 인덱스에 특정 크기(Width, Height)의 아이템을 넣을 수 있는지 2D 충돌 검사
     bool IsGridSpaceEnough(int32 TargetIndex, int32 ItemWidth, int32 ItemHeight) const;
@@ -82,6 +81,10 @@ public:
     bool TryPlaceHoldingItem(UCPItemContainerComponent* HandContainer, int32 TargetIndex);
 
     static bool AreInstancesStackable(const FCPItemInstance& A, const FCPItemInstance& B);
+
+    // 이 컨테이너가 해당 아이템을 받을 수 있는지 (자식 클래스에서 제한 추가용, 예: 가마솥 중복 재료 금지)
+    // IgnoreGridIndex: Swap처럼 곧 빠질 칸의 아이템은 검사에서 제외
+    virtual bool CanAcceptInstance(const FCPItemInstance& InInstance, int32 IgnoreGridIndex = INDEX_NONE) const { return true; }
 
     // Slot1D 컨테이너의 슬롯 개수 변경 (구매/디버그용)
     // NewMaxSlots는 [MinSlotLimit, MaxSlotLimit]로 Clamp

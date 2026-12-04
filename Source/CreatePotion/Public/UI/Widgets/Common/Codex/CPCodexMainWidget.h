@@ -12,6 +12,7 @@ class UCPForageableItemData;
 class UCPForageableCodexWidget;
 class UCPCodexSubsystem;
 class UWidgetSwitcher;
+class UButton;
 /**
  * 
  */
@@ -30,6 +31,9 @@ private:
 	
 	UFUNCTION()
 	void OpenNPCDetail(UCPNPCDataAsset* SelectedNPCData);
+
+	UFUNCTION()
+	void HandleCloseClicked();
 
 public:
 	// 아이템 위젯 클래스
@@ -57,4 +61,8 @@ private:
 	
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UCPNPCCodexWidget> WBP_CPNPCCodex;
+
+	// 오른쪽 페이지 닫기 탭 (선택: 없으면 무시)
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UButton> Btn_Close;
 };

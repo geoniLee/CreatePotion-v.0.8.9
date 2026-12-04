@@ -6,6 +6,8 @@
 #include "UI/Widgets/Common/Interaction/CPInteractionPromptWidget.h"
 #include "Animation/AnimInstance.h"
 #include "Character/CPToolHarvestComponent.h"
+#include "Character/CPPlayerController.h"
+#include "GameFramework/Pawn.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/CPInventoryComponent.h"
 #include "Data/CPResourceDefinition.h"
@@ -80,7 +82,7 @@ bool UCPHarvestComponent::CanInteract(AActor* Interactor) const
     if (!IsValid(Interactor)) return false;
     
     const UCPToolHarvestComponent* Tool = Interactor->FindComponentByClass<UCPToolHarvestComponent>();
-    return Tool && Tool->CanUseToolOn(this);
+    return Tool && Tool->FindUsableToolIndex(this) != INDEX_NONE;
 }
 
 bool UCPHarvestComponent::CanHarvest() const
@@ -197,8 +199,7 @@ void UCPHarvestComponent::PlayToolPresentation(const UCPResourceDefinition* Defi
 bool UCPHarvestComponent::TryInteract(AActor* Interactor)
 {
     if (!IsValid(Interactor) || !CanInteract(Interactor) || !Super::TryInteract(Interactor)) return false;
-    if (IsToolResource())
-    {
+    if (IsToolResource()){
         UCPToolHarvestComponent* Tool = Interactor->FindComponentByClass<UCPToolHarvestComponent>();
         return Tool && Tool->BeginToolInteraction(this);
     }
@@ -227,12 +228,16 @@ bool UCPHarvestComponent::CommitHarvest(AActor* Interactor)
     const bool bPlayOnSuccess = UseInteractionSession();
     
     if (!FMath::IsFinite(SavedRespawn) || SavedRespawn < 0.f) return false;
-    
-    bHarvestCommitted = true;
-    
+
     FCPItemInstance HarvestedInstance;
     HarvestedInstance.SourceItemData = Item;
-    
+
+    // 한 번만 얻는 아이템은 가방에 자리가 있을 때만 채집한다. 넘친 수량이 바닥에 떨어져 사라지지 않게 한다.
+    const bool bOneTimeItem = Item->bOneTimeItem;
+    if (bOneTimeItem && !Inventory->CanStoreItem(HarvestedInstance)) return false;
+
+    bHarvestCommitted = true;
+
     const int32 Leftover = Inventory->TryGetItemFromInstance(HarvestedInstance, Count);
     
     if (Leftover > 0){
@@ -249,8 +254,11 @@ bool UCPHarvestComponent::CommitHarvest(AActor* Interactor)
         }
     }
     
+    // 한 번만 얻는 아이템은 이 자리를 영구 완료로 남겨 스포너가 다시 만들지 않게 한다.
+    if (bOneTimeItem) State->MarkPermanentlyDone(SavedKey);
+
     State->MarkHarvested(SavedKey, SavedRespawn);
-    
+
     if (UCPCodexSubsystem* Codex = GI->GetSubsystem<UCPCodexSubsystem>())
         Codex->RecordForageableEntry(Item);
     

@@ -25,10 +25,12 @@ public class CreatePotion : ModuleRules
             "StateTreeModule",
             "GameplayStateTreeModule",
             "NavigationSystem",
-            "PCG"
+            "PCG",
+            "LevelSequence",
+            "MovieScene"
         });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "BookMenu" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "BookMenu", "Landscape" });
 
 		PublicIncludePaths.AddRange(new string[] {
 			"CreatePotion",

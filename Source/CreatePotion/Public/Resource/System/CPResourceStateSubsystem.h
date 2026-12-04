@@ -38,6 +38,12 @@ public:
 	
 	// 리스폰 검사
 	bool IsReady(const FCPResourceNodeKey& Key) const;
+
+	// 다시 돌아오지 않는 필드 상태를 완료로 기록한다.
+	void MarkPermanentlyDone(const FCPResourceNodeKey& Key);
+
+	// 완료로 기록된 필드 상태인지 확인한다.
+	bool IsPermanentlyDone(const FCPResourceNodeKey& Key) const;
 	
 	FOnResourceNodeHarvested OnResourceNodeHarvested;
 	

@@ -3,6 +3,10 @@
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "Abilities/GameplayAbilityTypes.h"
+#include "Components/PrimitiveComponent.h"
+#include "Field/Actor/CPBaseFieldActor.h"
+#include "Items/Potion/CPExplosionCore.h"
+#include "Items/Potion/CPIcePlatform.h"
 #include "Items/Potion/GA/CPGA_Steam.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -13,6 +17,8 @@ UCPPotionImpactComponent::UCPPotionImpactComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
 	SteamAbilityClass = UCPGA_Steam::StaticClass();
+	ExplosionCoreClass = ACPExplosionCore::StaticClass();
+	IcePlatformClass = ACPIcePlatform::StaticClass();
 
 	//Impact로 어떤 오브젝트틀을 검사할지
 	EffectObjectTypes.Add(UEngineTypes::ConvertToObjectType(ECC_WorldStatic));
@@ -125,6 +131,10 @@ void UCPPotionImpactComponent::ResolvePotionEffectArea(const FHitResult& HitResu
 	TSet<FGameplayTag> DispatchedTags;
 	DispatchedTags.Add(SlimeTag);
 	const FGameplayTag SteamTag = FGameplayTag::RequestGameplayTag(TEXT("Potion.Effect.Steam"));
+	// 폭발은 맞은 대상이 없어도 충돌 지점에서 진행한다. 대상에게 보내는 이벤트에 실어 주려고 전달보다 먼저 만든다.
+	const FGameplayTag ExplosionTag = FGameplayTag::RequestGameplayTag(TEXT("Potion.Effect.Explosion"));
+	ACPExplosionCore* ExplosionCore = PotionEffectTags.Contains(ExplosionTag) ? SpawnExplosionCore(HitResult) : nullptr;
+	TArray<ACPBaseFieldActor*> ExplosionFieldTargets;
 	for (const FGameplayTag& EffectTag : PotionEffectTags)
 	{
 		if (DispatchedTags.Contains(EffectTag)) continue;
@@ -144,15 +154,39 @@ void UCPPotionImpactComponent::ResolvePotionEffectArea(const FHitResult& HitResu
 			}
 			continue;
 		}
+		const bool bExplosion = EffectTag == ExplosionTag && ExplosionCore;
 		for (AActor* Target : EffectTargets)
 		{
 			if (!IsValid(Target)) continue;
-			TryDispatchPotionEffectToTarget(Target, EffectTag, HitResult, SourceAbilitySystem, UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target));
+
+			// 필드 액터의 Explosion은 지금 보내지 않고, 폭발 순간에 폭발 진행 액터가 전달한다.
+			if (bExplosion)
+			{
+				if (ACPBaseFieldActor* FieldTarget = Cast<ACPBaseFieldActor>(Target))
+				{
+					ExplosionFieldTargets.Add(FieldTarget);
+					continue;
+				}
+			}
+
+			TryDispatchPotionEffectToTarget(Target, EffectTag, HitResult, SourceAbilitySystem, UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target), bExplosion ? ExplosionCore : nullptr);
 		}
+	}
+
+	if (ExplosionCore)
+	{
+		ExplosionCore->StartExplosion(ExplosionFieldTargets);
+	}
+
+	// Freeze가 물에서 터지면 맞은 대상과 관계없이 그 자리가 언다.
+	const FGameplayTag FreezeTag = FGameplayTag::RequestGameplayTag(TEXT("Potion.Effect.Freeze"));
+	if (PotionEffectTags.Contains(FreezeTag) && IsWaterSurfaceComponent(HitResult.GetComponent()))
+	{
+		SpawnIcePlatform(HitResult);
 	}
 }
 
-void UCPPotionImpactComponent::TryDispatchPotionEffectToTarget(AActor* TargetActor, FGameplayTag EffectTag, const FHitResult& HitResult, UAbilitySystemComponent* SourceAbilitySystem, UAbilitySystemComponent* TargetAbilitySystem)
+void UCPPotionImpactComponent::TryDispatchPotionEffectToTarget(AActor* TargetActor, FGameplayTag EffectTag, const FHitResult& HitResult, UAbilitySystemComponent* SourceAbilitySystem, UAbilitySystemComponent* TargetAbilitySystem, ACPExplosionCore* ExplosionCore)
 {
 	if (!EffectTag.IsValid() || !IsValid(TargetActor) || !IsValid(SourceAbilitySystem) || !IsValid(TargetAbilitySystem)) return;
 
@@ -167,6 +201,7 @@ void UCPPotionImpactComponent::TryDispatchPotionEffectToTarget(AActor* TargetAct
 	EventData.Instigator = ImpactInstigator;
 	EventData.Target = TargetActor;
 	EventData.OptionalObject = GetOwner();
+	EventData.OptionalObject2 = ExplosionCore;
 	EventData.ContextHandle = EffectContext;
 	EventData.InstigatorTags = SourceAbilitySystem->GetOwnedGameplayTags();
 	EventData.TargetTags = TargetAbilitySystem->GetOwnedGameplayTags();
@@ -185,6 +220,37 @@ UAbilitySystemComponent* UCPPotionImpactComponent::ResolveSourceAbilitySystem() 
 	}
 
 	return SourceAbilitySystem;
+}
+
+ACPExplosionCore* UCPPotionImpactComponent::SpawnExplosionCore(const FHitResult& HitResult)
+{
+	UWorld* World = GetWorld();
+	if (!World || !ExplosionCoreClass) return nullptr;
+
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.Instigator = ImpactInstigator;
+	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	return World->SpawnActor<ACPExplosionCore>(ExplosionCoreClass, HitResult.ImpactPoint, FRotator::ZeroRotator, SpawnParameters);
+}
+
+bool UCPPotionImpactComponent::IsWaterSurfaceComponent(const UPrimitiveComponent* Component)
+{
+	// Water 플러그인이 강·호수·바다의 충돌에 쓰는 프로필 이름(Config/DefaultEngine.ini)
+	static const FName WaterCollisionProfileName(TEXT("WaterBodyCollision"));
+
+	return IsValid(Component) && Component->GetCollisionProfileName() == WaterCollisionProfileName;
+}
+
+void UCPPotionImpactComponent::SpawnIcePlatform(const FHitResult& HitResult)
+{
+	UWorld* World = GetWorld();
+	if (!World || !IcePlatformClass) return;
+
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	World->SpawnActor<AActor>(IcePlatformClass, HitResult.ImpactPoint, FRotator::ZeroRotator, SpawnParameters);
 }
 
 bool UCPPotionImpactComponent::IsImpactProcessingEnabled() const

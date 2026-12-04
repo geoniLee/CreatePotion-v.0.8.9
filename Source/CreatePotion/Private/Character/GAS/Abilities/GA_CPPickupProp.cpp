@@ -4,6 +4,8 @@
 
 #include "Abilities/GameplayAbilityTypes.h"
 #include "Character/CPCarryComponent.h"
+#include "Character/CPPlayerController.h"
+#include "GameFramework/Pawn.h"
 #include "Components/CPInventoryComponent.h"
 #include "GameFramework/Actor.h"
 #include "GameInstance/Subsystem/CPCodexSubsystem.h"
@@ -77,29 +79,23 @@ void UGA_CPPickupProp::ActivateAbility(const FGameplayAbilitySpecHandle Handle, 
         }
     }
     
-    const bool bWasReplacing = CarryComponent->HasHeldProp() && CarryComponent->GetHeldProp() != TargetProp;
-    const bool bPickupSucceeded = CarryComponent->ReplaceHeldProp(TargetProp);
-
-    if (!bPickupSucceeded){
-        UE_LOG(LogTemp, Warning, TEXT("[PickupAbility] Prop 부착 실패: %s"), *GetNameSafe(TargetProp));
-
+    APawn* Pawn = Cast<APawn>(ActorInfo->AvatarActor.Get());
+    ACPPlayerController* PC = Pawn ? Cast<ACPPlayerController>(Pawn->GetController()) : nullptr;
+    if (!PC){
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
         return;
     }
-
-    if (bWasReplacing){
-        UE_LOG(LogTemp, Log, TEXT("[PickupAbility] Prop 교체 성공: %s"), *GetNameSafe(TargetProp));
+    
+    if (!CarryComponent->HasHeldProp())
+    {
+        if (!CarryComponent->CanAttachProp(TargetProp) || !PC->OnCarryHeldProp())
+        {
+            EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+            return;
+        }
     }
-    else{
-        UE_LOG(LogTemp, Log, TEXT("[PickupAbility] Prop 부착 성공: %s"), *GetNameSafe(TargetProp));
-    }
 
-    // 처음 제작한 포션이면 신규 포션 팝업 요청
-    // UGameInstance* GameInstance = TargetProp->GetGameInstance();
-    // if (UCPCodexSubsystem* CodexSubsystem = GameInstance ? GameInstance->GetSubsystem<UCPCodexSubsystem>() : nullptr)
-    // {
-    //     CodexSubsystem->HandlePotionPickedUp(TargetProp->GetWorkingIngredient());
-    // }
+    CarryComponent->ReplaceHeldProp(TargetProp);
 
     EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
 }

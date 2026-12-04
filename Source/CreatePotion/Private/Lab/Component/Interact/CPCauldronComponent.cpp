@@ -103,7 +103,7 @@ bool UCPCauldronComponent::TryInteract(AActor* Interactor)
 	// UI처리 전 손에 든 Prop의 수납을 시도한다
 	UCPCarryComponent* Carry = InteractorPawn ? InteractorPawn->FindComponentByClass<UCPCarryComponent>() : nullptr;
 	if (PC && Carry && Carry->HasHeldProp()){
-		PC->OnCarryHeldProp(FInputActionValue());
+		PC->OnCarryHeldProp();
 		
 		// 수납하지 못했으면 기존 내려놓기 경로를 사용한다.
 		if (Carry->HasHeldProp()) Carry->ResetCarryState();
@@ -118,11 +118,8 @@ bool UCPCauldronComponent::TryInteract(AActor* Interactor)
 	UCPContainerMainWidget* InventoryUI = Inventory ? Inventory->GetInventoryUIInstance() : nullptr;
 	UCPContainerMainWidget* ExistingUI = InventoryUI ? InventoryUI->GetExternalContainerUI() : nullptr;
 	
-	// 같은 가마솥과 다시 상호작용하면 기존 창을 닫는다.
 	if (ExistingUI && ExistingUI->GetTargetContainer() == SlotContainer){
-		const bool bHandled = ExistingUI->HandleEscape();
-		OnCauldronInteracted.Broadcast();
-		return bHandled;
+		return false;
 	}
 
 	// 열 수 없는 대상이면 기존 창을 유지한다.
@@ -191,12 +188,17 @@ void UCPCauldronComponent::LoadSaveData(const FCPCauldronSaveData& InSaveData)
 
 bool UCPCauldronComponent::CreatePotion()
 {
+	return CreatePotionInternal(1);
+}
+
+bool UCPCauldronComponent::CreatePotionInternal(int32 CraftMultiplier)
+{
 	ACPLabGameMode* LabGameMode = Cast<ACPLabGameMode>(UGameplayStatics::GetGameMode(this));
 	if (!LabGameMode) return false;
 	// 재료가 없으면 생성하지 않음 (BP의 중복 호출로 빈 효과 조합이 도감에 기록되는 것 방지)
 	if (IngredientInstances.IsEmpty()) return false;
 
-	const int32 PotionCount = IngredientInstances.Num();
+	const int32 PotionCount = IngredientInstances.Num() * FMath::Max(1, CraftMultiplier);
 	const TArray<FGameplayTag> EffectTags = GetEffectTags();
 	const FTransform SpawnTransform = MakePotionTransform();
 	
@@ -225,35 +227,33 @@ bool UCPCauldronComponent::CreatePotion()
 	UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
 	UCPCodexSubsystem* CodexSubsystem = GameInstance ? GameInstance->GetSubsystem<UCPCodexSubsystem>() : nullptr;
 	
-	if (CodexSubsystem){
-		for (const FGameplayTag& ResultTag : CombinedTags){
-			CodexSubsystem->DiscoverTag(ResultTag);
-		}
-		if (CodexSubsystem->RecordPotion(EffectTags)){
-			// 처음 제작한 조합이면 도감 알림 (GameMode와 같은 사전 순 정렬로 이름 생성)
-			FCPItemInstance NewPotion;
-			NewPotion.SourceItemData = LabGameMode->GetPotionItemData();
-			NewPotion.CurrentEffects = EffectTags;
-			NewPotion.CurrentEffects.Sort([](const FGameplayTag& A, const FGameplayTag& B)
-			{
-				return A.ToString() < B.ToString();
-			});
-			// 포션이 튀어나오는 시점(PotionSpawnDelay 후)에 도감 알림
+	if (CodexSubsystem)
+	{
+		// 태그 발견 즉시 기록, 알림은 포션이 튀어나오는 시점에
+		const TArray<FGameplayTag> NewTags = CodexSubsystem->DiscoverTags(CombinedTags, false);
+		
+		// 제작 조합 기록은 유지
+		CodexSubsystem->RecordPotion(EffectTags);
+		
+		// 포션이 튀어나오는 시점(PotionSpawnDelay 후)에 도감 알림
+		if (NewTags.Num() > 0)
+		{
 			if (PotionSpawnDelay > 0.f && World){
 				TWeakObjectPtr<UCPCodexSubsystem> WeakCodex = CodexSubsystem;
 				FTimerHandle NotifyTimerHandle;
 				World->GetTimerManager().SetTimer(NotifyTimerHandle,
-					FTimerDelegate::CreateWeakLambda(this, [WeakCodex, NewPotion]()
+					FTimerDelegate::CreateWeakLambda(this, [WeakCodex, NewTags]()
 					{
 						if (WeakCodex.IsValid()){
-							WeakCodex->OnPotionCodexRegistered.Broadcast(NewPotion);
+							WeakCodex->OnCodexTagsDiscovered.Broadcast(NewTags);
 						}
 					}),
 					PotionSpawnDelay, false);
 			}else{
-				CodexSubsystem->OnPotionCodexRegistered.Broadcast(NewPotion);
+				CodexSubsystem->OnCodexTagsDiscovered.Broadcast(NewTags);
 			}
 		}
+		
 	}
 	
 	IngredientInstances.Reset();
@@ -268,6 +268,12 @@ bool UCPCauldronComponent::CreatePotion()
 
 bool UCPCauldronComponent::CreatePotionFromSlots(UCPItemContainerComponent* SlotContainer)
 {
+	return CreatePotionFromSlotsInternal(SlotContainer, 1);
+}
+
+bool UCPCauldronComponent::CreatePotionFromSlotsInternal(UCPItemContainerComponent* SlotContainer, int32 CraftMultiplier)
+{
+
 	if (!SlotContainer || SlotContainer->GetContainerItems().IsEmpty()) return false;
 
 	IngredientInstances.Reset();
@@ -276,7 +282,7 @@ bool UCPCauldronComponent::CreatePotionFromSlots(UCPItemContainerComponent* Slot
 
 	AddIngredientsFromSlots(SlotContainer);
 
-	if (!CreatePotion()){
+	if (!CreatePotionInternal(CraftMultiplier)){
 		// 실패 시 슬롯 재료는 유지 (재료 손실 방지)
 		IngredientInstances.Reset();
 		IngredientTags.Reset();
@@ -286,6 +292,58 @@ bool UCPCauldronComponent::CreatePotionFromSlots(UCPItemContainerComponent* Slot
 
 	SlotContainer->ResetContainerItems();
 	OnCauldronPotionCreated.Broadcast();
+	return true;
+}
+
+TMap<FName, int32> UCPCauldronComponent::GetSlotIngredientNeeds(const UCPItemContainerComponent* SlotContainer) const
+{
+	TMap<FName, int32> Needs;
+	if (!SlotContainer) return Needs;
+
+	for (const FContainerItem& Item : SlotContainer->GetContainerItems()){
+		if (Item.Instance.SourceItemData && Item.Stacked > 0){
+			Needs.FindOrAdd(Item.Instance.SourceItemData->GetFName()) += Item.Stacked;
+		}
+	}
+	return Needs;
+}
+
+int32 UCPCauldronComponent::GetMaxCraftCount(const UCPItemContainerComponent* SlotContainer, const UCPItemContainerComponent* Inventory) const
+{
+	const TMap<FName, int32> Needs = GetSlotIngredientNeeds(SlotContainer);
+	if (Needs.IsEmpty()) return 0;
+
+	// 슬롯의 재료로 1배치는 항상 가능, 추가 배치는 인벤토리 보유량으로 결정
+	int32 MaxCount = FMath::Max(1, MaxCraftCount);
+	if (!Inventory) return 1;
+
+	const TMap<FName, int32> InventoryCounts = Inventory->GetItemCountsByID();
+	for (const TPair<FName, int32>& Need : Needs){
+		const int32* Owned = InventoryCounts.Find(Need.Key);
+		const int32 ExtraBatches = Owned ? (*Owned / Need.Value) : 0;
+		MaxCount = FMath::Min(MaxCount, 1 + ExtraBatches);
+	}
+	return MaxCount;
+}
+
+bool UCPCauldronComponent::CreatePotionBatchFromSlots(UCPItemContainerComponent* SlotContainer, UCPItemContainerComponent* Inventory, int32 CraftCount)
+{
+	const int32 MaxCount = GetMaxCraftCount(SlotContainer, Inventory);
+	if (MaxCount <= 0) return false;
+
+	const int32 FinalCount = FMath::Clamp(CraftCount, 1, MaxCount);
+
+	// 차감할 재료 목록은 제작 전에 계산 (제작 성공 시 슬롯이 비워지므로)
+	const TMap<FName, int32> Needs = GetSlotIngredientNeeds(SlotContainer);
+
+	// 실패 시 인벤토리는 건드리지 않음
+	if (!CreatePotionFromSlotsInternal(SlotContainer, FinalCount)) return false;
+
+	if (FinalCount > 1 && Inventory){
+		for (const TPair<FName, int32>& Need : Needs){
+			Inventory->RemoveItemByID(Need.Key, Need.Value * (FinalCount - 1));
+		}
+	}
 	return true;
 }
 

@@ -3,6 +3,7 @@
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "Abilities/GameplayAbilityTypes.h"
+#include "Components/CPInventoryComponent.h"
 #include "Lab/Actor/CPThrowablePropBase.h"
 
 UCPThrowableComponent::UCPThrowableComponent()
@@ -14,7 +15,15 @@ UCPThrowableComponent::UCPThrowableComponent()
 bool UCPThrowableComponent::CanInteract(AActor* Interactor) const
 {
 	const ACPThrowablePropBase* Prop = Cast<ACPThrowablePropBase>(GetOwner());
-	return IsValid(Prop) && Prop->CanBePickedUp();
+	if (!IsValid(Prop) || !Prop->CanBePickedUp()) return false;
+	
+	const FCPItemInstance InventoryInstance = Prop->GetWorkingIngredient().MakeInventoryInstance();
+	if (!InventoryInstance.IsValid()) return false;
+	
+	UCPInventoryComponent* Inventory = IsValid(Interactor) ? Interactor->FindComponentByClass<UCPInventoryComponent>() : nullptr;
+	if (!Inventory) return false;
+	
+	return Inventory->CanStoreItem(InventoryInstance);
 }
 
 bool UCPThrowableComponent::TryInteract(AActor* Interactor)

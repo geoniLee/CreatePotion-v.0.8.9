@@ -2,7 +2,11 @@
 
 #include "Components/CPItemContainerComponent.h"
 #include "CreatePotion.h"   // 로그용 헤더
+#include "Character/CPCarryComponent.h"
+#include "Character/CPPlayerController.h"
+#include "Components/CPHandItemContainerComponent.h"
 #include "Data/CPForageableItemData.h"
+#include "Lab/Actor/CPThrowablePropBase.h"
 
 UCPItemContainerComponent::UCPItemContainerComponent()
 {
@@ -16,9 +20,9 @@ int32 UCPItemContainerComponent::TryGetItemFromData(UCPForageableItemData* InIte
     return TryGetItemFromInstance(Instance, Count);
 }
 
-int32 UCPItemContainerComponent::TryGetItemFromInstance(const FCPItemInstance& InInstance, int32 Count)
+int32 UCPItemContainerComponent::TryGetItemFromInstance(const FCPItemInstance& InInstance, int32 Count, int32* OutGridIndex)
 {
-    if (!InInstance.SourceItemData || Count <= 0) return Count;
+    if (!InInstance.SourceItemData || Count <= 0 || !CanAcceptInstance(InInstance)) return Count;
 
     // 이미 기존 아이템이 존재하는지 확인 후, 존재한다면 Stack
     for (FContainerItem& Item : ContainerItems){
@@ -28,6 +32,7 @@ int32 UCPItemContainerComponent::TryGetItemFromInstance(const FCPItemInstance& I
 
             Item.Stacked += AmountToAdd;
             Count -= AmountToAdd;
+            if (OutGridIndex) *OutGridIndex = Item.GridIndex;
 
             // 남은 수량이 없으면 = 완벽하게 다 Stack되었으면
             if (Count <= 0){
@@ -61,6 +66,7 @@ int32 UCPItemContainerComponent::TryGetItemFromInstance(const FCPItemInstance& I
 
             ContainerItems.Add(NewItem);
             Count -= AmountToAdd;
+            if (OutGridIndex) *OutGridIndex = NewItem.GridIndex;
         }
         else break;
     }
@@ -284,19 +290,35 @@ bool UCPItemContainerComponent::FindSlotSpace(int32& OutGridIndex)
 
 bool UCPItemContainerComponent::RemoveItemFromContainer(int32 TargetGridIndex, int32 AmountToRemove) 
 {
-    for (int32 i = 0; i < ContainerItems.Num(); ++i)
-    {
-        if (ContainerItems[i].GridIndex == TargetGridIndex)
-        {
+    for (int32 i = 0; i < ContainerItems.Num(); ++i){
+        if (ContainerItems[i].GridIndex == TargetGridIndex){
             // 가진 개수가 뺄 개수보다 많거나 같을 때만 허용
-            if (ContainerItems[i].Stacked >= AmountToRemove)
-            {
+            if (ContainerItems[i].Stacked >= AmountToRemove){
                 ContainerItems[i].Stacked -= AmountToRemove;
 
                 // 만약 다 빼서 0개가 되었다면 배열에서 삭제
-                if (ContainerItems[i].Stacked <= 0)
-                {
+                if (ContainerItems[i].Stacked <= 0){
+                    const FCPItemInstance RemovedInstance = ContainerItems[i].Instance;
                     ContainerItems.RemoveAt(i);
+
+                    APawn* Pawn = Cast<APawn>(GetOwner());
+                    ACPPlayerController* PC = Pawn ? Cast<ACPPlayerController>(Pawn->GetController()) : nullptr;
+                    if (PC){
+                        const UCPCarryComponent* Carry = Pawn->FindComponentByClass<UCPCarryComponent>();
+                        const ACPThrowablePropBase* HeldProp = Carry ? Carry->GetHeldProp() : nullptr;
+
+                        if (IsValid(HeldProp) && HeldProp->IsBackedByInventory()
+                            && AreInstancesStackable(RemovedInstance, HeldProp->GetWorkingIngredient().MakeInventoryInstance())){
+                            PC->OnCarryHeldProp();
+                        }
+                    }
+
+                    if (ContainerItems.IsEmpty()){
+                        if (UCPHandItemContainerComponent* HandContainer = Cast<UCPHandItemContainerComponent>(this)){
+                            HandContainer->ResetHoldingItem();
+                            return true;
+                        }
+                    }
                 }
 
                 // UI 갱신 Broadcast
@@ -311,7 +333,7 @@ bool UCPItemContainerComponent::RemoveItemFromContainer(int32 TargetGridIndex, i
 
 bool UCPItemContainerComponent::CanPlaceItemAt(const FContainerItem& Item, int32 TargetIndex) const
 {
-    if (TargetIndex < 0 || !Item.Instance.IsValid())
+    if (TargetIndex < 0 || !Item.Instance.IsValid() || !CanAcceptInstance(Item.Instance))
     {
         return false;
     }
@@ -419,11 +441,13 @@ bool UCPItemContainerComponent::AutoInsertItemToTargetContainer(int32 SourceGrid
     if (!ItemToMove || !ItemToMove->Instance.SourceItemData) return false;
 
     // 안전하게 데이터 복사해두기 (배열이 수정될 수 있으므로)
-    UCPForageableItemData* DataAsset = ItemToMove->Instance.SourceItemData;
+    // Instance 전체를 복사해야 CurrentEffects(포션 효과), bIsSeed가 유지됨
+    const FCPItemInstance InstanceCopy = ItemToMove->Instance;
+    UCPForageableItemData* DataAsset = InstanceCopy.SourceItemData;
     int32 OriginalCount = ItemToMove->Stacked;
 
     // 대상(Target) 컨테이너에 아이템 밀어 넣기
-    int32 LeftoverCount = TargetContainer->TryGetItemFromData(DataAsset, OriginalCount);
+    int32 LeftoverCount = TargetContainer->TryGetItemFromInstance(InstanceCopy, OriginalCount);
     int32 TransferredCount = OriginalCount - LeftoverCount;
 
     // 1개 이상이 성공적으로 넘어갔다면 갯수 차감
@@ -442,12 +466,11 @@ bool UCPItemContainerComponent::AutoInsertItemToTargetContainer(int32 SourceGrid
 
 bool UCPItemContainerComponent::TryPlaceHoldingItem(UCPItemContainerComponent* HandContainer, int32 TargetIndex)
 {
-    UE_LOG(LogContainer, Warning, TEXT("[Place] 시도: HandContainer 아이템 수=%d, TargetIndex=%d"),
-        HandContainer->ContainerItems.Num(), TargetIndex);
-    if (!HandContainer || HandContainer->ContainerItems.Num() == 0)
-    {
-        return false;
-    }
+    if (!HandContainer || HandContainer->ContainerItems.Num() == 0) return false;
+
+    APawn* HandOwner = Cast<APawn>(HandContainer->GetOwner());
+    ACPPlayerController* PC = HandOwner ? Cast<ACPPlayerController>(HandOwner->GetController()) : nullptr;
+    const bool bIsPlayerHand = PC && HandContainer == PC->LeftClickPickedContainer;
 
     FContainerItem HeldItem = HandContainer->ContainerItems[0];
     int32 ItemW = HeldItem.bIsRotated ? HeldItem.Instance.SourceItemData->ContainerSizeY : HeldItem.Instance.SourceItemData->ContainerSizeX;
@@ -458,16 +481,11 @@ bool UCPItemContainerComponent::TryPlaceHoldingItem(UCPItemContainerComponent* H
     bool bTargetEmpty = (TargetArrayIdx == INDEX_NONE);
 
     // Case A : 빈 칸
-    if (bTargetEmpty)
-    {
+    if (bTargetEmpty){
         bool bCanPlace = (ContainerType == EContainerType::Grid2D)
-            ? IsGridSpaceEnough(TargetIndex, ItemW, ItemH)
-            : (TargetIndex < MaxSlots);
+            ? IsGridSpaceEnough(TargetIndex, ItemW, ItemH) : (TargetIndex < MaxSlots);
 
-        if (!bCanPlace)
-        {
-            return false;
-        }
+        if (!bCanPlace || !CanAcceptInstance(HeldItem.Instance)) return false;
 
         // MaxStack까지만 내려놓고 나머지는 손에 남김 (가마솥: 1칸에 1개)
         const int32 AmountToPlace = FMath::Min(HeldItem.Stacked, MaxStack);
@@ -479,14 +497,16 @@ bool UCPItemContainerComponent::TryPlaceHoldingItem(UCPItemContainerComponent* H
         ContainerItems.Add(NewItem);
         OnContainerUpdated.Broadcast();
 
-        if (Remaining > 0)
-        {
+        if (Remaining > 0){
             HandContainer->ContainerItems[0].Stacked = Remaining;
             HandContainer->OnContainerUpdated.Broadcast();
             return false;
         }
 
         HandContainer->ContainerItems.Empty();
+        if (bIsPlayerHand){
+            PC->UpdateSlotPlace(NewItem.GridIndex, HeldItem.Instance);
+        }
         HandContainer->OnContainerUpdated.Broadcast();
         return true;
     }
@@ -494,8 +514,7 @@ bool UCPItemContainerComponent::TryPlaceHoldingItem(UCPItemContainerComponent* H
     FContainerItem ExistingItem = ContainerItems[TargetArrayIdx];
 
     // Case B : 같은 타입 -> 스택 합치기 (기존 로직 그대로, 위치 무관)
-    if (UCPItemContainerComponent::AreInstancesStackable(ExistingItem.Instance, HeldItem.Instance))
-    {
+    if (UCPItemContainerComponent::AreInstancesStackable(ExistingItem.Instance, HeldItem.Instance)){
         int32 SpaceLeft = MaxStack - ExistingItem.Stacked;
         int32 AmountToMove = FMath::Min(HeldItem.Stacked, SpaceLeft);
         if (AmountToMove <= 0) return false;
@@ -504,38 +523,36 @@ bool UCPItemContainerComponent::TryPlaceHoldingItem(UCPItemContainerComponent* H
         int32 Remaining = HeldItem.Stacked - AmountToMove;
         OnContainerUpdated.Broadcast();
 
-        if (Remaining <= 0)
-        {
+        if (Remaining <= 0){
             HandContainer->ContainerItems.Empty();
+            if (bIsPlayerHand){
+                PC->UpdateSlotPlace(ExistingItem.GridIndex, HeldItem.Instance);
+            }
             HandContainer->OnContainerUpdated.Broadcast();
             return true;
         }
-        else
-        {
+        else{
             HandContainer->ContainerItems[0].Stacked = Remaining;
             HandContainer->OnContainerUpdated.Broadcast();
             return false;
         }
     }
     // Case C : Swap
-    else
-    {
+    else{
         // 들고 있는 수량이 MaxStack을 넘으면 Swap 불가 (손에 두 종류를 들 수 없음)
-        if (HeldItem.Stacked > MaxStack)
-        {
-            return false;
-        }
+        if (HeldItem.Stacked > MaxStack) return false;
+
+        // 빠질 기존 아이템(TargetIndex)을 제외하고 받을 수 있는지 검사 (예: 가마솥 중복 재료)
+        if (!CanAcceptInstance(HeldItem.Instance, ExistingItem.GridIndex)) return false;
 
         // 기존 아이템을 먼저 배열에서 완전히 제거
         ContainerItems.RemoveAt(TargetArrayIdx);
 
         // 기존 아이템이 사라진 상태에서 클릭한 위치(TargetIndex)에 Holding 아이템이 들어갈 수 있는지 검사
         bool bCanPlace = (ContainerType == EContainerType::Grid2D)
-            ? IsGridSpaceEnough(TargetIndex, ItemW, ItemH)
-            : (TargetIndex < MaxSlots);
+            ? IsGridSpaceEnough(TargetIndex, ItemW, ItemH) : (TargetIndex < MaxSlots);
 
-        if (!bCanPlace)
-        {
+        if (!bCanPlace){
             // 자리가 안 나오면 방금 지운 기존 아이템을 그대로 복구하고 실패 처리
             ContainerItems.Add(ExistingItem);
             return false;
@@ -550,6 +567,9 @@ bool UCPItemContainerComponent::TryPlaceHoldingItem(UCPItemContainerComponent* H
         // 이제 Hand로 기존 아이템을 Swap
         ExistingItem.GridIndex = 0;
         HandContainer->ContainerItems[0] = ExistingItem;
+        if (bIsPlayerHand){
+            PC->UpdateSlotPlace(NewItem.GridIndex, HeldItem.Instance);
+        }
         HandContainer->OnContainerUpdated.Broadcast();
         return false; // 손은 안 비었음 - 대신 기존 아이템을 들게 됨
     }

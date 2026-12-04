@@ -4,12 +4,14 @@
 
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
+#include "CollisionQueryParams.h"
 #include "Components/StaticMeshComponent.h"
 #include "Data/CPForageableItemData.h"
 #include "Data/CPTagDefinitionTypes.h"
 #include "Engine/DataTable.h"
 #include "GameFramework/Pawn.h"
 #include "Items/Potion/CPPotionImpactComponent.h"
+#include "Lab/Component/Interact/CPThrowableComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Settings/CPDTSettings.h"
 
@@ -35,9 +37,69 @@ void ACPPotionActor::Tick(float DeltaTime)
     UpdatePotionVisual(DeltaTime);
 }
 
+void ACPPotionActor::BeginPlay()
+{
+    Super::BeginPlay();
+
+    if (IsValid(StaticMeshComponent))
+    {
+        StaticMeshComponent->OnComponentBeginOverlap.AddUniqueDynamic(this, &ACPPotionActor::HandleMeshBeginOverlap);
+    }
+}
+
+void ACPPotionActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    if (IsValid(StaticMeshComponent))
+    {
+        StaticMeshComponent->OnComponentBeginOverlap.RemoveDynamic(this, &ACPPotionActor::HandleMeshBeginOverlap);
+    }
+
+    Super::EndPlay(EndPlayReason);
+}
+
+void ACPPotionActor::HandleMeshBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+    UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
+{
+    // 던져서 날아가는 중에 물에 들어갔을 때만 처리한다.
+    if (bExplosionTriggered || !IsValid(PotionImpactComponent) || !PotionImpactComponent->IsImpactProcessingEnabled())
+    {
+        return;
+    }
+
+    if (!IsValid(StaticMeshComponent) || !UCPPotionImpactComponent::IsWaterSurfaceComponent(OtherComp))
+    {
+        return;
+    }
+
+    // 겹침은 물에 들어간 뒤에 통지되므로, 물 충돌체를 위에서 아래로 훑어 수면 위치를 구한다.
+    constexpr float SurfaceTraceHalfHeight = 300.f;
+    const FVector PotionLocation = StaticMeshComponent->GetComponentLocation();
+    const FVector TraceStart = PotionLocation + FVector(0.f, 0.f, SurfaceTraceHalfHeight);
+    const FVector TraceEnd = PotionLocation - FVector(0.f, 0.f, SurfaceTraceHalfHeight);
+
+    FHitResult SurfaceHit;
+    const FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(PotionWaterSurface), false);
+    const bool bFoundSurface = OtherComp->LineTraceComponent(SurfaceHit, TraceStart, TraceEnd, QueryParams)
+        && !SurfaceHit.bStartPenetrating;
+
+    const FVector SurfacePoint = bFoundSurface ? FVector(SurfaceHit.ImpactPoint) : PotionLocation;
+
+    FHitResult WaterHit(OtherActor, OtherComp, SurfacePoint, FVector::UpVector);
+    WaterHit.bBlockingHit = true;
+
+    // 여기부터는 땅에 맞았을 때와 같은 경로다. 이 안에서 포션이 파괴될 수 있으므로 마지막에 부른다.
+    HandleThrownImpact(OtherActor, WaterHit);
+}
+
 void ACPPotionActor::InitializeFromItemData(UCPForageableItemData* ItemData, const TArray<FGameplayTag>& EffectTags)
 {
     Super::InitializeFromItemData(ItemData, EffectTags);
+
+    // 상호작용 UI에 효과 태그가 반영된 포션 이름 표시 (슬롯 UI와 동일한 이름 규칙)
+    if (IsValid(InteractableComponent))
+    {
+        InteractableComponent->SetTargetName(FName(*GetWorkingIngredient().GetDisplayName().ToString()));
+    }
     ApplyPotionVisual();
 }
 
