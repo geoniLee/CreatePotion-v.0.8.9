@@ -23,7 +23,13 @@ bool UCPLabContainerComponent::CanAcceptInstance(const FCPItemInstance& InInstan
 	{
 		return false;
 	}
-	
+
+	// 한 번만 얻는 아이템은 가공에 소모되지 않도록 넣지 않는다.
+	if (InInstance.SourceItemData && InInstance.SourceItemData->bOneTimeItem)
+	{
+		return false;
+	}
+
 	if (!bUniqueIngredients || !InInstance.SourceItemData)
 	{
 		return true;

@@ -4,6 +4,10 @@
 
 #include "Data/CPForageableItemData.h"
 #include "Data/NPC/CPNPCDataAsset.h"
+#include "Data/NPC/CPQuestNPCDataAsset.h"
+#include "GameInstance/Subsystem/CPUIManagerSubsystem.h"
+#include "Settings/CPUISettings.h"
+#include "Blueprint/UserWidget.h"
 
 namespace
 {
@@ -224,6 +228,45 @@ bool UCPCodexSubsystem::RegisterNPCEntry(UCPNPCDataAsset* NPCData)
 	NPCCodexEntries.Add(NPCData, NewEntry);
 	
 	OnNPCCodexUpdated.Broadcast();
+	return true;
+}
+
+void UCPCodexSubsystem::RequestQuestStampReveal(FName QuestID)
+{
+	if (QuestID.IsNone()) return;
+
+	// 이 퀘스트를 가진 등록된 NPC 찾기
+	UCPNPCDataAsset* OwnerNPC = nullptr;
+	for (const TPair<TObjectPtr<UCPNPCDataAsset>, FCPNPCCodexEntry>& Pair : NPCCodexEntries){
+		const UCPQuestNPCDataAsset* QuestNPCData = Cast<UCPQuestNPCDataAsset>(Pair.Key);
+		if (QuestNPCData && QuestNPCData->QuestIDs.Contains(QuestID)){
+			OwnerNPC = Pair.Key;
+			break;
+		}
+	}
+	if (!OwnerNPC) return;
+
+	const UCPUISettings* UISettings = GetDefault<UCPUISettings>();
+	UClass* CodexWidgetClass = UISettings ? UISettings->CodexMainWidgetClass.LoadSynchronous() : nullptr;
+	UCPUIManagerSubsystem* UIManager = GetGameInstance()->GetSubsystem<UCPUIManagerSubsystem>();
+	if (!UIManager || !CodexWidgetClass) return;
+
+	PendingStampNPC = OwnerNPC;
+
+	// 이미 열려 있으면 그대로 사용, 아니면 연다 (BindEvents 후 아래 브로드캐스트를 받는다)
+	if (!UIManager->FindOpenWidget(CodexWidgetClass)){
+		if (!UIManager->PushWidget(CodexWidgetClass)){
+			PendingStampNPC = nullptr;
+			return;
+		}
+	}
+	OnCodexNPCSelected.Broadcast(OwnerNPC);
+}
+
+bool UCPCodexSubsystem::ConsumePendingStamp(const UCPNPCDataAsset* NPCData)
+{
+	if (!NPCData || PendingStampNPC != NPCData) return false;
+	PendingStampNPC = nullptr;
 	return true;
 }
 

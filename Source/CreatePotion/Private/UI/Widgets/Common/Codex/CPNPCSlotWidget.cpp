@@ -47,6 +47,8 @@ void UCPNPCSlotWidget::RefreshSlot()
 {
 	if (!NPCData) return;
 	if (Txt_NPCName){
-		Txt_NPCName->SetText(FText::FromName(NPCData->NPCName));
+		const FText DisplayName = NPCData->CodexDisplayName.IsEmpty() 
+		? FText::FromName(NPCData->NPCName) : NPCData->CodexDisplayName;
+		Txt_NPCName->SetText(DisplayName);
 	}
 }

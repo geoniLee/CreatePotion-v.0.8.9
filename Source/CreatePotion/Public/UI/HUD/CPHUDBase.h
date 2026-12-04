@@ -58,6 +58,10 @@ public:
 	
 	// 도구 해금
 	void HandleToolUnlocked(ECPHarvestTool Tool);
+
+	// 발견으로 퀘스트가 새로 해금됐을 때 알림
+	UFUNCTION()
+	void HandleQuestUnlocked(FName QuestID, FName OwningNPCId);
 	
 protected:
 	// 필요한 추가 위젯 켜기

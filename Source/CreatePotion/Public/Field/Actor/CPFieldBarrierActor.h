@@ -100,6 +100,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Barrier", meta = (EditCondition = "bRespawns", ClampMin = "1"))
 	int32 RespawnMinutes = 60;
 
+	// 열린 상태를 저장해 레벨을 다시 들어오거나 불러와도 유지할지 여부. 끄면 다시 들어올 때 막힌 채로 시작한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Barrier")
+	bool bSaveOpenState = false;
+
 	// 사라지는 정도를 받는 머티리얼 스칼라 파라미터 이름
 	UPROPERTY(EditDefaultsOnly, Category = "Barrier")
 	FName DissolveParameterName = TEXT("Dissolve");
@@ -118,4 +122,7 @@ private:
 
 	// 사라지기 시작한 뒤 지난 시간
 	float OpenElapsed = 0.f;
+
+	// 다시 막힐 게임 시각(분). 다시 막히지 않으면 MAX_int64
+	int64 CloseAtMinutes = MAX_int64;
 };

@@ -8,9 +8,29 @@
 #include "Components/TextBlock.h"
 #include "Data/NPC/CPNPCDataAsset.h"
 #include "Data/NPC/CPQuestNPCDataAsset.h"
+//include "GameInstance/Subsystem/CPCodexSubsystem.h"
+#include "GameInstance/Subsystem/CPCodexSubsystem.h"
 #include "Internationalization/StringTable.h"
+#include "Internationalization/StringTableCore.h"
 #include "Quest/QuestManager.h"
 #include "UI/Widgets/Common/Codex/CPNPCQuestButtonWidget.h"
+#include "UI/Widgets/Common/Codex/CPQuestStampCardWidget.h"
+
+void UCPNPCCodexWidget::BindEvents()
+{
+	Super::BindEvents();
+	if (QuestStampCard){
+		QuestStampCard->OnStampClicked.AddUniqueDynamic(this, &UCPNPCCodexWidget::HandleQuestButtonClicked);
+	}
+}
+
+void UCPNPCCodexWidget::UnbindEvents()
+{
+	if (QuestStampCard){
+		QuestStampCard->OnStampClicked.RemoveDynamic(this, &UCPNPCCodexWidget::HandleQuestButtonClicked);
+	}
+	Super::UnbindEvents();
+}
 
 void UCPNPCCodexWidget::SetNPCData(UCPNPCDataAsset* InNPCData)
 {
@@ -32,6 +52,46 @@ void UCPNPCCodexWidget::RefreshCodex()
 	RefreshNPCDescription();
 	
 	RefreshCompletedQuestButtons();
+	RefreshQuestStampCard();
+}
+
+void UCPNPCCodexWidget::RefreshQuestStampCard()
+{
+	if (!QuestStampCard) return;
+
+	const UCPQuestNPCDataAsset* QuestNPCData = Cast<UCPQuestNPCDataAsset>(CurrentNPCData);
+	const int32 Total = !QuestNPCData ? 0
+		: (QuestNPCData->QuestStampCount > 0 ? QuestNPCData->QuestStampCount : QuestNPCData->QuestIDs.Num());
+
+	// 퀘스트가 없는 NPC는 카드 숨김
+	if (Total <= 0){
+		QuestStampCard->SetVisibility(ESlateVisibility::Collapsed);
+		return;
+	}
+
+	const UGameInstance* GI = GetGameInstance();
+	const UQuestManager* QuestManager = GI ? GI->GetSubsystem<UQuestManager>() : nullptr;
+
+	// 칸 i = QuestIDs[i], QuestIDs보다 칸이 많으면 남는 칸은 빈 칸
+	TArray<FCPQuestStampSlot> Slots;
+	Slots.SetNum(FMath::Min(Total, 8));
+	for (int32 i = 0; i < Slots.Num(); ++i){
+		if (!QuestNPCData->QuestIDs.IsValidIndex(i)) continue;
+
+		FCPQuestStampSlot& SlotInfo = Slots[i];
+		SlotInfo.QuestID = QuestNPCData->QuestIDs[i];
+		SlotInfo.bCompleted = QuestManager && !SlotInfo.QuestID.IsNone()
+			&& QuestManager->GetQuestState(SlotInfo.QuestID) == EQuestState::Completed;
+		if (SlotInfo.bCompleted) SlotInfo.Title = QuestManager->GetQuestTitle(SlotInfo.QuestID);
+	}
+
+	// 방금 완료한 퀘스트가 있으면 마지막 도장을 찍는 연출
+	UCPCodexSubsystem* CodexSubsystem = GI ? GI->GetSubsystem<UCPCodexSubsystem>() : nullptr;
+	const bool bAnimate = CodexSubsystem && CodexSubsystem->ConsumePendingStamp(CurrentNPCData);
+
+	QuestStampCard->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+	QuestStampCard->SetQuestSlots(Slots, bAnimate);
+	QuestStampCard->ApplyFocusState(FocusQuestID);
 }
 
 void UCPNPCCodexWidget::RefreshCompletedQuestButtons()
@@ -75,10 +135,17 @@ void UCPNPCCodexWidget::RefreshNPCDescription()
 	const UQuestManager* QuestManager = GI ? GI->GetSubsystem<UQuestManager>() : nullptr;
 	if (!QuestManager) return;
 	
-	const int32 StoryStage = QuestManager->GetNPCStoryStage(CurrentNPCData->NPCName);
+	// 퀘스트 진행이 단계를 기록한 ID로 조회 (표시 이름 NPCName과 다를 수 있음)
+	const UCPQuestNPCDataAsset* QuestNPCData = Cast<UCPQuestNPCDataAsset>(CurrentNPCData);
+	const FName StoryOwnerId = QuestNPCData ? QuestNPCData->GetStoryOwnerId() : CurrentNPCData->NPCName;
+	const int32 StoryStage = QuestManager->GetNPCStoryStage(StoryOwnerId);
 	const FString TextKeyString = FString::Printf(
 		TEXT("%s.%02d"), *CurrentNPCData->CodexTextKey.ToString(), StoryStage);
 	
+	// 현재 단계의 문구 하나만 표시 (키가 없으면 비워 둠)
+	const FStringTableConstRef Table = NPCStringTable->GetStringTable();
+	if (!Table->FindEntry(FTextKey(TextKeyString)).IsValid()) return;
+
 	const FName TableId = NPCStringTable->GetStringTableId();
 	Txt_Description->SetText(FText::FromStringTable(TableId, TextKeyString));
 }
@@ -112,4 +179,5 @@ void UCPNPCCodexWidget::HandleQuestButtonClicked(FName QuestID)
 		if (!QuestButton) continue;
 		QuestButton->ApplyFocusState(FocusQuestID);
 	}
+	if (QuestStampCard) QuestStampCard->ApplyFocusState(FocusQuestID);
 }

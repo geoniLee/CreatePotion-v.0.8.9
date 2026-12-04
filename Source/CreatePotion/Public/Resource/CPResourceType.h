@@ -68,6 +68,10 @@ public:
 	// 덩굴이 없어졌는가
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
 	bool bVineCleared = false;
+
+	// 한 번 끝나면 다시 돌아오지 않는 필드 상태(봉헌, 유적 상승 등)를 마쳤는가
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
+	bool bPermanentlyDone = false;
 };
 
 USTRUCT()

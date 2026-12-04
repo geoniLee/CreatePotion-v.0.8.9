@@ -7,6 +7,7 @@
 #include "CPNPCCodexWidget.generated.h"
 
 class UCPNPCQuestButtonWidget;
+class UCPQuestStampCardWidget;
 class UImage;
 class UScrollBox;
 class UTextBlock;
@@ -23,11 +24,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Codex|NPC")
 	void SetNPCData(UCPNPCDataAsset* InNPCData);
 	
+protected:
+	virtual void BindEvents() override;
+	virtual void UnbindEvents() override;
+
 private:
 	void RefreshCodex();
 	void RefreshCompletedQuestButtons();
 	void RefreshNPCDescription();
-	void SetQuestDescription(FName QuestID);	
+	void SetQuestDescription(FName QuestID);
+	void RefreshQuestStampCard();
 	
 	UFUNCTION()
 	void HandleQuestButtonClicked(FName QuestID);
@@ -47,7 +53,11 @@ private:
 	
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UScrollBox> SB_Quest;
-	
+
+	// 선택: 없으면 무시
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UCPQuestStampCardWidget> QuestStampCard;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Codex|NPC")
 	TSubclassOf<UCPNPCQuestButtonWidget> QuestButtonWidgetClass;
 	
