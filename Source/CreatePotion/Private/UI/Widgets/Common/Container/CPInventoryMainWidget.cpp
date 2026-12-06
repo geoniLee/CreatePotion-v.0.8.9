@@ -26,6 +26,15 @@ UCPShopPurchasePopupWidget* UCPInventoryMainWidget::GetOrCreateShopPopup()
 	return Popup;
 }
 
+void UCPInventoryMainWidget::UpdateUI()
+{
+	Super::UpdateUI();
+	
+	if (ToolSlotBar){
+		ToolSlotBar->RefreshSlots();
+	}
+}
+
 bool UCPInventoryMainWidget::HandleLeftClickOnly(UCPGridSlotWidgetBase* ClickedSlot)
 {
 	ACPPlayerController* PC = Cast<ACPPlayerController>(ClickedSlot->GetOwningPlayer());
