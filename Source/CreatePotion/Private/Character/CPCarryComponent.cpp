@@ -2,9 +2,11 @@
 
 #include "Character/CPCarryComponent.h"
 #include "Lab/Actor/CPThrowablePropBase.h"
+#include "Components/CPHandItemContainerComponent.h"
 #include "Components/CPInventoryComponent.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
+#include "CreatePotion.h"
 
 UCPCarryComponent::UCPCarryComponent()  
     : ReplacementDropTraceUpDistance(100.f),
@@ -46,34 +48,28 @@ bool UCPCarryComponent::CanAttachProp(ACPThrowablePropBase* Prop) const
     return !HasHeldProp() && Prop->CanBePickedUp();
 }
 
-bool UCPCarryComponent::AttachProp(ACPThrowablePropBase* Prop)
+bool UCPCarryComponent::AttachProp(ACPThrowablePropBase* Prop, int32 InventoryGridIndex)
 {
-    if (!IsValid(Prop))
-    {
-        return false;
-    }
-    
-    if (HeldProp == Prop)
-    {
+    if (!IsValid(Prop)) return false;
+    if (HeldProp == Prop){
         return Prop->IsHeld();
     }
     
     // 다른 Prop을 들고 있다면 새 Prop을 집을 수 없음
-    // 이 부분은 GA에서 다른 Prop으로 교체하게 추후에 수정예정
-    // -> ReplaceHeldProp으로 기능을 뺐음
-    if (!CanAttachProp(Prop))
-    {
-        return false;
+    if (!CanAttachProp(Prop) || !Prop->AttachAsHeld(this)) return false;
+
+    bool bBackedByInventory = InventoryGridIndex != INDEX_NONE;
+    if (!bBackedByInventory){
+        UCPInventoryComponent* Inventory = GetOwner()->FindComponentByClass<UCPInventoryComponent>();
+        const FCPItemInstance Instance = Prop->GetWorkingIngredient().MakeInventoryInstance();
+        if (Inventory && Instance.IsValid()){
+            bBackedByInventory = Inventory->TryGetItemFromInstance(Instance, 1, &InventoryGridIndex) == 0;
+        }
     }
 
-    if (!Prop->AttachAsHeld(this))
-    {
-        return false;
-    }
-
+    CurrentlyHeldPotionOriginIndex = InventoryGridIndex;
+    Prop->SetBackedByInventory(bBackedByInventory);
     SetHeldProp(Prop);
-    OnPropAttached.Broadcast(Prop);
-
     return true;
 }
 
@@ -178,8 +174,14 @@ bool UCPCarryComponent::ThrowHeldProp(const FVector& Direction, float Speed)
         return false;
     }
 
-    // 실제 투척에 성공한 이후에만 Held 참조를 해제
+    UCPItemContainerComponent* SourceContainer = nullptr;
+    int32 SourceGridIndex = INDEX_NONE;
+    const bool bHasSource = FindHeldItemSource(SourceContainer, SourceGridIndex);
+
     SetHeldProp(nullptr);
+    if (bHasSource){
+        SourceContainer->RemoveItemFromContainer(SourceGridIndex, 1);
+    }
 
     return true;
 }
@@ -231,21 +233,21 @@ void UCPCarryComponent::SetThrowSpeedMultiplier(float NewMultiplier)
 bool UCPCarryComponent::ConsumeHeldPropToInventory(UCPInventoryComponent* TargetInventory)
 {
     ACPThrowablePropBase* PropToStow = GetHeldProp();
-    if (!IsValid(PropToStow) || !TargetInventory)
-    {
-        return false;
+    if (!IsValid(PropToStow) || !TargetInventory) return false;
+
+    if (PropToStow->IsBackedByInventory()){
+        if (!DetachProp(PropToStow, PropToStow->GetActorLocation())) return false;
+
+        PropToStow->Destroy();
+        return true;
     }
 
     // Destroy 전에 값을 복사해두기
     FCPItemInstance InstanceCopy = PropToStow->GetWorkingIngredient().MakeInventoryInstance();
-    if (!InstanceCopy.IsValid())
-    {
-        return false;
-    }
+    if (!InstanceCopy.IsValid()) return false;
 
     int32 Leftover = TargetInventory->TryGetItemFromInstance(InstanceCopy, 1);
-    if (Leftover > 0)
-    {
+    if (Leftover > 0){
         // false일 경우 인벤토리 공간 부족 - 수납 실패, 계속 들고 있는 상태 유지
         return false;
     }
@@ -253,6 +255,66 @@ bool UCPCarryComponent::ConsumeHeldPropToInventory(UCPInventoryComponent* Target
     SetHeldProp(nullptr);
     PropToStow->Destroy();
 
+    return true;
+}
+
+bool UCPCarryComponent::FindHeldItemSource(UCPItemContainerComponent*& OutContainer, int32& OutGridIndex) const
+{
+    const ACPThrowablePropBase* Prop = GetHeldProp();
+    if (!Prop || !Prop->IsBackedByInventory()) return false;
+
+    UCPInventoryComponent* Inventory = GetOwner()->FindComponentByClass<UCPInventoryComponent>();
+    const FCPItemInstance Instance = Prop->GetWorkingIngredient().MakeInventoryInstance();
+    if (!Inventory || !Instance.IsValid()) return false;
+
+    const TArray<FContainerItem>& Items = Inventory->GetContainerItems();
+    if (CurrentlyHeldPotionOriginIndex != INDEX_NONE){
+        const int32 ItemIndex = Inventory->FindItemArrayIndexCoveringGridIndex(CurrentlyHeldPotionOriginIndex);
+        
+        // 인벤토리에서 탐색
+        if (Items.IsValidIndex(ItemIndex)
+            && Items[ItemIndex].GridIndex == CurrentlyHeldPotionOriginIndex
+            && UCPItemContainerComponent::AreInstancesStackable(Items[ItemIndex].Instance, Instance)){
+            OutContainer = Inventory;
+            OutGridIndex = CurrentlyHeldPotionOriginIndex;
+            return true;
+        }
+    }
+
+    // HandHeld에서 탐색
+    UCPHandItemContainerComponent* Hand = GetOwner()->FindComponentByClass<UCPHandItemContainerComponent>();
+    if (Hand && Hand->IsHoldingItem()){
+        const FContainerItem& HandItem = Hand->GetContainerItems()[0];
+        if (UCPItemContainerComponent::AreInstancesStackable(HandItem.Instance, Instance)){
+            OutContainer = Hand;
+            OutGridIndex = HandItem.GridIndex;
+            return true;
+        }
+    }
+
+    // 인벤토리 전체 순회
+    for (const FContainerItem& Item : Items){
+        if (!UCPItemContainerComponent::AreInstancesStackable(Item.Instance, Instance)) continue;
+
+        OutContainer = Inventory;
+        OutGridIndex = Item.GridIndex;
+        return true;
+    }
+
+    return false;
+}
+
+bool UCPCarryComponent::UpdateSlotPlace(int32 DestinationGridIndex, const FCPItemInstance& PlacedInstance)
+{
+    const ACPThrowablePropBase* Prop = GetHeldProp();
+    if (!Prop || !Prop->IsBackedByInventory() || CurrentlyHeldPotionOriginIndex == INDEX_NONE) return false;
+    if (!UCPItemContainerComponent::AreInstancesStackable(PlacedInstance, Prop->GetWorkingIngredient().MakeInventoryInstance())) return false;
+
+    UCPItemContainerComponent* SourceContainer = nullptr;
+    int32 SourceGridIndex = INDEX_NONE;
+    if (FindHeldItemSource(SourceContainer, SourceGridIndex) && SourceGridIndex == CurrentlyHeldPotionOriginIndex) return false;
+
+    CurrentlyHeldPotionOriginIndex = DestinationGridIndex;
     return true;
 }
 
@@ -305,21 +367,19 @@ FVector UCPCarryComponent::MakeReplacementDropLocation(const ACPThrowablePropBas
 
 void UCPCarryComponent::SetHeldProp(ACPThrowablePropBase* NewHeldProp)
 {
-    if (HeldProp.Get() == NewHeldProp)
-    {
-        return;
-    }
+    if (HeldProp.Get() == NewHeldProp) return;
 
-    if (IsValid(HeldProp))
-    {
+    if (IsValid(HeldProp)){
         HeldProp->OnDestroyed.RemoveDynamic(this, &UCPCarryComponent::HandleHeldPropDestroyed);
     }
 
     HeldProp = NewHeldProp;
 
-    if (IsValid(HeldProp))
-    {
+    if (IsValid(HeldProp)){
         HeldProp->OnDestroyed.AddUniqueDynamic(this, &UCPCarryComponent::HandleHeldPropDestroyed);
+    }
+    else{
+        CurrentlyHeldPotionOriginIndex = INDEX_NONE;
     }
 
     OnHeldPropChanged.Broadcast(HeldProp.Get());

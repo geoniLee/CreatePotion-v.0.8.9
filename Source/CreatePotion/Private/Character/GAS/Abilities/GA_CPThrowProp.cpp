@@ -9,7 +9,6 @@
 #include "GameFramework/PlayerController.h"
 
 #include "Character/CPPlayerController.h"
-#include "Components/CPInventoryComponent.h" 
 
 UGA_CPThrowProp::UGA_CPThrowProp() : ThrowSpeed(800.f), UpwardBias(0.5f), UpwardThrowSpeedMultiplier(1.35f)
 {
@@ -42,51 +41,29 @@ void UGA_CPThrowProp::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
 {
     Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
 
-    if (!ActorInfo)
-    {
-        return;
-    }
+    if (!ActorInfo) return;
 
-    if (TriggerEventData &&
-        !TriggerEventData->EventTag.MatchesTagExact(GetThrowEventTag()))
-    {
+    if (TriggerEventData && !TriggerEventData->EventTag.MatchesTagExact(GetThrowEventTag())){
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
         return;
     }
 
     UCPCarryComponent* CarryComponent = FindCarryComponent(ActorInfo);
 
-    if (!IsValid(CarryComponent) || !CarryComponent->HasHeldProp())
-    {
+    if (!IsValid(CarryComponent) || !CarryComponent->HasHeldProp()){
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
         return;
     }
 
     const FVector ThrowDirection = CalculateThrowDirection(ActorInfo->AvatarActor.Get(), ActorInfo->PlayerController.Get());
 
-    if (ThrowDirection.IsNearlyZero())
-    {
+    if (ThrowDirection.IsNearlyZero()){
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
         return;
     }
 
     const float ResolvedThrowSpeed = GetResolvedThrowSpeed(*CarryComponent, ThrowDirection);
-    const bool bThrowSucceeded = CarryComponent->ThrowHeldProp(ThrowDirection, ResolvedThrowSpeed);
-
-    if (!bThrowSucceeded)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("[ThrowAbility] Prop 투척 실패"));
-
-        EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
-        return;
-    }
-
-    UE_LOG(LogTemp, Log, TEXT("[ThrowAbility] Prop 투척 성공"));
-
-    if (ACPPlayerController* PC = Cast<ACPPlayerController>(ActorInfo->PlayerController.Get()))
-    {
-        PC->ConsumeHeldPotionCharge();
-    }
+    CarryComponent->ThrowHeldProp(ThrowDirection, ResolvedThrowSpeed);
 
     EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
 }

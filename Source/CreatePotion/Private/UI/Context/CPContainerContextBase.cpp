@@ -54,6 +54,10 @@ bool UCPContainerContextBase::HandleLeftClickOnly(UCPGridSlotWidgetBase* Clicked
             if (ASC && ASC->HasMatchingGameplayTag(FGameplayTag::RequestGameplayTag(TEXT("State.Effect.Slime")))) return true;
 
             const FContainerItem& HeldItem = PC->LeftClickPickedContainer->GetContainerItems()[0];
+
+            // 한 번만 얻는 아이템은 버리지 않고 커서에 든 채로 둔다.
+            if (HeldItem.Instance.SourceItemData && HeldItem.Instance.SourceItemData->bOneTimeItem) return true;
+
             int32 RemainingCount = HeldItem.Stacked;
             
             if (HeldItem.Instance.IsValid()){
@@ -146,6 +150,9 @@ bool UCPContainerContextBase::HandleAltLeftClick(UCPGridSlotWidgetBase* ClickedS
 
     UCPItemSlotWidget* ItemSlot = Cast<UCPItemSlotWidget>(ClickedSlot);
     if (!ItemSlot || !ItemSlot->CachedItemData.Instance.SourceItemData) return false; // 빈 슬롯
+
+    // 한 번만 얻는 아이템은 수량을 빼지 않는다.
+    if (ItemSlot->CachedItemData.Instance.SourceItemData->bOneTimeItem) return true;
 
     // 삭제되기 전에 미리 값으로 떠둠 (RemoveItemFromContainer가 배열 항목을 지울 수 있으므로)
     UCPForageableItemData* ItemData = ItemSlot->CachedItemData.Instance.SourceItemData;

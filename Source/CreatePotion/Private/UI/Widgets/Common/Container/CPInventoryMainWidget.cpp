@@ -26,6 +26,15 @@ UCPShopPurchasePopupWidget* UCPInventoryMainWidget::GetOrCreateShopPopup()
 	return Popup;
 }
 
+void UCPInventoryMainWidget::UpdateUI()
+{
+	Super::UpdateUI();
+	
+	if (ToolSlotBar){
+		ToolSlotBar->RefreshSlots();
+	}
+}
+
 bool UCPInventoryMainWidget::HandleLeftClickOnly(UCPGridSlotWidgetBase* ClickedSlot)
 {
 	ACPPlayerController* PC = Cast<ACPPlayerController>(ClickedSlot->GetOwningPlayer());
@@ -40,6 +49,7 @@ bool UCPInventoryMainWidget::HandleLeftClickOnly(UCPGridSlotWidgetBase* ClickedS
 		if (ClickedSlot->OwnerContainer->PopItemFromContainer(ClickedSlot->SlotGridIndex, PoppedItem)){
 			if (PC->LeftClickPickedContainer && PC->LeftClickPickedContainer->
 				BeginHoldingItem(PoppedItem, ClickedSlot->OwnerContainer, ClickedSlot->SlotGridIndex)){
+				PC->UpdatePotionHighlight();
 				if (UCPItemDetailPopupWidget* Popup = PC->JustGetItemDetailPopup()){
 					Popup->HideDetail();
 				}
@@ -123,6 +133,9 @@ bool UCPInventoryMainWidget::HandleAltLeftClick(UCPGridSlotWidgetBase* ClickedSl
 
 	UCPItemSlotWidget* ItemSlot = Cast<UCPItemSlotWidget>(ClickedSlot);
 	if (!ItemSlot || !ItemSlot->CachedItemData.Instance.SourceItemData) return false;
+
+	// 한 번만 얻는 아이템은 수량을 빼지 않는다.
+	if (ItemSlot->CachedItemData.Instance.SourceItemData->bOneTimeItem) return true;
 
 	UCPForageableItemData* ItemData = ItemSlot->CachedItemData.Instance.SourceItemData;
 	TArray<FGameplayTag> EffectTags = ItemSlot->CachedItemData.Instance.CurrentEffects;

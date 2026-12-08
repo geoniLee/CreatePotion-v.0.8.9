@@ -12,6 +12,7 @@ class APawn;
 class UAbilitySystemComponent;
 class UCPGA_Steam;
 class ACPExplosionCore;
+class UPrimitiveComponent;
 
 // 포션의 첫 충돌 지점에서 효과 범위를 한 번 검사하고 대상 ASC에 효과 Gameplay Event를 전달한다.
 // Potion Actor 연결 순서: SetPotionEffectTags -> EnableImpactProcessing -> TryTriggerPotionImpact.
@@ -37,6 +38,9 @@ public:
 
 	float GetEffectRadius(const TArray<FGameplayTag>& PotionEffectTags) const;
 
+	// 물 플러그인의 수면 충돌 컴포넌트인지 판정한다. 포션 충돌, 탄착 예상선, 얼음 발판 생성이 함께 쓴다.
+	static bool IsWaterSurfaceComponent(const UPrimitiveComponent* Component);
+
 	// 첫 충돌 위치에서 Target ASC를 찾을 효과 범위의 반지름이다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Potion|Impact", meta = (ClampMin = "0.0", Units = "cm"))
 	float EffectRadius = 250.0f;
@@ -55,6 +59,10 @@ public:
 	// Explosion 포션이 깨진 자리에 만들 폭발 진행 액터 클래스
 	UPROPERTY(EditDefaultsOnly, Category = "Potion|Impact")
 	TSubclassOf<ACPExplosionCore> ExplosionCoreClass;
+
+	// Freeze 포션이 물에서 터졌을 때 그 자리에 만들 얼음 발판 클래스
+	UPROPERTY(EditDefaultsOnly, Category = "Potion|Impact")
+	TSubclassOf<AActor> IcePlatformClass;
 
 	//충돌처리 가능한지 묻는 함수
 	UFUNCTION(BlueprintPure, Category = "Potion|Impact|State")
@@ -80,6 +88,9 @@ private:
 
 	// 충돌 지점에 폭발 진행 액터를 만든다. 만들지 못하면 nullptr을 돌려준다.
 	ACPExplosionCore* SpawnExplosionCore(const FHitResult& HitResult);
+
+	// 물에서 터진 지점에 얼음 발판을 만든다.
+	void SpawnIcePlatform(const FHitResult& HitResult);
 
 	// Gameplay Event와 Effect Context에 전달할 실제 투척 Pawn.
 	UPROPERTY()

@@ -20,9 +20,11 @@
 #include "Resource/Component/CPHarvestComponent.h"
 #include "UnrealClient.h"
 #include "Character/Animation/CPAnimNotify_ToolHarvestHit.h"
+#include "Components/CPInventoryComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameInstance/Subsystem/CPToolProgressSubsystem.h"
 #include "Quest/QuestManager.h"
+#include "UI/Widgets/Common/Container/CPContainerMainWidget.h"
 
 UCPToolHarvestComponent::UCPToolHarvestComponent()
 {
@@ -63,8 +65,7 @@ bool UCPToolHarvestComponent::CanOperate() const
     const APawn* Pawn = Cast<APawn>(GetOwner());
     const APlayerController* PC = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr;
     const UWorld* World = GetWorld();
-    if (!PC || !PC->IsLocalController() || !World || World->IsPaused()
-        || PC->bShowMouseCursor || PC->IsMoveInputIgnored()) return false;
+    if (!PC || !PC->IsLocalController() || !World || World->IsPaused() || PC->IsMoveInputIgnored()) return false;
     
     const UGameViewportClient* Viewport = World->GetGameViewport();
     if (!FSlateApplication::IsInitialized() || !FSlateApplication::Get().IsActive()
@@ -517,6 +518,13 @@ bool UCPToolHarvestComponent::EquipTool(int32 Index)
         FAttachmentTransformRules::SnapToTargetNotIncludingScale, Tool.Socket);
     ToolMesh->SetStaticMesh(LevelData->Mesh);
     ToolMesh->SetHiddenInGame(false);
+    
+    const UCPInventoryComponent* Inventory = GetOwner()->FindComponentByClass<UCPInventoryComponent>();
+    UCPContainerMainWidget* InventoryUI = Inventory ? Inventory->GetInventoryUIInstance() : nullptr;
+    if (InventoryUI){
+        InventoryUI->UpdateUI();
+    }
+    
     return true;
 }
 

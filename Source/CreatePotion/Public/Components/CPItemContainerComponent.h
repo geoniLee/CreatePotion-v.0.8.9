@@ -28,8 +28,7 @@ public:
     virtual int32 TryGetItemFromData(UCPForageableItemData* InItemData, int32 Count);
 
     // Effects 등 추가 정보가 필요한 경우 (Potion 등)
-    UFUNCTION(BlueprintCallable, Category = "Container")
-    virtual int32 TryGetItemFromInstance(const FCPItemInstance& InInstance, int32 Count);
+    virtual int32 TryGetItemFromInstance(const FCPItemInstance& InInstance, int32 Count, int32* OutGridIndex = nullptr);
 
     // 특정 인덱스에 특정 크기(Width, Height)의 아이템을 넣을 수 있는지 2D 충돌 검사
     bool IsGridSpaceEnough(int32 TargetIndex, int32 ItemWidth, int32 ItemHeight) const;
