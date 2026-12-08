@@ -275,7 +275,7 @@ void ACPInstancedFieldResource::SetInstanceHidden(const FCPInstancedResourceSlot
 		Transform.SetScale3D(FVector::ZeroVector);
 	}
 
-	Component->UpdateInstanceTransform(Slot.InstanceIndex, Transform, true, true, true);
+	Component->UpdateInstanceTransform(Slot.InstanceIndex, Transform, true, false, true);
 }
 
 void ACPInstancedFieldResource::SetSpawnBlocker(FCPInstancedResourceSlot& Slot, bool bEnabled)
