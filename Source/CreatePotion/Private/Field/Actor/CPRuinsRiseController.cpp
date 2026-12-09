@@ -34,6 +34,7 @@ void ACPRuinsRiseController::BeginPlay()
 	if (StateIdComponent->IsPermanentlyDone())
 	{
 		bRiseStarted = true;
+		OpenAltarExit();
 		return;
 	}
 
@@ -69,6 +70,9 @@ void ACPRuinsRiseController::NotifyBowlFilled()
 
 	bRiseStarted = true;
 	StateIdComponent->MarkPermanentlyDone();
+
+	// 유적이 떠오르기 시작할 때 입구 바위를 치워, 연출이 끝나면 걸어서 나갈 수 있게 한다.
+	OpenAltarExit();
 
 	ULevelSequencePlayer* Player = GetRisePlayer();
 	if (!Player)
@@ -128,6 +132,17 @@ void ACPRuinsRiseController::ActivateCourse()
 	for (AActor* Actor : DormantActors)
 	{
 		SetDormant(Actor, false);
+	}
+}
+
+void ACPRuinsRiseController::OpenAltarExit()
+{
+	for (AActor* Blocker : AltarExitBlockers)
+	{
+		if (!IsValid(Blocker)) continue;
+
+		Blocker->SetActorHiddenInGame(true);
+		Blocker->SetActorEnableCollision(false);
 	}
 }
 
