@@ -10,6 +10,7 @@
 #include "Data/CPForageableItemData.h"
 #include "Data/CPTagDefinitionTypes.h"
 #include "GameInstance/Subsystem/CPToolProgressSubsystem.h"
+#include "Field/FastTravel/CPFastTravelSubsystem.h"
 #include "Quest/QuestManager.h"
 #include "UI/Widgets/Lab/CPNewPotionNotifWidget.h"
 
@@ -65,6 +66,11 @@ void ACPHUDBase::BeginPlay()
 		ToolUnlockedHandle = ToolProgress->OnToolUnlocked.AddUObject(this, &ACPHUDBase::HandleToolUnlocked);
 	}
 
+	if (UCPFastTravelSubsystem* FastTravel = GI->GetSubsystem<UCPFastTravelSubsystem>())
+	{
+		FastTravelUnlockedHandle = FastTravel->OnAreaUnlocked.AddUObject(this, &ACPHUDBase::HandleFastTravelAreaUnlocked);
+	}
+
 	if (UQuestManager* QuestManager = GI->GetSubsystem<UQuestManager>())
 	{
 		QuestManager->OnQuestUnlocked.AddDynamic(this, &ACPHUDBase::HandleQuestUnlocked);
@@ -84,6 +90,12 @@ void ACPHUDBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		ToolProgress->OnToolUnlocked.Remove(ToolUnlockedHandle);
 	}
 	ToolUnlockedHandle.Reset();
+
+	if (UCPFastTravelSubsystem* FastTravel = GI ? GI->GetSubsystem<UCPFastTravelSubsystem>() : nullptr)
+	{
+		FastTravel->OnAreaUnlocked.Remove(FastTravelUnlockedHandle);
+	}
+	FastTravelUnlockedHandle.Reset();
 
 	if (UQuestManager* QuestManager = GI ? GI->GetSubsystem<UQuestManager>() : nullptr)
 	{
@@ -148,6 +160,24 @@ void ACPHUDBase::HandleToolUnlocked(ECPHarvestTool Tool)
 
 	const FText Message = FText::Format(
 		NSLOCTEXT("Notice", "ToolUnlocked", "{Tool}|hpp(을,를) 사용할 수 있게 되었어요"),
+		Args);
+	NotificationWidget->SetNotificationText(Message);
+	NotificationWidget->ShowNotification();
+}
+
+void ACPHUDBase::HandleFastTravelAreaUnlocked(FName AreaId, const FText& DisplayName)
+{
+	if (!IsValid(NotificationWidgetClass)) return;
+
+	UCPCommonNotificationWidget* NotificationWidget = Cast<UCPCommonNotificationWidget>(
+		CreateWidget(GetOwningPlayerController(), NotificationWidgetClass));
+	if (!IsValid(NotificationWidget)) return;
+
+	FFormatNamedArguments Args;
+	Args.Add(TEXT("Area"), DisplayName.IsEmpty() ? FText::FromName(AreaId) : DisplayName);
+
+	const FText Message = FText::Format(
+		NSLOCTEXT("Notice", "FastTravelUnlocked", "{Area}|hpp(으로,로) 빠르게 이동할 수 있게 되었어요"),
 		Args);
 	NotificationWidget->SetNotificationText(Message);
 	NotificationWidget->ShowNotification();

@@ -5,6 +5,8 @@
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
+#include "EngineUtils.h"
+#include "Field/Actor/CPFastTravelPillar.h"
 #include "Field/FastTravel/CPFastTravelSubsystem.h"
 #include "GameInstance/Subsystem/CPUIManagerSubsystem.h"
 #include "UI/Widgets/Common/Confirm/CPConfirmPopupWidget.h"
@@ -41,31 +43,55 @@ void UCPFastTravelMapWidget::NativeDestruct()
 
 void UCPFastTravelMapWidget::BuildMarkers()
 {
-	if (!MarkerCanvas || !MarkerWidgetClass) return;
+	if (!MarkerCanvas) return;
 
-	// 재생성 시 기존 마커 제거
 	for (UCPFastTravelMarkerWidget* Marker : Markers)
 	{
-		if (Marker) Marker->RemoveFromParent();
+		if (!Marker) continue;
+		Marker->OnMarkerClicked.Unbind();
+		Marker->RemoveFromParent();
 	}
 	Markers.Reset();
+	PillarsByArea.Reset();
 
-	for (const FCPFastTravelArea& Area : Areas)
+	UWorld* World = GetWorld();
+	if (World && MarkerWidgetClass)
 	{
-		UCPFastTravelMarkerWidget* Marker = CreateWidget<UCPFastTravelMarkerWidget>(this, MarkerWidgetClass);
-		if (!Marker) continue;
-
-		Marker->InitMarker(Area.AreaId, Area.DisplayName);
-		Marker->OnMarkerClicked.BindUObject(this, &UCPFastTravelMapWidget::HandleMarkerClicked);
-
-		if (UCanvasPanelSlot* CanvasSlot = MarkerCanvas->AddChildToCanvas(Marker))
+		// 레벨에 배치된 기둥마다 마커 생성 (해금된 지역만)
+		for (TActorIterator<ACPFastTravelPillar> It(World); It; ++It)
 		{
-			const FVector2D UV = WorldToMapUV(Area.ArrivalLocation);
-			CanvasSlot->SetAutoSize(true);
-			CanvasSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-			CanvasSlot->SetPosition(UV * MapSize);
+			ACPFastTravelPillar* Pillar = *It;
+			const FName AreaId = Pillar->GetAreaId();
+			const FCPFastTravelArea* Area = FindArea(AreaId);
+			if (!Area) continue; // 기둥 BeginPlay에서 이미 경고
+
+			if (PillarsByArea.Contains(AreaId))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("[FastTravel] AreaId(%s) 기둥이 여러 개입니다. %s 무시"),
+					*AreaId.ToString(), *Pillar->GetName());
+				continue;
+			}
+			PillarsByArea.Add(AreaId, Pillar);
+
+			if (!IsAreaAvailable(*Area)) continue;
+
+			UCPFastTravelMarkerWidget* Marker = CreateWidget<UCPFastTravelMarkerWidget>(this, MarkerWidgetClass);
+			if (!Marker) continue;
+
+			if (UCanvasPanelSlot* MarkerSlot = MarkerCanvas->AddChildToCanvas(Marker))
+			{
+				MarkerSlot->SetAutoSize(true);
+				MarkerSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+				MarkerSlot->SetPosition(WorldToMapUV(Pillar->GetActorLocation()) * MapSize);
+			}
+			Marker->InitMarker(AreaId, Area->DisplayName);
+			Marker->OnMarkerClicked.BindUObject(this, &UCPFastTravelMapWidget::HandleMarkerClicked);
+			Markers.Add(Marker);
 		}
-		Markers.Add(Marker);
+	}
+	else if (!MarkerWidgetClass)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[FastTravel] MarkerWidgetClass가 비어 있습니다."));
 	}
 
 	// 플레이어 마커가 지점 마커 위에 그려지도록 맨 뒤로 이동
@@ -102,7 +128,8 @@ void UCPFastTravelMapWidget::UpdatePlayerMarker()
 void UCPFastTravelMapWidget::HandleMarkerClicked(FName AreaId)
 {
 	const FCPFastTravelArea* Area = FindArea(AreaId);
-	if (!Area) return;
+	const ACPFastTravelPillar* Pillar = FindPillar(AreaId);
+	if (!Area || !Pillar || !IsAreaAvailable(*Area)) return;
 
 	UGameInstance* GameInstance = GetGameInstance();
 	UCPUIManagerSubsystem* UIManager = GameInstance ? GameInstance->GetSubsystem<UCPUIManagerSubsystem>() : nullptr;
@@ -113,7 +140,7 @@ void UCPFastTravelMapWidget::HandleMarkerClicked(FName AreaId)
 	// 확인 위젯 미설정 시 바로 이동
 	if (!Confirm)
 	{
-		TravelToArea(*Area);
+		TravelToArea(*Area, *Pillar);
 		return;
 	}
 
@@ -126,10 +153,11 @@ void UCPFastTravelMapWidget::HandleMarkerClicked(FName AreaId)
 void UCPFastTravelMapWidget::HandleTravelConfirmed()
 {
 	const FCPFastTravelArea* Area = FindArea(PendingAreaId);
+	const ACPFastTravelPillar* Pillar = FindPillar(PendingAreaId);
 	PendingAreaId = NAME_None;
-	if (Area)
+	if (Area && Pillar)
 	{
-		TravelToArea(*Area);
+		TravelToArea(*Area, *Pillar);
 	}
 }
 
@@ -138,18 +166,18 @@ void UCPFastTravelMapWidget::HandleTravelCancelled()
 	PendingAreaId = NAME_None;
 }
 
-void UCPFastTravelMapWidget::TravelToArea(const FCPFastTravelArea& Area)
+void UCPFastTravelMapWidget::TravelToArea(const FCPFastTravelArea& Area, const ACPFastTravelPillar& Pillar)
 {
 	UGameInstance* GameInstance = GetGameInstance();
 	if (!GameInstance) return;
+
+	const FVector Location = Pillar.GetArrivalLocation();
+	const float Yaw = Pillar.GetArrivalYaw();
 
 	// 로딩 화면이 있으면 맵을 닫고 로딩 화면 뒤에서 이동
 	UCPUIManagerSubsystem* UIManager = GameInstance->GetSubsystem<UCPUIManagerSubsystem>();
 	if (LoadingWidgetClass && UIManager)
 	{
-		const FVector Location = Area.ArrivalLocation;
-		const float Yaw = Area.ArrivalYaw;
-
 		RequestClose();
 		if (UCPFastTravelLoadingWidget* Loading = Cast<UCPFastTravelLoadingWidget>(UIManager->PushWidget(LoadingWidgetClass)))
 		{
@@ -161,7 +189,7 @@ void UCPFastTravelMapWidget::TravelToArea(const FCPFastTravelArea& Area)
 	UCPFastTravelSubsystem* FastTravel = GameInstance->GetSubsystem<UCPFastTravelSubsystem>();
 	if (!FastTravel) return;
 
-	if (FastTravel->TravelTo(Area.ArrivalLocation, Area.ArrivalYaw, GetOwningPlayerPawn()))
+	if (FastTravel->TravelTo(Location, Yaw, GetOwningPlayerPawn()))
 	{
 		RequestClose();
 	}
@@ -171,10 +199,23 @@ void UCPFastTravelMapWidget::TravelToArea(const FCPFastTravelArea& Area)
 	}
 }
 
+bool UCPFastTravelMapWidget::IsAreaAvailable(const FCPFastTravelArea& Area) const
+{
+	if (Area.bUnlockedByDefault) return true;
+
+	const UGameInstance* GameInstance = GetGameInstance();
+	const UCPFastTravelSubsystem* FastTravel = GameInstance ? GameInstance->GetSubsystem<UCPFastTravelSubsystem>() : nullptr;
+	return FastTravel && FastTravel->IsAreaUnlocked(Area.AreaId);
+}
+
 const FCPFastTravelArea* UCPFastTravelMapWidget::FindArea(FName AreaId) const
 {
-	return Areas.FindByPredicate([AreaId](const FCPFastTravelArea& Entry)
-	{
-		return Entry.AreaId == AreaId;
-	});
+	const UCPFastTravelAreaData* AreaData = UCPFastTravelAreaData::Get();
+	return AreaData ? AreaData->FindArea(AreaId) : nullptr;
+}
+
+ACPFastTravelPillar* UCPFastTravelMapWidget::FindPillar(FName AreaId) const
+{
+	const TWeakObjectPtr<ACPFastTravelPillar>* Found = PillarsByArea.Find(AreaId);
+	return Found ? Found->Get() : nullptr;
 }

@@ -15,6 +15,7 @@ UCPFastTravelMapComponent::UCPFastTravelMapComponent()
 	PrimaryComponentTick.bCanEverTick = false;
 
 	AllowedLevelNames.Add(TEXT("NewFieldLevel"));
+	AllowedLevelNames.Add(TEXT("NewFieldLevel_LD"));
 }
 
 void UCPFastTravelMapComponent::BeginPlay()

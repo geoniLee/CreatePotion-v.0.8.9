@@ -13,6 +13,7 @@ DECLARE_DELEGATE_OneParam(FCPOnFastTravelMarkerClicked, FName /*AreaId*/);
 
 /**
  * 빠른 이동 맵 위의 지역 마커 (버튼 + 이름)
+ * - 맵 위젯이 레벨의 빠른 이동 기둥마다 생성하고 InitMarker로 지역을 지정한다
  */
 UCLASS()
 class CREATEPOTION_API UCPFastTravelMarkerWidget : public UCPBaseUserWidget
@@ -41,6 +42,6 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UTextBlock> NameText;
 
-private:
+	// 이 마커가 가리키는 지역 (InitMarker에서 지정)
 	FName AreaId;
 };

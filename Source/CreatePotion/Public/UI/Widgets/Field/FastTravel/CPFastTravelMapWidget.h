@@ -3,9 +3,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Data/CPFastTravelAreaData.h"
 #include "UI/Widgets/Base/CPBasePopupWidget.h"
 #include "CPFastTravelMapWidget.generated.h"
 
+class ACPFastTravelPillar;
 class UCanvasPanel;
 class UImage;
 class UWidget;
@@ -14,34 +16,10 @@ class UCPConfirmPopupWidget;
 class UCPFastTravelLoadingWidget;
 
 /**
- * 맵에서 선택 가능한 빠른 이동 지역
- */
-USTRUCT(BlueprintType)
-struct FCPFastTravelArea
-{
-	GENERATED_BODY()
-
-	// 맵 내에서 고유한 ID
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FastTravel")
-	FName AreaId;
-
-	// 맵에 표시될 이름
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FastTravel")
-	FText DisplayName;
-
-	// 도착 위치 (월드). 마커 위치도 여기서 계산. Z는 대략이어도 지면을 찾아 보정
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FastTravel")
-	FVector ArrivalLocation = FVector::ZeroVector;
-
-	// 도착 후 바라볼 방향
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FastTravel")
-	float ArrivalYaw = 0.f;
-};
-
-/**
  * 빠른 이동 맵 팝업
  * - 맵 이미지는 월드 영역 [WorldMin, WorldMax]를 정사각형으로 표시 (위 = +X(북), 오른쪽 = +Y(동))
- * - Areas 목록의 지역마다 마커를 생성, 클릭 시 해당 지역으로 이동
+ * - 열 때 레벨에 배치된 빠른 이동 기둥을 찾아 기둥마다 마커를 MarkerCanvas에 생성 (이름은 DA_FastTravelAreas)
+ * - 해금된 지역의 마커만 표시, 클릭 시 그 기둥의 도착 위치로 이동
  */
 UCLASS()
 class CREATEPOTION_API UCPFastTravelMapWidget : public UCPBasePopupWidget
@@ -70,9 +48,15 @@ protected:
 	void HandleTravelCancelled();
 
 	// 로딩 화면(있으면) 뒤에서 실제 이동
-	void TravelToArea(const FCPFastTravelArea& Area);
+	void TravelToArea(const FCPFastTravelArea& Area, const ACPFastTravelPillar& Pillar);
 
 	const FCPFastTravelArea* FindArea(FName AreaId) const;
+
+	// 이번에 맵을 열 때 찾은 지역 기둥
+	ACPFastTravelPillar* FindPillar(FName AreaId) const;
+
+	// 처음부터 열린 지역이거나 기둥으로 해금된 지역인지
+	bool IsAreaAvailable(const FCPFastTravelArea& Area) const;
 
 protected:
 	// 마커를 올릴 캔버스 (맵 이미지와 같은 크기로 배치)
@@ -86,6 +70,7 @@ protected:
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UWidget> PlayerMarker;
 
+	// 기둥마다 생성할 마커 위젯
 	UPROPERTY(EditDefaultsOnly, Category = "FastTravel")
 	TSubclassOf<UCPFastTravelMarkerWidget> MarkerWidgetClass;
 
@@ -101,10 +86,6 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "FastTravel")
 	TSubclassOf<UCPFastTravelLoadingWidget> LoadingWidgetClass;
 
-	// 이동 가능한 지역 목록
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FastTravel")
-	TArray<FCPFastTravelArea> Areas;
-
 	// 맵 이미지가 표현하는 월드 범위 (NewFieldLevel 랜드스케이프 기준)
 	UPROPERTY(EditDefaultsOnly, Category = "FastTravel")
 	FVector2D WorldMin = FVector2D(-50800.f, -50800.f);
@@ -119,6 +100,9 @@ protected:
 private:
 	UPROPERTY()
 	TArray<TObjectPtr<UCPFastTravelMarkerWidget>> Markers;
+
+	// 이번에 맵을 열 때 찾은 지역별 기둥
+	TMap<FName, TWeakObjectPtr<ACPFastTravelPillar>> PillarsByArea;
 
 	// 확인 대기 중인 지역
 	FName PendingAreaId = NAME_None;
