@@ -80,11 +80,15 @@ void ACPFieldBarrierActor::BeginPlay()
 		TimeSubsystem->OnTimeChanged.AddDynamic(this, &ACPFieldBarrierActor::HandleTimeChanged);
 	}
 
-	// 이전에 연 장애물은 다시 막힐 시각 전까지 열린 채로 시작한다.
+	// 저장하는 장애물은 이전에 연 경우 다시 막힐 시각 전까지 열린 채로 시작한다.
+	if (!bSaveOpenState) return;
+
 	const FCPResourceNodeKey Key = MakeStateKey();
 	const UCPResourceStateSubsystem* StateSubsystem = GI->GetSubsystem<UCPResourceStateSubsystem>();
-	if (StateSubsystem && Key.IsValid() && !StateSubsystem->IsReady(Key))
+	const FCPResourceNodeState* SavedState = StateSubsystem && Key.IsValid() ? StateSubsystem->FindState(Key) : nullptr;
+	if (SavedState && !StateSubsystem->IsReady(Key))
 	{
+		CloseAtMinutes = SavedState->RespawnAt;
 		SetOpenImmediately();
 	}
 }
@@ -122,12 +126,9 @@ void ACPFieldBarrierActor::HandleTimeChanged(int64 Time)
 {
 	if (State != ECPFieldBarrierState::Open) return;
 
-	const FCPResourceNodeKey Key = MakeStateKey();
-	if (!Key.IsValid()) return;
-
 	UGameInstance* GI = GetGameInstance();
-	const UCPResourceStateSubsystem* StateSubsystem = GI ? GI->GetSubsystem<UCPResourceStateSubsystem>() : nullptr;
-	if (!StateSubsystem || !StateSubsystem->IsReady(Key)) return;
+	const UCPTimeSubsystem* TimeSubsystem = GI ? GI->GetSubsystem<UCPTimeSubsystem>() : nullptr;
+	if (!TimeSubsystem || TimeSubsystem->GetTotalWorldMinutes() < CloseAtMinutes) return;
 
 	// 캐릭터가 자리에 서 있으면 벽 안에 끼므로 다음 시간 갱신 때 다시 확인한다.
 	if (IsPawnInsideBarrier()) return;
@@ -142,17 +143,18 @@ void ACPFieldBarrierActor::FinishOpening()
 	SetOpenImmediately();
 
 	UGameInstance* GI = GetGameInstance();
-	UCPResourceStateSubsystem* StateSubsystem = GI ? GI->GetSubsystem<UCPResourceStateSubsystem>() : nullptr;
 	const UCPTimeSubsystem* TimeSubsystem = GI ? GI->GetSubsystem<UCPTimeSubsystem>() : nullptr;
-	const FCPResourceNodeKey Key = MakeStateKey();
 
-	if (StateSubsystem && TimeSubsystem && Key.IsValid())
+	// 다시 막히지 않는 장애물은 도달하지 않는 시각을 둔다.
+	CloseAtMinutes = (bRespawns && TimeSubsystem)
+		? TimeSubsystem->GetTotalWorldMinutes() + RespawnMinutes
+		: MAX_int64;
+
+	UCPResourceStateSubsystem* StateSubsystem = GI ? GI->GetSubsystem<UCPResourceStateSubsystem>() : nullptr;
+	const FCPResourceNodeKey Key = MakeStateKey();
+	if (bSaveOpenState && StateSubsystem && Key.IsValid())
 	{
-		// 다시 막히지 않는 장애물은 도달하지 않는 시각을 기록해 열린 상태를 유지한다.
-		FCPResourceNodeState& NodeState = StateSubsystem->GetOrCreateState(Key);
-		NodeState.RespawnAt = bRespawns
-			? TimeSubsystem->GetTotalWorldMinutes() + RespawnMinutes
-			: MAX_int64;
+		StateSubsystem->GetOrCreateState(Key).RespawnAt = CloseAtMinutes;
 	}
 
 	OnBarrierOpened();

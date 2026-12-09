@@ -87,3 +87,16 @@ bool UCPResourceStateSubsystem::IsReady(const FCPResourceNodeKey& Key) const
 	
 	return TimeSubsystem->GetTotalWorldMinutes() >= State->RespawnAt;
 }
+
+void UCPResourceStateSubsystem::MarkPermanentlyDone(const FCPResourceNodeKey& Key)
+{
+	if (!Key.IsValid()) return;
+
+	NodeStates.FindOrAdd(Key).bPermanentlyDone = true;
+}
+
+bool UCPResourceStateSubsystem::IsPermanentlyDone(const FCPResourceNodeKey& Key) const
+{
+	const FCPResourceNodeState* State = NodeStates.Find(Key);
+	return State && State->bPermanentlyDone;
+}

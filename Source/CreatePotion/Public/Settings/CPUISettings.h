@@ -34,6 +34,10 @@ public:
 	
 	UPROPERTY(EditAnywhere, Config, BlueprintReadOnly, Category = "Codex")
 	TSoftClassPtr<UUserWidget> NPCCodexWidgetClass;
+
+	// 도감 메인(책) 위젯. 퀘스트 완료 시 NPC 페이지로 자동으로 연다
+	UPROPERTY(EditAnywhere, Config, BlueprintReadOnly, Category = "Codex")
+	TSoftClassPtr<UUserWidget> CodexMainWidgetClass;
 	
 	// Interact
 	UPROPERTY(EditAnywhere, Config, BlueprintReadOnly, Category = "Interact")

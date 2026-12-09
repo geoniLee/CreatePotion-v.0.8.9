@@ -156,7 +156,10 @@ void ACPResourceSpawner::SpawnSlot(int32 SlotIndex)
     FCPResourceNodeState& State = StateSubsystem->GetOrCreateState(Key);
     const int32 Generation = State.Generation;
     const bool bVineCleared = State.bVineCleared;
-	
+
+    // 한 번만 얻는 채집물을 이미 채집한 슬롯은 다시 만들지 않는다.
+    if (State.bPermanentlyDone) return;
+
     if (!StateSubsystem->IsReady(Key))
     {
         PendingRespawnSlots.Add(SlotIndex);
