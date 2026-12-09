@@ -9,6 +9,8 @@
 #include "Engine/StaticMesh.h"
 #include "Field/Component/CPFastTravelPillarComponent.h"
 #include "Field/FastTravel/CPFastTravelSubsystem.h"
+#include "GameFramework/RotatingMovementComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "NiagaraFunctionLibrary.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -50,11 +52,32 @@ ACPFastTravelPillar::ACPFastTravelPillar()
 	ActiveLight->SetAttenuationRadius(600.f);
 	ActiveLight->SetLightColor(FLinearColor(0.45f, 0.8f, 1.f));
 	ActiveLight->SetVisibility(false);
+
+	CrystalSpin = CreateDefaultSubobject<URotatingMovementComponent>(TEXT("CrystalSpin"));
+	CrystalSpin->RotationRate = FRotator(0.f, 30.f, 0.f);
+	CrystalSpin->bAutoActivate = false;
+	// 루트(InteractionVolume)를 돌리지 않도록 BeginPlay에서 크리스탈로 바꾼다.
+	CrystalSpin->bAutoRegisterUpdatedComponent = false;
+
+	GlowMaterialSlots = { TEXT("M_Glow"), TEXT("M_Crystal") };
 }
 
 void ACPFastTravelPillar::BeginPlay()
 {
 	Super::BeginPlay();
+
+	CacheGlowMaterials();
+
+	TArray<UStaticMeshComponent*> Meshes;
+	GetComponents(Meshes);
+	for (UStaticMeshComponent* Mesh : Meshes)
+	{
+		if (Mesh->GetFName() == CrystalComponentName)
+		{
+			CrystalSpin->SetUpdatedComponent(Mesh);
+			break;
+		}
+	}
 
 	PillarInteractable->SetAreaName(GetAreaDisplayName());
 
@@ -109,6 +132,36 @@ void ACPFastTravelPillar::SetActivated(bool bInActivated)
 {
 	bActivated = bInActivated;
 	ActiveLight->SetVisibility(bActivated);
+	if (CrystalSpin->UpdatedComponent)
+	{
+		CrystalSpin->SetActive(bActivated);
+	}
+	for (int32 i = 0; i < GlowMaterials.Num(); ++i)
+	{
+		GlowMaterials[i]->SetVectorParameterValue(GlowColorParameter, bActivated ? GlowLitColors[i] : GlowLitColors[i] * LockedGlowScale);
+	}
+}
+
+void ACPFastTravelPillar::CacheGlowMaterials()
+{
+	TArray<UStaticMeshComponent*> Meshes;
+	GetComponents(Meshes);
+	for (UStaticMeshComponent* Mesh : Meshes)
+	{
+		for (const FName& Slot : GlowMaterialSlots)
+		{
+			const int32 Index = Mesh->GetMaterialIndex(Slot);
+			if (Index == INDEX_NONE) continue;
+
+			UMaterialInstanceDynamic* Material = Mesh->CreateDynamicMaterialInstance(Index);
+			FLinearColor LitColor;
+			if (Material && Material->GetVectorParameterValue(FHashedMaterialParameterInfo(GlowColorParameter), LitColor))
+			{
+				GlowMaterials.Add(Material);
+				GlowLitColors.Add(LitColor);
+			}
+		}
+	}
 }
 
 UCPFastTravelSubsystem* ACPFastTravelPillar::GetFastTravelSubsystem() const

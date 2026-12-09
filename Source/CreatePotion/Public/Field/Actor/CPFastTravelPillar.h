@@ -7,8 +7,10 @@
 class UBoxComponent;
 class UCPFastTravelPillarComponent;
 class UCPFastTravelSubsystem;
+class UMaterialInstanceDynamic;
 class UNiagaraSystem;
 class UPointLightComponent;
+class URotatingMovementComponent;
 class UStaticMeshComponent;
 
 // 빠른 이동 기둥. 상호작용하면 AreaId 지역이 빠른 이동 맵에 열리고, 해금 상태는 세이브에 남는다.
@@ -42,6 +44,9 @@ private:
 	// 켜진 상태에 빛 표시를 맞춘다.
 	void SetActivated(bool bInActivated);
 
+	// 발광 슬롯의 동적 머티리얼을 만들고 켜진 색을 기억한다.
+	void CacheGlowMaterials();
+
 	// 게임 인스턴스의 빠른 이동 서브시스템을 찾는다.
 	UCPFastTravelSubsystem* GetFastTravelSubsystem() const;
 
@@ -68,9 +73,35 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "FastTravel|Pillar")
 	TObjectPtr<UPointLightComponent> ActiveLight;
 
+	// 해금된 기둥의 크리스탈을 돌린다. 대상은 CrystalComponentName 컴포넌트.
+	UPROPERTY(VisibleAnywhere, Category = "FastTravel|Pillar")
+	TObjectPtr<URotatingMovementComponent> CrystalSpin;
+
+	// 회전시킬 크리스탈 메시 컴포넌트 이름 (BP에서 추가한 컴포넌트)
+	UPROPERTY(EditDefaultsOnly, Category = "FastTravel|Pillar")
+	FName CrystalComponentName = TEXT("CrystalMesh");
+
 	// 해금 순간 기둥 바닥에서 재생할 이펙트
 	UPROPERTY(EditDefaultsOnly, Category = "FastTravel|Pillar")
 	TObjectPtr<UNiagaraSystem> UnlockEffect;
+
+	// 해금 여부에 따라 밝기를 바꿀 머티리얼 슬롯 이름 (문양·크리스탈)
+	UPROPERTY(EditDefaultsOnly, Category = "FastTravel|Pillar")
+	TArray<FName> GlowMaterialSlots;
+
+	// 발광 색 파라미터 이름
+	UPROPERTY(EditDefaultsOnly, Category = "FastTravel|Pillar")
+	FName GlowColorParameter = TEXT("Emission Color");
+
+	// 해금 전 발광 배율 (0이면 완전히 꺼짐)
+	UPROPERTY(EditDefaultsOnly, Category = "FastTravel|Pillar", meta = (ClampMin = "0", ClampMax = "1"))
+	float LockedGlowScale = 0.05f;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> GlowMaterials;
+
+	// GlowMaterials와 같은 순서의 켜진 발광 색
+	TArray<FLinearColor> GlowLitColors;
 
 	// 해금할 지역 ID (DA_FastTravelAreas의 지역 중에서 선택)
 	UPROPERTY(EditInstanceOnly, Category = "FastTravel|Pillar", meta = (GetOptions = "GetAreaIdOptions"))
