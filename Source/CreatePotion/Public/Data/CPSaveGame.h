@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/SaveGame.h"
+#include "Field/FastTravel/CPFastTravelSubsystem.h"
 #include "GameInstance/Subsystem/CPCauldronSubsystem.h"
 #include "GameInstance/Subsystem/CPCodexSubsystem.h"
 #include "GameInstance/Subsystem/CPContainerSubsystem.h"
@@ -49,6 +50,10 @@ public:
 	// 도구 해금·레벨 상태 정보
 	UPROPERTY()
 	FCPToolProgressSaveData ToolData;
+
+	// 빠른 이동 해금 상태 정보
+	UPROPERTY()
+	FCPFastTravelSaveData FastTravelData;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Save")
 	FName LevelName;

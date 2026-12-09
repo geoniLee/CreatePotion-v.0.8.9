@@ -47,6 +47,10 @@ bool UCPSaveSubsystem::SaveGame(int32 SlotIndex)
 	if (UCPToolProgressSubsystem* ToolProgress = GI->GetSubsystem<UCPToolProgressSubsystem>()){
 		SaveData->ToolData = ToolProgress->GetSaveData();
 	}
+
+	if (UCPFastTravelSubsystem* FastTravel = GI->GetSubsystem<UCPFastTravelSubsystem>()){
+		SaveData->FastTravelData = FastTravel->GetSaveData();
+	}
 	
 	// 현재 레벨, 플레이어 위치, 방향 저장
 	if (APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0)){
@@ -100,6 +104,10 @@ UCPSaveGame* UCPSaveSubsystem::LoadGame(int32 SlotIndex)
 	if (UCPToolProgressSubsystem* ToolProgress = GI->GetSubsystem<UCPToolProgressSubsystem>()){
 		ToolProgress->LoadSaveData(SaveData->ToolData);
 	}
+
+	if (UCPFastTravelSubsystem* FastTravel = GI->GetSubsystem<UCPFastTravelSubsystem>()){
+		FastTravel->LoadSaveData(SaveData->FastTravelData);
+	}
 	
 	LoadedLocation = SaveData->PlayerLocation;
 	LoadedRotation = SaveData->PlayerRotation;
@@ -143,6 +151,10 @@ void UCPSaveSubsystem::ResetGameSession()
 	
 	if (UCPToolProgressSubsystem* ToolProgress = GI->GetSubsystem<UCPToolProgressSubsystem>()){
 		ToolProgress->ResetData();
+	}
+
+	if (UCPFastTravelSubsystem* FastTravel = GI->GetSubsystem<UCPFastTravelSubsystem>()){
+		FastTravel->ResetData();
 	}
 	
 	if (UCPTimeSubsystem* TimeSubsystem = GI->GetSubsystem<UCPTimeSubsystem>()){

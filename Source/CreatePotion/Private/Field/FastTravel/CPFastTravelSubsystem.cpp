@@ -43,6 +43,37 @@ bool UCPFastTravelSubsystem::TravelTo(const FVector& Location, float Yaw, APawn*
 	return true;
 }
 
+bool UCPFastTravelSubsystem::UnlockArea(FName AreaId, const FText& DisplayName)
+{
+	if (AreaId.IsNone() || UnlockedAreaIds.Contains(AreaId)) return false;
+
+	UnlockedAreaIds.Add(AreaId);
+	OnAreaUnlocked.Broadcast(AreaId, DisplayName);
+	return true;
+}
+
+bool UCPFastTravelSubsystem::IsAreaUnlocked(FName AreaId) const
+{
+	return UnlockedAreaIds.Contains(AreaId);
+}
+
+FCPFastTravelSaveData UCPFastTravelSubsystem::GetSaveData() const
+{
+	FCPFastTravelSaveData SaveData;
+	SaveData.UnlockedAreaIds = UnlockedAreaIds.Array();
+	return SaveData;
+}
+
+void UCPFastTravelSubsystem::LoadSaveData(const FCPFastTravelSaveData& SaveData)
+{
+	UnlockedAreaIds = TSet<FName>(SaveData.UnlockedAreaIds);
+}
+
+void UCPFastTravelSubsystem::ResetData()
+{
+	UnlockedAreaIds.Reset();
+}
+
 FVector UCPFastTravelSubsystem::FindGroundLocation(const FVector& Location, const APawn* Pawn) const
 {
 	UWorld* World = Pawn ? Pawn->GetWorld() : nullptr;
