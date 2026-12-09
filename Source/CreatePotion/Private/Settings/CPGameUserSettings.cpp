@@ -13,6 +13,16 @@ void UCPGameUserSettings::ApplyNonResolutionSettings()
 	ApplyAudioSettings();
 }
 
+float UCPGameUserSettings::GetEffectiveFrameRateLimit()
+{
+	float ProjectFrameRateLimit;
+	if (GConfig->GetFloat(TEXT("SystemSettings"), TEXT("t.MaxFPS"), ProjectFrameRateLimit, GEngineIni)){
+		return ProjectFrameRateLimit;
+	}
+
+	return Super::GetEffectiveFrameRateLimit();
+}
+
 void UCPGameUserSettings::LoadSettings(bool bForceReload)
 {
 	Super::LoadSettings(bForceReload);

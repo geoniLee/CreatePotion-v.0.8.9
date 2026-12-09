@@ -4,174 +4,136 @@
 #include "GameFramework/Actor.h"
 #include "CPTimeOfDayController.generated.h"
 
-class UNiagaraParameterCollectionInstance;
-class UNiagaraParameterCollection;
-class UPostProcessComponent;
+class UDirectionalLightComponent;
+class USkyLightComponent;
 class USkyAtmosphereComponent;
 class UExponentialHeightFogComponent;
 class UVolumetricCloudComponent;
-class ADirectionalLight;
-class UCPTimeSubsystem;
-class UMaterialInterface;
+class UPostProcessComponent;
+class UStaticMeshComponent;
+class UCurveFloat;
 class UMaterialInstanceDynamic;
-class ULevel;
-
-// 낮에는 꺼지고 밤에만 켜지는 발광 머티리얼 대상
-USTRUCT(BlueprintType)
-struct FCPNightEmissiveTarget
-{
-	GENERATED_BODY()
-
-	// 이 머티리얼을 부모(베이스)로 쓰는 모든 슬롯이 대상
-	UPROPERTY(EditAnywhere)
-	TObjectPtr<UMaterialInterface> BaseMaterial;
-
-	// 낮에 0으로 내릴 파라미터 이름
-	UPROPERTY(EditAnywhere)
-	FName ParameterName;
-
-	// true = 벡터(색) 파라미터, false = 스칼라 파라미터
-	UPROPERTY(EditAnywhere)
-	bool bIsVector = false;
-
-	// 파라미터가 Custom Primitive Data로 연결된 경우 그 인덱스 (-1 = 머티리얼에서 자동 감지)
-	UPROPERTY(EditAnywhere)
-	int32 CustomPrimitiveDataIndex = -1;
-};
+class UNiagaraParameterCollection;
+class UNiagaraParameterCollectionInstance;
+class UCPTimeSubsystem;
 
 // 시간에 따른 환경 변화 연출용 액터
 UCLASS()
 class CREATEPOTION_API ACPTimeOfDayController : public AActor
 {
 	GENERATED_BODY()
-	
-public:	
+
+public:
 	ACPTimeOfDayController();
 
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
-	
+
 private:
 	UFUNCTION()
 	void HandleTimeChanged(int64 NewMinutes);
-	
-	void UpdateSunRotation(double GameMinutes);
-	
+
+	// 표시 시간을 목표 시간 쪽으로 보간
 	void UpdateVisualTime();
 
-	// 가짜라이트 머티리얼을 쓰는 컴포넌트를 찾아 MID로 교체 후 원래 발광값 저장
-	void CollectFakeLights(const TArray<AActor*>& Actors);
-
-	void HandleLevelAddedToWorld(ULevel* InLevel, UWorld* InWorld);
-
-	// NightFactor(0=낮, 1=밤)에 맞춰 가짜라이트 발광값 적용
-	void UpdateFakeLights(float NightFactor, bool bForce = false);
+	// 해·달 회전, 하늘 밝기, 스카이라이트, 반딧불이 값을 시간에 맞춰 적용
+	void ApplyTimeOfDay(double GameMinutes);
 
 private:
-	// Root Component
-	UPROPERTY(VisibleAnywhere)
+	// ---------- Components ----------
+	UPROPERTY(VisibleAnywhere, Category = "Components")
 	TObjectPtr<USceneComponent> Root;
-	
-	// Sun Light
-	UPROPERTY(EditAnywhere, Category = "Time Of Day")
+
+	UPROPERTY(VisibleAnywhere, Category = "Components")
 	TObjectPtr<UDirectionalLightComponent> SunLight;
-	
-	// Moon Light
-	UPROPERTY(EditAnywhere, Category = "Time Of Day")
+
+	UPROPERTY(VisibleAnywhere, Category = "Components")
 	TObjectPtr<UDirectionalLightComponent> MoonLight;
-	
-	// Sky Light
-	UPROPERTY(EditAnywhere, Category = "Time Of Day")
+
+	UPROPERTY(VisibleAnywhere, Category = "Components")
 	TObjectPtr<USkyLightComponent> SkyLight;
-	
-	// Sky Atmosphere
-	UPROPERTY(EditAnywhere, Category = "Time Of Day")
+
+	UPROPERTY(VisibleAnywhere, Category = "Components")
 	TObjectPtr<USkyAtmosphereComponent> SkyAtmosphere;
-	
-	// Height Fog
-	UPROPERTY(EditAnywhere, Category = "Time Of Day")
+
+	UPROPERTY(VisibleAnywhere, Category = "Components")
 	TObjectPtr<UExponentialHeightFogComponent> HeightFog;
-	
-	// Volumetric Cloud
-	UPROPERTY(EditAnywhere, Category = "Time Of Day")
+
+	UPROPERTY(VisibleAnywhere, Category = "Components")
 	TObjectPtr<UVolumetricCloudComponent> VolumetricCloud;
-	
+
 	// 하늘 메시
-	UPROPERTY(EditAnywhere, Category = "Time Of Day")
+	UPROPERTY(VisibleAnywhere, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> SkySphere;
-	
-	// 포스트 프로세스
-	UPROPERTY(EditAnywhere, Category = "Time Of Day")
+
+	UPROPERTY(VisibleAnywhere, Category = "Components")
 	TObjectPtr<UPostProcessComponent> PostProcess;
-	
-	// Sky Light Intensity Curve
-	UPROPERTY(EditAnywhere, Category = "Time Of Day")
-	TObjectPtr<UCurveFloat> SkyLightIntensityCurve;
-	
+
+	// ---------- Sun / Moon ----------
 	// 태양 궤도 시작 각도
-	UPROPERTY(EditAnywhere, Category = "Time Of Day")
+	UPROPERTY(EditAnywhere, Category = "Time Of Day|Sun")
 	float SunPitchOffset = -170.f;
-	
-	// 방향 조절용
-	UPROPERTY(EditAnywhere, Category = "Time Of Day")
+
+	// 해·달 방향(Yaw)
+	UPROPERTY(EditAnywhere, Category = "Time Of Day|Sun")
 	float SunYaw = 0.f;
-	
-	// 반딧불이 커브
-	UPROPERTY(EditAnywhere, Category = "Time Of Day")
+
+	// ---------- Sky ----------
+	// 시간(0~1)에 따른 스카이라이트 강도
+	UPROPERTY(EditAnywhere, Category = "Time Of Day|Sky")
+	TObjectPtr<UCurveFloat> SkyLightIntensityCurve;
+
+	// 하늘 메시 머티리얼의 밝기 파라미터 이름
+	UPROPERTY(EditAnywhere, Category = "Time Of Day|Sky")
+	FName SkyIntensityParameterName = TEXT("SkyIntensity");
+
+	// 태양 고도 Sin 값이 이 범위에서 하늘 밝기 0 → 1로 바뀜
+	UPROPERTY(EditAnywhere, Category = "Time Of Day|Sky")
+	FVector2D SkyIntensitySunHeightRange = FVector2D(-0.1, 0.1);
+
+	// ---------- Firefly ----------
+	// 시간(0~1)에 따른 반딧불이 세기
+	UPROPERTY(EditAnywhere, Category = "Time Of Day|Firefly")
 	TObjectPtr<UCurveFloat> FireflyCurve;
-	
-	// 나이아가라 파라미터
-	UPROPERTY(EditAnywhere, Category = "Time Of Day")
+
+	// 환경 나이아가라 파라미터 컬렉션
+	UPROPERTY(EditAnywhere, Category = "Time Of Day|Firefly")
 	TObjectPtr<UNiagaraParameterCollection> EnvironmentNiagaraParameter;
-	
-	// 마을 가짜라이트·집 발광 머티리얼 (낮 = 0, 밤 = 원래값)
-	UPROPERTY(EditAnywhere, Category = "Time Of Day|Fake Light")
-	TArray<FCPNightEmissiveTarget> NightEmissiveTargets;
-	
-	struct FFakeLightEntry
-	{
-		TWeakObjectPtr<UMaterialInstanceDynamic> MID;
-		FName ParameterName;
-		bool bIsVector = false;
-		FLinearColor OriginalValue = FLinearColor::Black;
-	};
-	
-	TArray<FFakeLightEntry> FakeLights;
 
-	// Custom Primitive Data로 발광값을 받는 컴포넌트 (예: FLight의 Powar = 5번)
-	struct FFakeLightCPDEntry
-	{
-		TWeakObjectPtr<UPrimitiveComponent> Component;
-		int32 DataIndex = INDEX_NONE;
-		TArray<float> OriginalValues;
-	};
+	// 컬렉션 안의 밤 정도 파라미터 이름
+	UPROPERTY(EditAnywhere, Category = "Time Of Day|Firefly")
+	FName NightFactorParameterName = TEXT("NightFactor");
 
-	TArray<FFakeLightCPDEntry> FakeLightCPDs;
-	
-	// 원본 머티리얼 → 공유 MID (같은 머티리얼 슬롯은 MID 하나를 같이 써서 배칭 유지)
-	UPROPERTY(Transient)
-	TMap<TObjectPtr<UMaterialInterface>, TObjectPtr<UMaterialInstanceDynamic>> SharedFakeLightMIDs;
+	// ---------- Visual Interpolation ----------
+	// 표시 시간 갱신 주기(초)
+	UPROPERTY(EditAnywhere, Category = "Time Of Day|Interpolation", meta = (ClampMin = "0.001"))
+	float VisualUpdateInterval = 0.01f;
 
-	float LastFakeLightNightFactor = -1.f;
+	// 표시 시간 보간 속도
+	UPROPERTY(EditAnywhere, Category = "Time Of Day|Interpolation", meta = (ClampMin = "0.0"))
+	float VisualInterpSpeed = 0.1f;
 
-	FDelegateHandle LevelAddedHandle;
+	// 이 값(분)보다 크게 시간이 바뀌면 보간 없이 바로 이동
+	UPROPERTY(EditAnywhere, Category = "Time Of Day|Interpolation", meta = (ClampMin = "0.0"))
+	double SnapThresholdMinutes = 1.0;
 
+	// ---------- Runtime ----------
 	// 밤하늘 강도 조절용
-	UPROPERTY()
-	TObjectPtr<UMaterialInstanceDynamic> Material;
-	
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> SkyMaterial;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UNiagaraParameterCollectionInstance> EnvironmentNiagaraInstance;
-	
+
 	UPROPERTY(Transient)
 	TObjectPtr<UCPTimeSubsystem> TimeSubsystem;
-	
+
 	// 화면에 표시된 현재 시간
 	double VisualGameMinutes = 0.0;
-	
+
 	// 실제 게임 시간(목표 시간)
 	double TargetGameMinutes = 0.0;
-	
+
 	FTimerHandle VisualUpdateTimerHandle;
 };
