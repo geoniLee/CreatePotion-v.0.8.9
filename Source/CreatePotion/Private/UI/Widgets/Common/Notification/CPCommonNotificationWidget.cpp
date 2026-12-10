@@ -18,6 +18,20 @@ void UCPCommonNotificationWidget::ShowNotification()
 	SetAutoClose(NotificationDuration);
 }
 
+void UCPCommonNotificationWidget::SetInputPrompt(ECPNotificationPrompt Prompt)
+{
+	if (InputPrompt_Codex)
+	{
+		InputPrompt_Codex->SetVisibility(Prompt == ECPNotificationPrompt::Codex
+			? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
+	if (InputPrompt_Map)
+	{
+		InputPrompt_Map->SetVisibility(Prompt == ECPNotificationPrompt::Map
+			? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
+}
+
 void UCPCommonNotificationWidget::RequestClose()
 {
 	AutoCloseRemaining = -1.f;
