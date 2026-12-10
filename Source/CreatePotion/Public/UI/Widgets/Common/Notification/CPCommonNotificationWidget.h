@@ -7,8 +7,19 @@
 #include "CPCommonNotificationWidget.generated.h"
 
 class UTextBlock;
+class UWidget;
+
+// 알림 하단에 표시할 입력 안내
+UENUM(BlueprintType)
+enum class ECPNotificationPrompt : uint8
+{
+	None,
+	Codex,
+	Map
+};
+
 /**
- * 
+ *
  */
 UCLASS()
 class CREATEPOTION_API UCPCommonNotificationWidget : public UCPBasePopupWidget
@@ -24,10 +35,20 @@ public:
 	void ShowNotification();
 	
 	void RequestClose() override;
-	
+
+	// 하단 입력 안내 선택 (호출하지 않으면 WBP 기본값 = Codex)
+	UFUNCTION(BlueprintCallable, Category = "Notification")
+	void SetInputPrompt(ECPNotificationPrompt Prompt);
+
 protected:
 	UPROPERTY(meta = (BindWidget))
 	UTextBlock* TextBlock_Notification;
+
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UWidget> InputPrompt_Codex;
+
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UWidget> InputPrompt_Map;
 	
 	UPROPERTY(EditDefaultsOnly, Category = "Notification")
 	float NotificationDuration = 2.f;

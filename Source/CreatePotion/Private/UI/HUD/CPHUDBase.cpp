@@ -180,6 +180,7 @@ void ACPHUDBase::HandleFastTravelAreaUnlocked(FName AreaId, const FText& Display
 		NSLOCTEXT("Notice", "FastTravelUnlocked", "{Area}|hpp(으로,로) 빠르게 이동할 수 있게 되었어요"),
 		Args);
 	NotificationWidget->SetNotificationText(Message);
+	NotificationWidget->SetInputPrompt(ECPNotificationPrompt::Map);
 	NotificationWidget->ShowNotification();
 }
 
