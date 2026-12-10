@@ -28,7 +28,10 @@ protected:
 	
 	// 도구 해금 알림의 구독 핸들
 	FDelegateHandle ToolUnlockedHandle;
-	
+
+	// 빠른 이동 지역 해금 알림의 구독 핸들
+	FDelegateHandle FastTravelUnlockedHandle;
+
 	// 캐싱된 UIManager
 	UPROPERTY()
 	TObjectPtr<UCPUIManagerSubsystem> CachedUIManager;
@@ -58,6 +61,9 @@ public:
 	
 	// 도구 해금
 	void HandleToolUnlocked(ECPHarvestTool Tool);
+
+	// 빠른 이동 지역 해금
+	void HandleFastTravelAreaUnlocked(FName AreaId, const FText& DisplayName);
 
 	// 발견으로 퀘스트가 새로 해금됐을 때 알림
 	UFUNCTION()
