@@ -37,8 +37,17 @@ public:
 	// 도착 후 기둥을 바라보는 방향
 	float GetArrivalYaw() const;
 
+	// 이 기둥의 레벨·위치를 지역 데이터에 기록한다 (이동/AreaId 변경 시 자동). 기록 후 DA_FastTravelAreas를 저장해야 한다
+	UFUNCTION(CallInEditor, Category = "FastTravel|Pillar")
+	void SyncToAreaData();
+
 protected:
 	virtual void BeginPlay() override;
+
+#if WITH_EDITOR
+	virtual void PostEditMove(bool bFinished) override;
+	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
+#endif
 
 private:
 	// 켜진 상태에 빛 표시를 맞춘다.

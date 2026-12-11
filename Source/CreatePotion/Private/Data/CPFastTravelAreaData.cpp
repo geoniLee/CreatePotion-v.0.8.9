@@ -35,3 +35,15 @@ const FCPFastTravelArea* UCPFastTravelAreaData::FindArea(FName AreaId) const
 		return Entry.AreaId == AreaId;
 	});
 }
+
+#if WITH_EDITOR
+UCPFastTravelAreaData* UCPFastTravelAreaData::GetMutable()
+{
+	return const_cast<UCPFastTravelAreaData*>(Get());
+}
+
+FCPFastTravelArea* UCPFastTravelAreaData::FindAreaMutable(FName AreaId)
+{
+	return const_cast<FCPFastTravelArea*>(FindArea(AreaId));
+}
+#endif

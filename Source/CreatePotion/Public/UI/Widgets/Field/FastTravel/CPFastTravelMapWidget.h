@@ -47,8 +47,14 @@ protected:
 	UFUNCTION()
 	void HandleTravelCancelled();
 
-	// 로딩 화면(있으면) 뒤에서 실제 이동
-	void TravelToArea(const FCPFastTravelArea& Area, const ACPFastTravelPillar& Pillar);
+	// WorldLocation 위치에 지역 마커 추가
+	void AddMarker(const FCPFastTravelArea& Area, const FVector& WorldLocation);
+
+	// 로딩 화면(있으면) 뒤에서 실제 이동. Pillar가 없으면(다른 레벨) 지역 레벨을 열어 이동
+	void TravelToArea(const FCPFastTravelArea& Area, const ACPFastTravelPillar* Pillar);
+
+	// 현재 레벨에 기둥이 없어 지역 데이터의 기록 위치로 마커를 그렸는지
+	bool IsShowingOtherLevel() const { return PillarsByArea.IsEmpty(); }
 
 	const FCPFastTravelArea* FindArea(FName AreaId) const;
 

@@ -7,6 +7,7 @@
 #include "Engine/CollisionProfile.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "Field/Component/CPFastTravelPillarComponent.h"
 #include "Field/FastTravel/CPFastTravelSubsystem.h"
 #include "GameFramework/RotatingMovementComponent.h"
@@ -184,3 +185,42 @@ FText ACPFastTravelPillar::GetAreaDisplayName() const
 	}
 	return FText::FromName(AreaId);
 }
+
+void ACPFastTravelPillar::SyncToAreaData()
+{
+#if WITH_EDITOR
+	UWorld* World = GetWorld();
+	if (!World || World->IsGameWorld() || AreaId.IsNone()) return;
+
+	UCPFastTravelAreaData* AreaData = UCPFastTravelAreaData::GetMutable();
+	FCPFastTravelArea* Area = AreaData ? AreaData->FindAreaMutable(AreaId) : nullptr;
+	if (!Area) return;
+
+	const TSoftObjectPtr<UWorld> PillarLevel(World);
+	const FVector Location = GetActorLocation();
+	if (Area->bHasPillarLocation && Area->Level == PillarLevel && Area->PillarLocation.Equals(Location, 1.f)) return;
+
+	AreaData->Modify();
+	Area->Level = PillarLevel;
+	Area->PillarLocation = Location;
+	Area->bHasPillarLocation = true;
+	AreaData->MarkPackageDirty();
+#endif
+}
+
+#if WITH_EDITOR
+void ACPFastTravelPillar::PostEditMove(bool bFinished)
+{
+	Super::PostEditMove(bFinished);
+	if (bFinished)
+	{
+		SyncToAreaData();
+	}
+}
+
+void ACPFastTravelPillar::PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent)
+{
+	Super::PostEditChangeProperty(PropertyChangedEvent);
+	SyncToAreaData();
+}
+#endif
