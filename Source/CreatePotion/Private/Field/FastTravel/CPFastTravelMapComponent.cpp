@@ -3,6 +3,9 @@
 #include "Field/FastTravel/CPFastTravelMapComponent.h"
 
 #include "EnhancedInputComponent.h"
+#include "EngineUtils.h"
+#include "Field/Actor/CPFastTravelPillar.h"
+#include "Field/FastTravel/CPFastTravelSubsystem.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameInstance/Subsystem/CPUIManagerSubsystem.h"
@@ -15,7 +18,8 @@ UCPFastTravelMapComponent::UCPFastTravelMapComponent()
 	PrimaryComponentTick.bCanEverTick = false;
 
 	AllowedLevelNames.Add(TEXT("NewFieldLevel"));
-	AllowedLevelNames.Add(TEXT("NewFieldLevel_LD"));
+	AllowedLevelNames.Add(TEXT("VillageLevel"));
+	AllowedLevelNames.Add(TEXT("MyLevel"));
 }
 
 void UCPFastTravelMapComponent::BeginPlay()
@@ -30,6 +34,30 @@ void UCPFastTravelMapComponent::BeginPlay()
 		0.1f,
 		true
 	);
+
+	// 컨트롤러 빙의·다른 BeginPlay가 끝난 다음 틱에 도착 처리
+	GetWorld()->GetTimerManager().SetTimerForNextTick(this, &UCPFastTravelMapComponent::HandlePendingArrival);
+}
+
+void UCPFastTravelMapComponent::HandlePendingArrival()
+{
+	APawn* OwnerPawn = Cast<APawn>(GetOwner());
+	if (!OwnerPawn || !OwnerPawn->IsPlayerControlled()) return;
+
+	UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+	UCPFastTravelSubsystem* FastTravel = GameInstance ? GameInstance->GetSubsystem<UCPFastTravelSubsystem>() : nullptr;
+	const FName AreaId = FastTravel ? FastTravel->ConsumePendingArrivalAreaId() : NAME_None;
+	if (AreaId.IsNone()) return;
+
+	for (TActorIterator<ACPFastTravelPillar> It(GetWorld()); It; ++It)
+	{
+		if (It->GetAreaId() == AreaId)
+		{
+			FastTravel->TravelTo(It->GetArrivalLocation(), It->GetArrivalYaw(), OwnerPawn);
+			return;
+		}
+	}
+	UE_LOG(LogTemp, Warning, TEXT("[FastTravel] 도착 레벨에 %s 지역 기둥이 없습니다."), *AreaId.ToString());
 }
 
 void UCPFastTravelMapComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)

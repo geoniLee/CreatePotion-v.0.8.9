@@ -75,18 +75,19 @@ void UCPFastTravelMapWidget::BuildMarkers()
 
 			if (!IsAreaAvailable(*Area)) continue;
 
-			UCPFastTravelMarkerWidget* Marker = CreateWidget<UCPFastTravelMarkerWidget>(this, MarkerWidgetClass);
-			if (!Marker) continue;
+			AddMarker(*Area, Pillar->GetActorLocation());
+		}
 
-			if (UCanvasPanelSlot* MarkerSlot = MarkerCanvas->AddChildToCanvas(Marker))
+		// 기둥이 없는 레벨(마을 등): 지역 데이터에 기록된 기둥 위치로 마커 표시
+		const UCPFastTravelAreaData* AreaData = UCPFastTravelAreaData::Get();
+		if (IsShowingOtherLevel() && AreaData)
+		{
+			for (const FCPFastTravelArea& Area : AreaData->Areas)
 			{
-				MarkerSlot->SetAutoSize(true);
-				MarkerSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-				MarkerSlot->SetPosition(WorldToMapUV(Pillar->GetActorLocation()) * MapSize);
+				if (!Area.bHasPillarLocation || Area.Level.IsNull() || !IsAreaAvailable(Area)) continue;
+
+				AddMarker(Area, Area.PillarLocation);
 			}
-			Marker->InitMarker(AreaId, Area->DisplayName);
-			Marker->OnMarkerClicked.BindUObject(this, &UCPFastTravelMapWidget::HandleMarkerClicked);
-			Markers.Add(Marker);
 		}
 	}
 	else if (!MarkerWidgetClass)
@@ -106,13 +107,30 @@ void UCPFastTravelMapWidget::BuildMarkers()
 	}
 }
 
+void UCPFastTravelMapWidget::AddMarker(const FCPFastTravelArea& Area, const FVector& WorldLocation)
+{
+	UCPFastTravelMarkerWidget* Marker = CreateWidget<UCPFastTravelMarkerWidget>(this, MarkerWidgetClass);
+	if (!Marker) return;
+
+	if (UCanvasPanelSlot* MarkerSlot = MarkerCanvas->AddChildToCanvas(Marker))
+	{
+		MarkerSlot->SetAutoSize(true);
+		MarkerSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+		MarkerSlot->SetPosition(WorldToMapUV(WorldLocation) * MapSize);
+	}
+	Marker->InitMarker(Area.AreaId, Area.DisplayName);
+	Marker->OnMarkerClicked.BindUObject(this, &UCPFastTravelMapWidget::HandleMarkerClicked);
+	Markers.Add(Marker);
+}
+
 void UCPFastTravelMapWidget::UpdatePlayerMarker()
 {
 	if (!PlayerMarker) return;
 
 	APawn* Pawn = GetOwningPlayerPawn();
 	UCanvasPanelSlot* PlayerSlot = Cast<UCanvasPanelSlot>(PlayerMarker->Slot);
-	if (!Pawn || !PlayerSlot)
+	// 다른 레벨에서는 맵 이미지(필드)와 좌표가 맞지 않으므로 숨김
+	if (!Pawn || !PlayerSlot || IsShowingOtherLevel())
 	{
 		PlayerMarker->SetVisibility(ESlateVisibility::Collapsed);
 		return;
@@ -129,7 +147,9 @@ void UCPFastTravelMapWidget::HandleMarkerClicked(FName AreaId)
 {
 	const FCPFastTravelArea* Area = FindArea(AreaId);
 	const ACPFastTravelPillar* Pillar = FindPillar(AreaId);
-	if (!Area || !Pillar || !IsAreaAvailable(*Area)) return;
+	if (!Area || !IsAreaAvailable(*Area)) return;
+	// 현재 레벨에 기둥이 없으면 다른 레벨로 이동 가능한 지역이어야 함
+	if (!Pillar && (!IsShowingOtherLevel() || Area->Level.IsNull())) return;
 
 	UGameInstance* GameInstance = GetGameInstance();
 	UCPUIManagerSubsystem* UIManager = GameInstance ? GameInstance->GetSubsystem<UCPUIManagerSubsystem>() : nullptr;
@@ -140,7 +160,7 @@ void UCPFastTravelMapWidget::HandleMarkerClicked(FName AreaId)
 	// 확인 위젯 미설정 시 바로 이동
 	if (!Confirm)
 	{
-		TravelToArea(*Area, *Pillar);
+		TravelToArea(*Area, Pillar);
 		return;
 	}
 
@@ -155,9 +175,9 @@ void UCPFastTravelMapWidget::HandleTravelConfirmed()
 	const FCPFastTravelArea* Area = FindArea(PendingAreaId);
 	const ACPFastTravelPillar* Pillar = FindPillar(PendingAreaId);
 	PendingAreaId = NAME_None;
-	if (Area && Pillar)
+	if (Area && (Pillar || IsShowingOtherLevel()))
 	{
-		TravelToArea(*Area, *Pillar);
+		TravelToArea(*Area, Pillar);
 	}
 }
 
@@ -166,13 +186,25 @@ void UCPFastTravelMapWidget::HandleTravelCancelled()
 	PendingAreaId = NAME_None;
 }
 
-void UCPFastTravelMapWidget::TravelToArea(const FCPFastTravelArea& Area, const ACPFastTravelPillar& Pillar)
+void UCPFastTravelMapWidget::TravelToArea(const FCPFastTravelArea& Area, const ACPFastTravelPillar* Pillar)
 {
 	UGameInstance* GameInstance = GetGameInstance();
 	if (!GameInstance) return;
 
-	const FVector Location = Pillar.GetArrivalLocation();
-	const float Yaw = Pillar.GetArrivalYaw();
+	// 다른 레벨의 지역: 레벨 로딩 화면으로 이동 (UMG 로딩 위젯은 레벨 전환을 넘기지 못함)
+	if (!Pillar)
+	{
+		UCPFastTravelSubsystem* FastTravel = GameInstance->GetSubsystem<UCPFastTravelSubsystem>();
+		RequestClose();
+		if (FastTravel)
+		{
+			FastTravel->TravelToAreaLevel(Area);
+		}
+		return;
+	}
+
+	const FVector Location = Pillar->GetArrivalLocation();
+	const float Yaw = Pillar->GetArrivalYaw();
 
 	// 로딩 화면이 있으면 맵을 닫고 로딩 화면 뒤에서 이동
 	UCPUIManagerSubsystem* UIManager = GameInstance->GetSubsystem<UCPUIManagerSubsystem>();

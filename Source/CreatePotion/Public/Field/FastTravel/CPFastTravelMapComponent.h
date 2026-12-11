@@ -34,6 +34,9 @@ private:
 
 	bool IsMapAllowedInCurrentLevel() const;
 
+	// 다른 레벨에서 빠른 이동해 왔으면 그 지역 기둥 앞으로 옮긴다
+	void HandlePendingArrival();
+
 protected:
 	UPROPERTY(EditAnywhere, Category = "Input")
 	TObjectPtr<UInputAction> ToggleMapAction;
