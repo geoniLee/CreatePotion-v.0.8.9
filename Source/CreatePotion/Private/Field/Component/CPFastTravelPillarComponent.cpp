@@ -4,8 +4,8 @@
 
 UCPFastTravelPillarComponent::UCPFastTravelPillarComponent()
 {
-	InteractionPrompt = FText::FromString(TEXT("F : 빠른 이동 활성화"));
-	TargetName = FName(TEXT("빠른 이동 기둥"));
+	InteractionPrompt = FText::FromString(TEXT("활성화하기"));
+	TargetName = FName(TEXT(""));
 }
 
 bool UCPFastTravelPillarComponent::CanInteract(AActor* Interactor) const
