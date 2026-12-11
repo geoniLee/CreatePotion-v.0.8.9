@@ -51,6 +51,8 @@ void UQuestManager::CompleteQuest(FName QuestID)
 	if (PinnedQuestID == QuestID)
 	{
 		PinnedQuestID = NAME_None;
+		// 고정 퀘스트가 끝나면 진행 중인 퀘스트를 자동으로 목표 표시
+		bHasEverPinned = false;
 	}
 
 	OnQuestUpdated.Broadcast(QuestID, EQuestState::Completed);
@@ -645,6 +647,8 @@ void UQuestManager::LoadSaveData(const FCPQuestSaveData& SaveData)
 	QuestOrder = SaveData.QuestResults;
 	NPCStoryStages = SaveData.NPCStoryStages;
 	PinnedQuestID = SaveData.PinnedQuestID;
+	// 고정된 퀘스트가 있을 때만 고정 모드
+	bHasEverPinned = !PinnedQuestID.IsNone();
 	DiscoveredIds = SaveData.DiscoveredIds;
 	HintHeardDiscoveryIds = SaveData.HintHeardDiscoveryIds;
 	PreSeenDiscoveryIds = SaveData.PreSeenDiscoveryIds;
@@ -656,6 +660,7 @@ void UQuestManager::ResetData()
 	QuestOrder.Reset();
 	NPCStoryStages.Reset();
 	PinnedQuestID = NAME_None;
+	bHasEverPinned = false;
 	DiscoveredIds.Reset();
 	HintHeardDiscoveryIds.Reset();
 	PreSeenDiscoveryIds.Reset();

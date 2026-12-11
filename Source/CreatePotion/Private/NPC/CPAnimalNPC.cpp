@@ -32,6 +32,9 @@ void ACPAnimalNPC::HandleThrownPotionImpact(const TArray<FGameplayTag>& PotionEf
 	UQuestManager* QuestManager = GI->GetSubsystem<UQuestManager>();
 	if (!QuestManager) return;
 
+	// 수락한 상태(진행 중)일 때만 결과 처리. 완료 후·수락 전에는 무시
+	if (QuestManager->GetQuestState(AssociatedQuestID) != EQuestState::Accepted) return;
+
 	QuestManager->CreateResult(AssociatedQuestID, PotionEffectTags);
 	ShowResultWidget(AssociatedQuestID);
 }
