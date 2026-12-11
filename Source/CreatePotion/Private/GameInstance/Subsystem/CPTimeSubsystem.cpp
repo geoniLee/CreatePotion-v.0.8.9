@@ -1,7 +1,4 @@
 #include "GameInstance/Subsystem/CPTimeSubsystem.h"
-#include "Engine/GameInstance.h"
-#include "Engine/World.h"
-#include "HAL/IConsoleManager.h"
 
 int32 UCPTimeSubsystem::GetCurrentDay() const
 {
@@ -146,43 +143,3 @@ void UCPTimeSubsystem::BroadcastCurrentState()
 	OnDayChanged.Broadcast(GetCurrentDay());
 	OnTimePhaseChanged.Broadcast(GetCurrentPhase());
 }
-
-#if !UE_BUILD_SHIPPING
-// 테스트용 콘솔 명령: 게임 시간을 앞으로 건너뛴다
-// CP.SkipTime 30m / 1h / 3h / 1.5h / 1d / 90 (단위 없으면 분)
-static FAutoConsoleCommandWithWorldAndArgs GCPSkipTimeCommand(
-	TEXT("CP.SkipTime"),
-	TEXT("게임 시간을 앞으로 건너뜁니다. 사용법: CP.SkipTime <시간> (예: 30m, 1h, 3h, 1.5h, 1d, 단위 없으면 분)"),
-	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
-	{
-		UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
-		UCPTimeSubsystem* TimeSubsystem = GI ? GI->GetSubsystem<UCPTimeSubsystem>() : nullptr;
-		if (!TimeSubsystem)
-		{
-			UE_LOG(LogTemp, Warning, TEXT("CP.SkipTime: 게임 실행 중(PIE)에만 쓸 수 있습니다."));
-			return;
-		}
-
-		// 마지막 글자로 단위를 정한다 (m 분, h 시간, d 일, 없으면 분)
-		FString Value = Args.Num() == 1 ? Args[0].TrimStartAndEnd().ToLower() : FString();
-		double MinutesPerUnit = 1.0;
-		if (Value.EndsWith(TEXT("m")))      { MinutesPerUnit = 1.0;    Value.LeftChopInline(1); }
-		else if (Value.EndsWith(TEXT("h"))) { MinutesPerUnit = 60.0;   Value.LeftChopInline(1); }
-		else if (Value.EndsWith(TEXT("d"))) { MinutesPerUnit = 1440.0; Value.LeftChopInline(1); }
-
-		const int64 Minutes = Value.IsNumeric() ? FMath::RoundToInt64(FCString::Atod(*Value) * MinutesPerUnit) : 0;
-		if (Minutes <= 0)
-		{
-			UE_LOG(LogTemp, Warning, TEXT("사용법: CP.SkipTime <시간> (예: 30m, 1h, 3h, 1.5h, 1d, 단위 없으면 분)"));
-			return;
-		}
-
-		TimeSubsystem->AdvanceTime(Minutes);
-
-		const int64 Total = TimeSubsystem->GetTotalWorldMinutes();
-		const int32 ClockMinutes = static_cast<int32>(Total % 1440);
-		UE_LOG(LogTemp, Log, TEXT("CP.SkipTime: %lld분 건너뜀 → %d일차 %02d:%02d (%s)"),
-			Minutes, TimeSubsystem->GetCurrentDay(), ClockMinutes / 60, ClockMinutes % 60,
-			*StaticEnum<ECPTimePhase>()->GetNameStringByValue(static_cast<int64>(TimeSubsystem->GetCurrentPhase())));
-	}));
-#endif
