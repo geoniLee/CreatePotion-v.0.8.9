@@ -172,6 +172,12 @@ FCPCauldronSaveData UCPCauldronComponent::GetSaveData() const
 	SaveData.IngredientTags = IngredientTags;
 	SaveData.CombinedTags = CombinedTags;
 	
+	const AActor* Owner = GetOwner();
+	const UCPLabContainerComponent* SlotContainer = Owner ? Owner->FindComponentByClass<UCPLabContainerComponent>() : nullptr;
+	if (SlotContainer){
+		SaveData.SlotCount = SlotContainer->MaxSlots;
+	}
+	
 	return SaveData;
 }
 
@@ -180,6 +186,14 @@ void UCPCauldronComponent::LoadSaveData(const FCPCauldronSaveData& InSaveData)
 	IngredientInstances = InSaveData.IngredientInstances;
 	IngredientTags = InSaveData.IngredientTags;
 	CombinedTags = InSaveData.CombinedTags;
+	
+	if (InSaveData.SlotCount != INDEX_NONE){
+		AActor* Owner = GetOwner();
+		UCPLabContainerComponent* SlotContainer = Owner ? Owner->FindComponentByClass<UCPLabContainerComponent>() : nullptr;
+		if (SlotContainer){
+			SlotContainer->SetMaxSlots(InSaveData.SlotCount);
+		}
+	}
 	
 	InteractionPrompt = IngredientInstances.IsEmpty() ? FText::FromString(TEXT("재료를 넣어주세요")) : FText::FromString(TEXT("포션 만들기"));
 	RefreshUI();

@@ -30,14 +30,11 @@ public:
 	void SetItemData();
 	
 private:
-	void GenerateSlots();
+	void GenerateSlots(int32 TotalSlotCount);
 
 public:
 	UPROPERTY(EditAnywhere, Category = "Codex | Grid")
 	int32 GridColumn;
-	
-	UPROPERTY(EditAnywhere, Category = "Codex | Grid")
-	int32 GridRow;
 	
 	UPROPERTY(EditAnywhere, Category = "Codex | Grid")
 	TSubclassOf<class UCPCodexItemSlotWidget> CodexItemSlotWidgetClass;	
