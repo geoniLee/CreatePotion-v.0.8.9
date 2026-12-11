@@ -22,6 +22,9 @@ struct CREATEPOTION_API FCPCauldronSaveData
 	
 	UPROPERTY()
 	TArray<FGameplayTag> CombinedTags;
+	
+	UPROPERTY()
+	int32 SlotCount = INDEX_NONE;
 };
 
 UCLASS()
@@ -38,6 +41,9 @@ public:
 	FCPCauldronSaveData GetSaveData();
 	void LoadSaveData(const FCPCauldronSaveData& InSaveData);
 	void ResetData();
+	
+	UFUNCTION(BlueprintCallable, Category = "Cauldron")
+	void IncreaseSlot();
 	
 private:
 	UPROPERTY()

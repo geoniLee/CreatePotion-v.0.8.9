@@ -49,3 +49,12 @@ void UCPCauldronSubsystem::ResetData()
 	ActiveCauldronComponent.Reset();
 	bHasCauldronData = false;
 }
+
+void UCPCauldronSubsystem::IncreaseSlot()
+{
+	if (CauldronData.SlotCount == INDEX_NONE){
+		CauldronData.SlotCount = 3;
+		return;
+	}
+	CauldronData.SlotCount++;
+}
