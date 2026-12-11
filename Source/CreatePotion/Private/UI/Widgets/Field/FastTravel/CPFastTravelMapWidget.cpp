@@ -6,6 +6,7 @@
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "EngineUtils.h"
+#include "Character/CPPlayerController.h"
 #include "Field/Actor/CPFastTravelPillar.h"
 #include "Field/FastTravel/CPFastTravelSubsystem.h"
 #include "GameInstance/Subsystem/CPUIManagerSubsystem.h"
@@ -29,6 +30,9 @@ void UCPFastTravelMapWidget::NativeConstruct()
 	Super::NativeConstruct();
 	BuildMarkers();
 	UpdatePlayerMarker();
+	if (ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer())){
+		PC->BlockPlayerActions();
+	}
 }
 
 void UCPFastTravelMapWidget::NativeDestruct()
@@ -38,6 +42,11 @@ void UCPFastTravelMapWidget::NativeDestruct()
 		if (Marker) Marker->OnMarkerClicked.Unbind();
 	}
 	Markers.Reset();
+	
+	if (ACPPlayerController* PC = Cast<ACPPlayerController>(GetOwningPlayer())){
+		PC->UnblockPlayerActions();
+	}
+	
 	Super::NativeDestruct();
 }
 
