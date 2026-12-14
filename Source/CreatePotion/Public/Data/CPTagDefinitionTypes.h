@@ -35,13 +35,13 @@ public:
 	TArray<FCPTagCombinationEntry> Combinations;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
-	FLinearColor LiquidColor01;
+	FLinearColor LiquidColor01 = FLinearColor::White;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
-	FLinearColor LiquidColor02;
+	FLinearColor LiquidColor02 = FLinearColor::White;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Visual")
-	FLinearColor SurfaceColor01;
+	FLinearColor SurfaceColor01 = FLinearColor::White;
 };
 
 class CREATEPOTION_API FCPTagDefinitionLookup

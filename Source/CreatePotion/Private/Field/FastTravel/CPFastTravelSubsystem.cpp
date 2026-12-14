@@ -3,8 +3,10 @@
 #include "Field/FastTravel/CPFastTravelSubsystem.h"
 
 #include "Components/CapsuleComponent.h"
+#include "Data/CPFastTravelAreaData.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameInstance/Subsystem/CPLevelTravelSubsystem.h"
 
 bool UCPFastTravelSubsystem::TravelTo(const FVector& Location, float Yaw, APawn* Pawn)
 {
@@ -43,6 +45,28 @@ bool UCPFastTravelSubsystem::TravelTo(const FVector& Location, float Yaw, APawn*
 	return true;
 }
 
+bool UCPFastTravelSubsystem::TravelToAreaLevel(const FCPFastTravelArea& Area)
+{
+	UCPLevelTravelSubsystem* LevelTravel = GetGameInstance()->GetSubsystem<UCPLevelTravelSubsystem>();
+	if (!LevelTravel || Area.Level.IsNull())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[FastTravel] %s 지역의 레벨이 기록되지 않았습니다."), *Area.AreaId.ToString());
+		return false;
+	}
+
+	// 레벨의 Default 시작 지점에 스폰된 뒤 CPFastTravelMapComponent가 기둥 앞으로 옮긴다
+	PendingArrivalAreaId = Area.AreaId;
+	LevelTravel->TravelToLevel(Area.Level, NAME_None);
+	return true;
+}
+
+FName UCPFastTravelSubsystem::ConsumePendingArrivalAreaId()
+{
+	const FName AreaId = PendingArrivalAreaId;
+	PendingArrivalAreaId = NAME_None;
+	return AreaId;
+}
+
 bool UCPFastTravelSubsystem::UnlockArea(FName AreaId, const FText& DisplayName)
 {
 	if (AreaId.IsNone() || UnlockedAreaIds.Contains(AreaId)) return false;
@@ -72,6 +96,7 @@ void UCPFastTravelSubsystem::LoadSaveData(const FCPFastTravelSaveData& SaveData)
 void UCPFastTravelSubsystem::ResetData()
 {
 	UnlockedAreaIds.Reset();
+	PendingArrivalAreaId = NAME_None;
 }
 
 FVector UCPFastTravelSubsystem::FindGroundLocation(const FVector& Location, const APawn* Pawn) const

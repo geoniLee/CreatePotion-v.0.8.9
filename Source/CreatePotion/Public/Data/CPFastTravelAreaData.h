@@ -6,6 +6,8 @@
 #include "Engine/DataAsset.h"
 #include "CPFastTravelAreaData.generated.h"
 
+class UWorld;
+
 /**
  * 빠른 이동 지역 하나
  */
@@ -25,6 +27,18 @@ struct FCPFastTravelArea
 	// 켜면 기둥을 쓰지 않아도 처음부터 이동 가능 (시작 지역용. 맵 표시·도착 위치는 여전히 그 지역 기둥 기준)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FastTravel")
 	bool bUnlockedByDefault = false;
+
+	// 이 지역 기둥이 배치된 레벨. 다른 레벨에서 이동할 때 연다 (에디터에서 기둥이 자동 기록)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FastTravel")
+	TSoftObjectPtr<UWorld> Level;
+
+	// 다른 레벨에서 맵을 열 때 마커 위치 (에디터에서 기둥이 자동 기록)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FastTravel")
+	FVector PillarLocation = FVector::ZeroVector;
+
+	// PillarLocation이 기록되었는지 여부
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "FastTravel")
+	bool bHasPillarLocation = false;
 };
 
 /**
@@ -45,6 +59,13 @@ public:
 	static TArray<FString> GetAreaIdOptions();
 
 	const FCPFastTravelArea* FindArea(FName AreaId) const;
+
+#if WITH_EDITOR
+	// 에디터에서 기둥이 위치를 기록할 때 쓰는 수정 가능한 데이터
+	static UCPFastTravelAreaData* GetMutable();
+
+	FCPFastTravelArea* FindAreaMutable(FName AreaId);
+#endif
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FastTravel", meta = (TitleProperty = "AreaId"))
 	TArray<FCPFastTravelArea> Areas;

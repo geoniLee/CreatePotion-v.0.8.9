@@ -5,9 +5,7 @@
 #include "UI/Widgets/Common/Codex/CPCodexItemSlotWidget.h"
 #include "Components/UniformGridPanel.h"
 
-UCPCodexItemGridWidget::UCPCodexItemGridWidget()
-	: GridColumn(3)
-	, GridRow(3)
+UCPCodexItemGridWidget::UCPCodexItemGridWidget() : GridColumn(3)
 {
 }
 
@@ -20,7 +18,6 @@ void UCPCodexItemGridWidget::NativeConstruct()
 	
 	Super::NativeConstruct();
 	
-	GenerateSlots();
 	SetItemData();
 }
 
@@ -39,35 +36,26 @@ void UCPCodexItemGridWidget::UnbindEvents()
 void UCPCodexItemGridWidget::SetItemData()
 {
 	TArray<UCPForageableItemData*> ItemDatas = CodexSubsystem->GetRegisteredForageableItems();
+	if (SlotWidgets.Num() != ItemDatas.Num()){
+		GenerateSlots(ItemDatas.Num());
+	}
 	
-	for (int32 i = 0; i < SlotWidgets.Num(); ++i)
-	{
-		if (ItemDatas.IsValidIndex(i))
-		{
-			UE_LOG(LogTemp, Warning, TEXT("Slot [%d]에 할당된 아이템 이름: %s"), i, *ItemDatas[i]->GetName());
+	for (int32 i = 0; i < SlotWidgets.Num(); ++i){
+		if (ItemDatas.IsValidIndex(i)){
 			SlotWidgets[i]->SetItemData(ItemDatas[i]);
 		}
-		else
-		{
-			continue;
-		}
+		else continue;
 	}
 }
 
-void UCPCodexItemGridWidget::GenerateSlots()
+void UCPCodexItemGridWidget::GenerateSlots(int32 TotalSlotCount)
 {
-	if (!IsValid(Grid_ItemCodex) || !IsValid(CodexItemSlotWidgetClass))
-	{
-		return;
-	}
+	if (!IsValid(Grid_ItemCodex) || !IsValid(CodexItemSlotWidgetClass)) return;
 	
 	Grid_ItemCodex->ClearChildren();
 	SlotWidgets.Empty();
 	
-	const int32 TotalSlotCount = GridRow * GridColumn;
-	
-	for (int32 i = 0; i < TotalSlotCount; i++)
-	{
+	for (int32 i = 0; i < TotalSlotCount; i++){
 		UCPCodexItemSlotWidget* NewSlot = CreateWidget<UCPCodexItemSlotWidget>(this, CodexItemSlotWidgetClass);
 		if (!IsValid(NewSlot)) continue;
 		

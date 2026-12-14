@@ -6,6 +6,8 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "CPFastTravelSubsystem.generated.h"
 
+struct FCPFastTravelArea;
+
 // 지역이 새로 해금되었음을 알림 (로드·초기화는 제외)
 DECLARE_MULTICAST_DELEGATE_TwoParams(FCPFastTravelAreaUnlocked, FName /*AreaId*/, const FText& /*DisplayName*/);
 
@@ -34,6 +36,12 @@ public:
 	// Location(X/Y 기준)의 지면으로 플레이어 폰 이동. 성공 시 true
 	UFUNCTION(BlueprintCallable, Category = "FastTravel")
 	bool TravelTo(const FVector& Location, float Yaw, APawn* Pawn);
+
+	// 다른 레벨에 있는 지역으로 이동: 그 레벨을 연 뒤 도착한 플레이어를 지역 기둥 앞으로 옮긴다
+	bool TravelToAreaLevel(const FCPFastTravelArea& Area);
+
+	// 레벨 이동 후 도착할 지역 ID를 반환하고 비운다 (없으면 None)
+	FName ConsumePendingArrivalAreaId();
 
 	// 지역을 해금한다. 새로 열렸을 때만 true를 반환하고 알림
 	bool UnlockArea(FName AreaId, const FText& DisplayName);
@@ -68,4 +76,7 @@ private:
 	// 해금된 지역 ID
 	UPROPERTY()
 	TSet<FName> UnlockedAreaIds;
+
+	// 레벨 이동 후 도착할 지역 ID
+	FName PendingArrivalAreaId = NAME_None;
 };
