@@ -14,6 +14,7 @@
 #include "UI/Widgets/Common/Quest/CPQuestMarkerWidget.h"
 #include "UI/Widgets/Lab/CPLabResultWidget.h"
 #include "Quest/Components/CPQuestLocationComponent.h"
+#include "Quest/Components/CPQuestPresenceComponent.h"
 
 
 ACPQuestNPC::ACPQuestNPC() : CurrentQuestId(NAME_None)
@@ -56,9 +57,11 @@ void ACPQuestNPC::StartDialogue(AActor* Interactor)
 		LocationComp->SetRefreshLocked(true);
 	}
 
-	// 표시할 Text 선택
+	// 표시할 Text 선택 (완료 후 작별이 남아 있으면 작별 대사만)
+	UCPQuestPresenceComponent* Presence = FindComponentByClass<UCPQuestPresenceComponent>();
+	const bool bFarewell = Presence && Presence->HasPendingFarewell();
 
-	TArray<FCPDialogueLine> DialogueLines = FindDialogueLines(Interactor);
+	TArray<FCPDialogueLine> DialogueLines = bFarewell ? Presence->GetFarewellLines() : FindDialogueLines(Interactor);
 	if (DialogueLines.IsEmpty())
 	{
 		if (LocationComp)
@@ -110,6 +113,7 @@ void ACPQuestNPC::StartDialogue(AActor* Interactor)
 
 	ActiveDialogueWidget->OnClosed.RemoveAll(this);
 	ActiveDialogueWidget->OnClosed.AddUObject(this, &ACPQuestNPC::OnDialogueClosed);
+	bFarewellDialogue = bFarewell;
 
 	RegisterCodex();
 
@@ -185,6 +189,24 @@ void ACPQuestNPC::HandleThrownPotionImpact(const TArray<FGameplayTag>& PotionEff
 	const FCPQuestResult Result = QuestManager->CreateResult(QuestID, PotionEffectTags);
 	CurrentQuestId = Result.QuestId;
 
+	// 완료 연출 중이면(숨겨진 상태) 연출이 끝나고 다시 등장할 때 결과 대사 표시
+	UCPQuestPresenceComponent* Presence = FindComponentByClass<UCPQuestPresenceComponent>();
+	if (Presence && Presence->IsWaitingForReveal())
+	{
+		Presence->OnRevealed.RemoveAll(this);
+		Presence->OnRevealed.AddUObject(this, &ACPQuestNPC::HandleRevealedForResult);
+		return;
+	}
+
+	ShowResultDialogue();
+}
+
+void ACPQuestNPC::HandleRevealedForResult()
+{
+	if (UCPQuestPresenceComponent* Presence = FindComponentByClass<UCPQuestPresenceComponent>())
+	{
+		Presence->OnRevealed.RemoveAll(this);
+	}
 	ShowResultDialogue();
 }
 
@@ -320,6 +342,16 @@ void ACPQuestNPC::OnDialogueClosed()
 
 	ActiveDialogueWidget = nullptr;
 	CurrentQuestId = NAME_None;
+
+	// 작별 대화였으면 페이드와 함께 퇴장
+	if (bFarewellDialogue)
+	{
+		bFarewellDialogue = false;
+		if (UCPQuestPresenceComponent* Presence = FindComponentByClass<UCPQuestPresenceComponent>())
+		{
+			Presence->PlayFarewellExit();
+		}
+	}
 
 	const FName ResultQuestId = PendingResultQuestId;
 	PendingResultQuestId = NAME_None;
