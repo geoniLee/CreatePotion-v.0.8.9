@@ -7,6 +7,7 @@
 #include "CPDTSettings.generated.h"
 
 class UDataTable;
+class UCPFastTravelAreaData;
 /**
  * 
  */
@@ -27,4 +28,8 @@ public:
 	
 	UPROPERTY(EditAnywhere, Config, BlueprintReadWrite, Category = "Quest")
 	TSoftObjectPtr<UDataTable> RandomQuestAnswerTable;
+
+	// 빠른 이동 지역 목록 (맵 위젯, 기둥, 맵 마커가 함께 사용)
+	UPROPERTY(EditAnywhere, Config, BlueprintReadWrite, Category = "FastTravel")
+	TSoftObjectPtr<UCPFastTravelAreaData> FastTravelAreaData;
 };

@@ -51,6 +51,9 @@ protected:
 
 	void HandleLocationFadeFinished();
 
+	// 완료 연출이 끝나고 다시 등장했을 때 미뤄 둔 물약 결과 대사 표시
+	void HandleRevealedForResult();
+
 
 private:
 	TArray<FCPDialogueLine> FindDialogueLines(AActor* Interactor);
@@ -95,6 +98,9 @@ protected:
 	float StopRadius = 80.f;
 
 	bool bIsFocused = false;
+
+	// 지금 대화가 작별 대사인지 (닫히면 퇴장)
+	bool bFarewellDialogue = false;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Quest|Marker")
 	TObjectPtr<UWidgetComponent> QuestMarkerWidget;

@@ -18,6 +18,7 @@ class CREATEPOTION_API UCPGameUserSettings : public UGameUserSettings
 
 public:
 	virtual void ApplyNonResolutionSettings() override;
+	virtual float GetEffectiveFrameRateLimit() override;
 	virtual void LoadSettings(bool bForceReload = false) override;
 	virtual void SetToDefaults() override;
 	virtual void ValidateSettings() override;

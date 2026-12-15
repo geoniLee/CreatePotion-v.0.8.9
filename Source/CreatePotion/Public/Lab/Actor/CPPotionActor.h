@@ -28,6 +28,8 @@ public:
 	ACPPotionActor();
 
 	virtual void Tick(float DeltaTime) override;
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void InitializeFromItemData(UCPForageableItemData* ItemData, const TArray<FGameplayTag>& EffectTags = TArray<FGameplayTag>()) override;
 	
 	// Spawn Impulse 적용
@@ -54,6 +56,11 @@ protected:
 	
 private:
 	void EnableSpawnCollision();
+
+	// 날아가던 포션이 물에 들어가면 수면 위치를 구해 그 자리에서 터뜨린다.
+	UFUNCTION()
+	void HandleMeshBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+		UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
 
 private:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Potion|Spawn", meta = (AllowPrivateAccess = "true", Units = "s"))

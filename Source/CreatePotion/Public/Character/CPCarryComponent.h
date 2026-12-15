@@ -8,9 +8,10 @@
 
 class AActor;
 class ACPThrowablePropBase;
+class UCPItemContainerComponent;
+struct FCPItemInstance;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FCPOnCarryHeldPropChanged, ACPThrowablePropBase*, HeldProp);
-DECLARE_MULTICAST_DELEGATE_OneParam(FOnPropAttachedSignature, ACPThrowablePropBase*);
 
 /**
  * 플레이어가 들고 있는 공용 기능(부착, 투척, 해제)
@@ -36,7 +37,7 @@ public:
 
     // Prop을 이 컴포넌트 위치에 부착하고 Held 참조로 등록
     UFUNCTION(BlueprintCallable, Category = "Carry")
-    bool AttachProp(ACPThrowablePropBase* Prop);
+    bool AttachProp(ACPThrowablePropBase* Prop, int32 InventoryGridIndex = -1);
     
     // 기존 Held Prop을 Drop한 뒤 새로운 Prop을 부착
     UFUNCTION(BlueprintCallable, Category = "Carry")
@@ -70,13 +71,13 @@ public:
     void SetThrowSpeedMultiplier(float NewMultiplier);
 
     bool ConsumeHeldPropToInventory(class UCPInventoryComponent* TargetInventory);
+    bool FindHeldItemSource(UCPItemContainerComponent*& OutContainer, int32& OutGridIndex) const;
+    bool UpdateSlotPlace(int32 DestinationGridIndex, const FCPItemInstance& PlacedInstance);
 
 public:
     // 현재 들고 있는 Prop이 변경되었음을 알림
     UPROPERTY(BlueprintAssignable, Category = "Carry")
     FCPOnCarryHeldPropChanged OnHeldPropChanged;
-
-    FOnPropAttachedSignature OnPropAttached;
 
 private:
     FVector MakeReplacementDropLocation(const ACPThrowablePropBase* PreviousHeldProp, const ACPThrowablePropBase* NewProp) const;
@@ -110,5 +111,6 @@ private:
     UPROPERTY(VisibleInstanceOnly, Category = "Carry")
     TObjectPtr<ACPThrowablePropBase> HeldProp;
 
+    int32 CurrentlyHeldPotionOriginIndex = INDEX_NONE;
     float ThrowSpeedMultiplier = 1.0f;
 };

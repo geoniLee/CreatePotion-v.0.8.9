@@ -90,7 +90,7 @@ void UCPPotionEffectTimerWidget::HandleAbilityActivated(UGameplayAbility* Abilit
 	const FGameplayTag PotionTag = FindPotionEffectTag(Ability);
 	FText DisplayName = PotionTag.IsValid()
 		? FText::FromString(PotionTag.GetTagName().ToString().RightChop(FString(TEXT("Potion.Effect.")).Len()))
-		: Ability->GetClass()->GetDisplayNameText();
+		: FText::FromString(Ability->GetClass()->GetName());
 	FLinearColor Color = FLinearColor::White;
 
 	const UCPDTSettings* DTSettings = GetDefault<UCPDTSettings>();

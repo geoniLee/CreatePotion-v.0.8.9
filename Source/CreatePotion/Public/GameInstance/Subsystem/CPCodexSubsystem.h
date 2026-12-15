@@ -115,6 +115,13 @@ public:
 	
 	UFUNCTION(BlueprintCallable, Category = "Codex|NPC")
 	bool RegisterNPCEntry(UCPNPCDataAsset* NPCData);
+
+	// 퀘스트 완료 → 해당 NPC의 새 도장을 애니메이션 대상으로 표시하고 도감을 그 NPC 페이지로 연다
+	UFUNCTION(BlueprintCallable, Category = "Codex|NPC")
+	void RequestQuestStampReveal(FName QuestID);
+
+	// NPC 페이지에서 호출: 이 NPC에 재생 대기 중인 도장이 있으면 true (호출 시 해제)
+	bool ConsumePendingStamp(const UCPNPCDataAsset* NPCData);
 	
 public:
 	UPROPERTY(BlueprintAssignable, Category = "Codex|Forageable")
@@ -162,6 +169,10 @@ protected:
 
 	UPROPERTY()
 	TSet<FString> KnownPotionKeys;
+
+	// 도장 애니메이션 대기 중인 NPC (저장하지 않음)
+	UPROPERTY()
+	TObjectPtr<UCPNPCDataAsset> PendingStampNPC;
 
 private:
 	inline static constexpr int32 RequiredCount[] = {1, 5, 10, 20};
