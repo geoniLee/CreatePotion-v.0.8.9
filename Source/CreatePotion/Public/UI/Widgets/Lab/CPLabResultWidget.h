@@ -40,9 +40,6 @@ public:
 	//UI 내용 채우는 함수
 	bool InitializeResult(FName QuestId);
 
-	// 닫힐 때 성공한 퀘스트가 있으면 NPC 도감을 열어 도장을 보여준다
-	virtual void RequestClose() override;
-
 protected:
 	// WBP가 제거될 때 버튼 이벤트 연결을 해제해 중복 호출과 남은 참조를 방지한다.
 	virtual void UnbindEvents() override;
@@ -67,9 +64,6 @@ protected:
 	float AutoCloseDelay = 1.f;
 	
 private:
-	// 성공(Perfect)한 퀘스트 ID. 닫힐 때 도감 도장 연출에 사용
-	FName RevealQuestId;
-
 	// 지정한 VerticalBox에 공용 Label/Value Row WBP를 생성해 데이터와 함께 추가한다.
 	void AddLabelValueRow(UVerticalBox* Container, const FText& LabelText, const FText& ValueText) const;
 };
