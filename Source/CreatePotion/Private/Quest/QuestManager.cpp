@@ -59,6 +59,27 @@ void UQuestManager::CompleteQuest(FName QuestID)
 	OnRewardGranted.Broadcast(GetRewardGold(QuestID));
 }
 
+void UQuestManager::BeginCompletionCinematic()
+{
+	++ActiveCompletionCinematics;
+}
+
+void UQuestManager::EndCompletionCinematic()
+{
+	if (ActiveCompletionCinematics <= 0) return;
+
+	--ActiveCompletionCinematics;
+	if (ActiveCompletionCinematics == 0)
+	{
+		OnCompletionCinematicsFinished.Broadcast();
+	}
+}
+
+bool UQuestManager::IsCompletionCinematicPlaying() const
+{
+	return ActiveCompletionCinematics > 0;
+}
+
 bool UQuestManager::IsRandomQuest(FName QuestID) const
 {
 	bool bIsRandom = false;
