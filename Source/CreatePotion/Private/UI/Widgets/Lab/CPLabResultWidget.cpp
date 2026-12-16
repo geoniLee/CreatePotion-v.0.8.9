@@ -60,27 +60,19 @@ bool UCPLabResultWidget::InitializeResult(FName QuestId)
 	{
 		UGameplayStatics::PlaySound2D(this, CompletionSound);
 	}
-	RevealQuestId = (Result.DeliveryGrade == EDeliveryGrade::Perfect) ? QuestId : NAME_None;
 	QuestManager->ClearResult();
+
+	// 결과 UI와 동시에 NPC 도감을 열어 도장 연출
+	if (Result.DeliveryGrade == EDeliveryGrade::Perfect){
+		if (UCPCodexSubsystem* CodexSubsystem = GameInstance->GetSubsystem<UCPCodexSubsystem>()){
+			CodexSubsystem->RequestQuestStampReveal(QuestId);
+		}
+	}
 	
 	World->GetTimerManager().ClearTimer(AutoCloseTimerHandle);
 	World->GetTimerManager().SetTimer(
 		AutoCloseTimerHandle, this, &UCPLabResultWidget::RequestClose,	AutoCloseDelay,false);
 	return true;
-}
-
-void UCPLabResultWidget::RequestClose()
-{
-	const FName QuestId = RevealQuestId;
-	RevealQuestId = NAME_None;
-	UGameInstance* GameInstance = GetGameInstance();
-
-	Super::RequestClose();
-
-	if (QuestId.IsNone()) return;
-	if (UCPCodexSubsystem* CodexSubsystem = GameInstance ? GameInstance->GetSubsystem<UCPCodexSubsystem>() : nullptr){
-		CodexSubsystem->RequestQuestStampReveal(QuestId);
-	}
 }
 
 void UCPLabResultWidget::UnbindEvents()
