@@ -400,38 +400,3 @@ void ACPPlayerController::HandleHeldPropChanged(ACPThrowablePropBase* HeldProp)
 		ThrowKeyGuideWidget->HideWidget();	
 	}
 }
-
-#pragma region DebugPotionHotkeys
-void ACPPlayerController::TestPotion(FName Effect)
-{
-#if !UE_BUILD_SHIPPING
-	const FGameplayTag Tag = FGameplayTag::RequestGameplayTag(FName(FString(TEXT("Potion.Effect.")) + Effect.ToString()), false);
-	if (Tag.IsValid()) SpawnDebugPotion({Tag});
-#endif
-}
-
-void ACPPlayerController::SpawnDebugPotion(const TArray<FGameplayTag>& EffectTags)
-{
-	UWorld* World = GetWorld();
-	APawn* ControlledPawn = GetPawn();
-
-	if (!World || !ControlledPawn || !DebugPotionData) return;
-
-	UCPCarryComponent* CarryComponent = ControlledPawn->FindComponentByClass<UCPCarryComponent>();
-	if (!CarryComponent || CarryComponent->HasHeldProp()) return;
-
-	UClass* PotionActorClass = DebugPotionData->AlchemyPropClass.LoadSynchronous();
-	if (!PotionActorClass) return;
-
-	FActorSpawnParameters SpawnParameters;
-	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-	ACPPotionActor* Potion = World->SpawnActor<ACPPotionActor>(PotionActorClass, CarryComponent->GetComponentTransform(), SpawnParameters);
-	if (!Potion) return;
-	
-	Potion->InitializeFromItemData(DebugPotionData, EffectTags);
-	if (!CarryComponent->AttachProp(Potion)){
-		Potion->Destroy();
-	}
-}
-#pragma endregion

@@ -179,21 +179,4 @@ private:
 	TSharedPtr<FCPInteractionInputProcessor> InteractionInputProcessor;
 	
 #pragma endregion
-	
-//디버깅용 포션생성
-#pragma region DebugPotionHotkeys
-public:
-	UFUNCTION(Exec, Category = "Debug|Potion Hotkeys")
-	void TestPotion(FName Effect);
-
-	// BP에서 지정한 효과의 포션을 손에 생성한다.
-	UFUNCTION(BlueprintCallable, Category = "Debug|Potion Hotkeys")
-	void SpawnDebugPotion(UPARAM(meta = (Categories = "Potion.Effect")) const TArray<FGameplayTag>& EffectTags);
-
-private:
-	// TEMP: Cauldron과 레벨 이동을 우회하는 포션 생성 기능.
-	UPROPERTY(EditDefaultsOnly, Category = "Debug|Potion Hotkeys")
-	TObjectPtr<UCPForageableItemData> DebugPotionData;
-
-#pragma endregion
 };
