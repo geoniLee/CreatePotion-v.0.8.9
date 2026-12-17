@@ -122,6 +122,10 @@ public:
 
 	// NPC 페이지에서 호출: 이 NPC에 재생 대기 중인 도장이 있으면 true (호출 시 해제)
 	bool ConsumePendingStamp(const UCPNPCDataAsset* NPCData);
+
+	// 퀘스트 완료 시네마틱이 모두 끝나면 미뤄 둔 도장 연출을 이어서 연다
+	UFUNCTION()
+	void HandleCompletionCinematicsFinished();
 	
 public:
 	UPROPERTY(BlueprintAssignable, Category = "Codex|Forageable")
@@ -173,6 +177,9 @@ protected:
 	// 도장 애니메이션 대기 중인 NPC (저장하지 않음)
 	UPROPERTY()
 	TObjectPtr<UCPNPCDataAsset> PendingStampNPC;
+
+	// 시네마틱 재생 중이라 열기를 미룬 퀘스트 ID (저장하지 않음)
+	FName DeferredStampQuestID;
 
 private:
 	inline static constexpr int32 RequiredCount[] = {1, 5, 10, 20};

@@ -8,6 +8,8 @@
 #include "GameInstance/Subsystem/CPUIManagerSubsystem.h"
 #include "Settings/CPUISettings.h"
 #include "Blueprint/UserWidget.h"
+#include "Engine/World.h"
+#include "Quest/QuestManager.h"
 
 namespace
 {
@@ -235,6 +237,15 @@ void UCPCodexSubsystem::RequestQuestStampReveal(FName QuestID)
 {
 	if (QuestID.IsNone()) return;
 
+	// 퀘스트 완료 시네마틱이 재생 중이면 끝날 때까지 도감 열기를 미룬다
+	UQuestManager* QuestManager = GetGameInstance()->GetSubsystem<UQuestManager>();
+	if (QuestManager && QuestManager->IsCompletionCinematicPlaying())
+	{
+		DeferredStampQuestID = QuestID;
+		QuestManager->OnCompletionCinematicsFinished.AddUniqueDynamic(this, &UCPCodexSubsystem::HandleCompletionCinematicsFinished);
+		return;
+	}
+
 	// 이 퀘스트를 가진 등록된 NPC 찾기
 	UCPNPCDataAsset* OwnerNPC = nullptr;
 	for (const TPair<TObjectPtr<UCPNPCDataAsset>, FCPNPCCodexEntry>& Pair : NPCCodexEntries){
@@ -268,6 +279,23 @@ bool UCPCodexSubsystem::ConsumePendingStamp(const UCPNPCDataAsset* NPCData)
 	if (!NPCData || PendingStampNPC != NPCData) return false;
 	PendingStampNPC = nullptr;
 	return true;
+}
+
+void UCPCodexSubsystem::HandleCompletionCinematicsFinished()
+{
+	if (UQuestManager* QuestManager = GetGameInstance()->GetSubsystem<UQuestManager>())
+	{
+		QuestManager->OnCompletionCinematicsFinished.RemoveDynamic(this, &UCPCodexSubsystem::HandleCompletionCinematicsFinished);
+	}
+
+	const FName QuestID = DeferredStampQuestID;
+	DeferredStampQuestID = NAME_None;
+
+	// 레벨 이동·PIE 종료로 컨트롤러 EndPlay에서 풀린 경우에는 사라질 월드에 도감을 열지 않는다
+	const UWorld* World = GetGameInstance()->GetWorld();
+	if (!World || World->bIsTearingDown) return;
+
+	RequestQuestStampReveal(QuestID);
 }
 
 bool UCPCodexSubsystem::MarkTagDiscovered(const FGameplayTag& Tag)

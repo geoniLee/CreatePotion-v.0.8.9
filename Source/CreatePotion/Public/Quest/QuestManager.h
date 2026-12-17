@@ -9,6 +9,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnQuestUpdated, FName, QuestID, EQ
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnRewardGranted, int32, GoldAmount);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDiscoveryRegistered, FName, DiscoveryId);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnQuestUnlocked, FName, QuestID, FName, OwningNPCId);
+// 재생 중이던 퀘스트 완료 연출이 모두 끝났을 때
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnCompletionCinematicsFinished);
 
 USTRUCT()
 struct FCPQuestSaveData
@@ -71,6 +73,20 @@ public:
 	// 발견으로 인해 퀘스트가 새로 해제됐을 때 (알림 UI 등에 사용)
 	UPROPERTY(BlueprintAssignable, Category = "Quest|Events")
 	FOnQuestUnlocked OnQuestUnlocked;
+
+	// 퀘스트 완료 연출(시네마틱) 재생 시작을 알린다. 끝나면 반드시 EndCompletionCinematic과 짝을 맞춘다
+	void BeginCompletionCinematic();
+
+	// 퀘스트 완료 연출 하나가 끝났음을 알린다. 모두 끝나면 OnCompletionCinematicsFinished를 방송한다
+	void EndCompletionCinematic();
+
+	// 퀘스트 완료 연출이 하나라도 재생 중인지
+	UFUNCTION(BlueprintPure, Category = "Quest|Presentation")
+	bool IsCompletionCinematicPlaying() const;
+
+	// 재생 중이던 퀘스트 완료 연출이 모두 끝났을 때 (뒤로 미룬 UI 연출을 이어 재생)
+	UPROPERTY(BlueprintAssignable, Category = "Quest|Events")
+	FOnCompletionCinematicsFinished OnCompletionCinematicsFinished;
 
 	// 발견 기록. 처음 발견이면 true
 	UFUNCTION(BlueprintCallable, Category = "Quest|Discovery")
@@ -254,6 +270,9 @@ private:
 
 	UPROPERTY()
 	TSet<FName> PreSeenDiscoveryIds;
+
+	// 지금 재생 중인 퀘스트 완료 연출 수 (저장하지 않음)
+	int32 ActiveCompletionCinematics = 0;
 
 	bool IsStoryStageMet(const FQuestData& Quest) const;
 	bool IsDiscoveryMet(const FQuestData& Quest) const;

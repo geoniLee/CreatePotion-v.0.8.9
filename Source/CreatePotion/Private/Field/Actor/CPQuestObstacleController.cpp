@@ -57,6 +57,8 @@ void ACPQuestObstacleController::EndPlay(const EEndPlayReason::Type EndPlayReaso
 		Player->OnFinished.RemoveDynamic(this, &ACPQuestObstacleController::HandleSequenceFinished);
 	}
 
+	ReleaseCompletionCinematic();
+
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -75,7 +77,8 @@ void ACPQuestObstacleController::StartClearing()
 	StateIdComponent->MarkPermanentlyDone();
 
 	const UGameInstance* GI = GetGameInstance();
-	if (UQuestManager* QuestManager = GI ? GI->GetSubsystem<UQuestManager>() : nullptr)
+	UQuestManager* QuestManager = GI ? GI->GetSubsystem<UQuestManager>() : nullptr;
+	if (QuestManager)
 	{
 		QuestManager->OnQuestUpdated.RemoveDynamic(this, &ACPQuestObstacleController::HandleQuestUpdated);
 	}
@@ -87,8 +90,21 @@ void ACPQuestObstacleController::StartClearing()
 		return;
 	}
 
+	// 시네마틱이 끝날 때까지 도감 같은 UI 연출이 기다리도록 재생 중임을 알린다.
+	if (QuestManager)
+	{
+		QuestManager->BeginCompletionCinematic();
+		bHoldingCompletionCinematic = true;
+	}
+
 	Player->OnFinished.AddUniqueDynamic(this, &ACPQuestObstacleController::HandleSequenceFinished);
 	Player->Play();
+
+	// 시퀀스 에셋이 없어 재생이 시작되지 않으면 OnFinished가 오지 않으므로 바로 마무리한다.
+	if (!Player->IsPlaying())
+	{
+		HandleSequenceFinished();
+	}
 }
 
 void ACPQuestObstacleController::HandleSequenceFinished()
@@ -99,6 +115,7 @@ void ACPQuestObstacleController::HandleSequenceFinished()
 	}
 
 	ClearObstacles();
+	ReleaseCompletionCinematic();
 }
 
 void ACPQuestObstacleController::ClearObstacles()
@@ -115,4 +132,16 @@ void ACPQuestObstacleController::ClearObstacles()
 ULevelSequencePlayer* ACPQuestObstacleController::GetClearPlayer() const
 {
 	return ClearSequence ? ClearSequence->GetSequencePlayer() : nullptr;
+}
+
+void ACPQuestObstacleController::ReleaseCompletionCinematic()
+{
+	if (!bHoldingCompletionCinematic) return;
+	bHoldingCompletionCinematic = false;
+
+	const UGameInstance* GI = GetGameInstance();
+	if (UQuestManager* QuestManager = GI ? GI->GetSubsystem<UQuestManager>() : nullptr)
+	{
+		QuestManager->EndCompletionCinematic();
+	}
 }

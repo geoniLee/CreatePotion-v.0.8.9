@@ -40,6 +40,9 @@ private:
 	// 맵의 시퀀스 액터에서 플레이어를 얻는다.
 	ULevelSequencePlayer* GetClearPlayer() const;
 
+	// 잡고 있던 퀘스트 완료 연출 재생 표시를 푼다. 잡고 있지 않으면 아무 일도 하지 않는다.
+	void ReleaseCompletionCinematic();
+
 	// 완료되면 장애물이 사라지는 퀘스트 Id. 비어 있으면 아무 일도 하지 않는다.
 	UPROPERTY(EditInstanceOnly, Category = "Quest Obstacle")
 	FName QuestID;
@@ -58,4 +61,7 @@ private:
 
 	// 이번 실행에서 제거를 시작했는지 여부
 	bool bClearStarted = false;
+
+	// 퀘스트 매니저에 완료 연출 재생 표시를 잡고 있는지 여부
+	bool bHoldingCompletionCinematic = false;
 };
