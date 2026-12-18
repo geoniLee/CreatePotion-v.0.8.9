@@ -30,7 +30,7 @@ public class CreatePotion : ModuleRules
             "MovieScene"
         });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "BookMenu", "Landscape" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "BookMenu", "Landscape", "Water" });
 
 		PublicIncludePaths.AddRange(new string[] {
 			"CreatePotion",
