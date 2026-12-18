@@ -99,6 +99,10 @@ public:
 	UPROPERTY(EditAnywhere, Config, BlueprintReadOnly, Category = "PotionEffect")
 	TSoftClassPtr<UUserWidget> PotionEffectTimerWidgetClass;
 
+	// HitEffect
+	UPROPERTY(EditAnywhere, Config, BlueprintReadOnly, Category = "HitEffect")
+	TSoftClassPtr<UUserWidget> HitVignetteWidgetClass;
+
 	// Minigame
 	UPROPERTY(EditAnywhere, Config, BlueprintReadOnly, Category="Interact")
 	TSoftClassPtr<UUserWidget> HarvestMinigameWidgetClass;

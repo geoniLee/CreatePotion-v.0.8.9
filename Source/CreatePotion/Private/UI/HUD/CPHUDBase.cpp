@@ -59,6 +59,12 @@ void ACPHUDBase::BeginPlay()
 		{
 			CachedUIManager->PushWidget(PotionEffectTimerClass);
 		}
+
+		// 슬라임 피격 연출(화면 모서리 붉은 플래시)도 모든 맵 공통
+		if (TSubclassOf<UUserWidget> HitVignetteClass = UISettings->HitVignetteWidgetClass.LoadSynchronous())
+		{
+			CachedUIManager->PushWidget(HitVignetteClass);
+		}
 	}
 	
 	if (UCPToolProgressSubsystem* ToolProgress = GI->GetSubsystem<UCPToolProgressSubsystem>())
