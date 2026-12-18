@@ -64,6 +64,9 @@ public:
 private:
 	void UpdateWidgetLocation(AActor* Interactor);
 
+	// 퇴장 애니메이션 종료 후 위젯 숨김
+	void HideInteractionWidget();
+
 protected:	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction")
 	FName TargetName; // 예: "약초", "주민", "보물상자"
@@ -83,4 +86,6 @@ protected:
 private:
 	UPROPERTY()
 	TObjectPtr<AActor> FocusedInteractor;
+
+	FTimerHandle HideWidgetTimerHandle;
 };
