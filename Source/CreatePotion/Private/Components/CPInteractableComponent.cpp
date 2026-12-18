@@ -46,6 +46,10 @@ void UCPInteractableComponent::BeginPlay()
 
 void UCPInteractableComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (UWorld* World = GetWorld()){
+		World->GetTimerManager().ClearTimer(HideWidgetTimerHandle);
+	}
+
 	if (InteractionWidgetComp){
 		InteractionWidgetComp->DestroyComponent();
 		InteractionWidgetComp = nullptr;
@@ -67,11 +71,20 @@ void UCPInteractableComponent::BeginFocus(AActor* Interactor)
 	SetComponentTickEnabled(true);
 	PrimaryComponentTick.SetTickFunctionEnable(true);
 	UpdateWidgetLocation(Interactor);
-	
+
+	// 퇴장 중 다시 바라보면 숨김 예약 취소
+	if (UWorld* World = GetWorld()){
+		World->GetTimerManager().ClearTimer(HideWidgetTimerHandle);
+	}
+
 	if (InteractionWidgetComp){
 		InteractionWidgetComp->SetVisibility(true);
 		InteractionWidgetComp->SetHiddenInGame(false);
 		RefreshUI();
+
+		if (UCPInteractionPromptWidget* InteractionUI = Cast<UCPInteractionPromptWidget>(InteractionWidgetComp->GetUserWidgetObject())){
+			InteractionUI->PlayShowAnimation();
+		}
 	}
 }
 
@@ -80,7 +93,24 @@ void UCPInteractableComponent::EndFocus(AActor* Interactor)
 	FocusedInteractor = nullptr;
 	SetComponentTickEnabled(false);
 	PrimaryComponentTick.SetTickFunctionEnable(false);
-	
+
+	if (!InteractionWidgetComp) return;
+
+	float HideDuration = 0.f;
+	if (UCPInteractionPromptWidget* InteractionUI = Cast<UCPInteractionPromptWidget>(InteractionWidgetComp->GetUserWidgetObject())){
+		HideDuration = InteractionUI->PlayHideAnimation();
+	}
+
+	UWorld* World = GetWorld();
+	if (HideDuration > 0.f && World){
+		World->GetTimerManager().SetTimer(HideWidgetTimerHandle, this, &UCPInteractableComponent::HideInteractionWidget, HideDuration, false);
+	}else{
+		HideInteractionWidget();
+	}
+}
+
+void UCPInteractableComponent::HideInteractionWidget()
+{
 	if (InteractionWidgetComp){
 		InteractionWidgetComp->SetVisibility(false);
 	}
