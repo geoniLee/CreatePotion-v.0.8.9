@@ -1,6 +1,7 @@
 #include "Character/GAS/Abilities/CPGA_PlayerSlime.h"
 
 #include "Kismet/GameplayStatics.h"
+#include "GameInstance/Subsystem/CPLevelTravelSubsystem.h"
 #include "Sound/SoundBase.h"
 
 #include "AbilitySystemComponent.h"
@@ -96,13 +97,14 @@ void UCPGA_PlayerSlime::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 
 	CachedHealth = Character->FindComponentByClass<UCPHealthComponent>();
 	if (CachedHealth.IsValid()) CachedHealth->OnDeath.AddUniqueDynamic(this, &UCPGA_PlayerSlime::HandlePlayerDeath);
-	if (AActor* Avatar = GetAvatarActorFromActorInfo())
+	const TOptional<float> RestoredDuration = UCPLevelTravelSubsystem::FindRestoredPotionDuration(*this);
+	if (AActor* Avatar = GetAvatarActorFromActorInfo(); Avatar && !RestoredDuration.IsSet())
 	{
 		if (StartSFX) UGameplayStatics::PlaySoundAtLocation(this, StartSFX, Avatar->GetActorLocation());
 	}
 	bEffectSFXStarted = true;
 
-	GetWorld()->GetTimerManager().SetTimer(DurationTimerHandle, this, &UCPGA_PlayerSlime::HandleDurationExpired, DurationSeconds, false);
+	GetWorld()->GetTimerManager().SetTimer(DurationTimerHandle, this, &UCPGA_PlayerSlime::HandleDurationExpired, RestoredDuration.Get(DurationSeconds), false);
 }
 
 void UCPGA_PlayerSlime::UpdateSlimeFacing(float DeltaSeconds, FVector OldLocation, FVector OldVelocity)

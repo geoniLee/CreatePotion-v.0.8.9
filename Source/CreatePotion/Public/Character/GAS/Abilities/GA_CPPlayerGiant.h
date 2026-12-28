@@ -28,6 +28,8 @@ class CREATEPOTION_API UGA_CPPlayerGiant : public UGameplayAbility
 	GENERATED_BODY()
 
 public:
+	FTimerHandle GetDurationTimerHandle() const { return DurationTimerHandle; }
+
 	UGA_CPPlayerGiant();
 
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;

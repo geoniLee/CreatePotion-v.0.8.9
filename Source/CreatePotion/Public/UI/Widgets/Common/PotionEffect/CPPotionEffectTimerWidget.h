@@ -16,7 +16,7 @@ struct FAbilityEndedData;
 
 /**
  * 플레이어에게 적용 중인 지속형 포션 효과의 남은 시간 목록. 모든 맵 공통 (ACPHUDBase에서 생성)
- * 플레이어 ASC의 Ability 시작/종료를 감지하고, 지속시간은 해당 GA의 지속시간 프로퍼티에서 읽는다.
+ * 플레이어 ASC의 Ability 시작/종료를 감지하며, 맵 이동에서 복원된 효과는 실제 타이머를 읽어 표시한다.
  */
 UCLASS()
 class CREATEPOTION_API UCPPotionEffectTimerWidget : public UCPBaseUserWidget
@@ -51,6 +51,7 @@ private:
 
 	void HandleAbilityActivated(UGameplayAbility* Ability);
 	void HandleAbilityEnded(const FAbilityEndedData& EndedData);
+	void AddEffectRow(UGameplayAbility& Ability, float Duration, float Remaining);
 
 	// 지속시간 프로퍼티가 없으면 0
 	float FindAbilityDuration(const UGameplayAbility* Ability) const;

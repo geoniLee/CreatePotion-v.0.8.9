@@ -1,6 +1,7 @@
 #include "Character/GAS/Abilities/GA_CPPlayerGiant.h"
 
 #include "Kismet/GameplayStatics.h"
+#include "GameInstance/Subsystem/CPLevelTravelSubsystem.h"
 #include "Sound/SoundBase.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
@@ -74,13 +75,14 @@ void UGA_CPPlayerGiant::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		GiantVFXComponent = UNiagaraFunctionLibrary::SpawnSystemAttached(GiantVFX, VisualMesh, TEXT("root"), FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::SnapToTarget, true);
 		if (GiantVFXComponent.IsValid()) GiantVFXComponent->SetWorldScale3D(FVector(GiantVFXScale));
 	}
-	if (AActor* Avatar = GetAvatarActorFromActorInfo())
+	const TOptional<float> RestoredDuration = UCPLevelTravelSubsystem::FindRestoredPotionDuration(*this);
+	if (AActor* Avatar = GetAvatarActorFromActorInfo(); Avatar && !RestoredDuration.IsSet())
 	{
 		if (StartSFX) UGameplayStatics::PlaySoundAtLocation(this, StartSFX, Avatar->GetActorLocation());
 	}
 	bEffectSFXStarted = true;
 
-	PlayerCharacter->GetWorldTimerManager().SetTimer(DurationTimerHandle, this, &UGA_CPPlayerGiant::HandleDurationExpired, DurationSeconds, false);
+	PlayerCharacter->GetWorldTimerManager().SetTimer(DurationTimerHandle, this, &UGA_CPPlayerGiant::HandleDurationExpired, RestoredDuration.Get(DurationSeconds), false);
 }
 
 void UGA_CPPlayerGiant::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)

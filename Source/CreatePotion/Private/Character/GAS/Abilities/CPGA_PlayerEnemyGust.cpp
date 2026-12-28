@@ -1,6 +1,7 @@
 #include "Character/GAS/Abilities/CPGA_PlayerEnemyGust.h"
 
 #include "Kismet/GameplayStatics.h"
+#include "GameInstance/Subsystem/CPLevelTravelSubsystem.h"
 #include "Sound/SoundBase.h"
 
 #include "Character/CPHealthComponent.h"
@@ -66,13 +67,14 @@ void UCPGA_PlayerEnemyGust::ActivateAbility(const FGameplayAbilitySpecHandle Han
 		CachedHealth = Health;
 		if (Health) Health->OnDeath.AddUniqueDynamic(this, &UCPGA_PlayerEnemyGust::HandlePlayerDeath);
 	}
-	if (AActor* Avatar = GetAvatarActorFromActorInfo())
+	const TOptional<float> RestoredDuration = UCPLevelTravelSubsystem::FindRestoredPotionDuration(*this);
+	if (AActor* Avatar = GetAvatarActorFromActorInfo(); Avatar && !RestoredDuration.IsSet())
 	{
 		if (StartSFX) UGameplayStatics::PlaySoundAtLocation(this, StartSFX, Avatar->GetActorLocation());
 	}
 	bEffectSFXStarted = true;
 
-	GetWorld()->GetTimerManager().SetTimer(DurationTimerHandle, this, &UCPGA_PlayerEnemyGust::HandleDurationExpired, DurationSeconds, false);
+	GetWorld()->GetTimerManager().SetTimer(DurationTimerHandle, this, &UCPGA_PlayerEnemyGust::HandleDurationExpired, RestoredDuration.Get(DurationSeconds), false);
 }
 
 void UCPGA_PlayerEnemyGust::HandlePreCharacterMovement()

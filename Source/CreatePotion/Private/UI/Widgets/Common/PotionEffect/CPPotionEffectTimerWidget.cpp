@@ -9,7 +9,9 @@
 #include "Data/CPTagDefinitionTypes.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
+#include "GameInstance/Subsystem/CPLevelTravelSubsystem.h"
 #include "Settings/CPDTSettings.h"
+#include "TimerManager.h"
 #include "UI/Widgets/Common/PotionEffect/CPPotionEffectTimerRowWidget.h"
 #include "UObject/UnrealType.h"
 
@@ -35,6 +37,27 @@ void UCPPotionEffectTimerWidget::NativeTick(const FGeometry& MyGeometry, float I
 	if (GetOwningPlayerPawn() != BoundPawn.Get() || !BoundASC.IsValid())
 	{
 		TryBindToPlayerASC();
+	}
+
+	const UAbilitySystemComponent* ASC = BoundASC.Get();
+	const UWorld* World = GetWorld();
+	if (!ASC || !World) return;
+
+	for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())
+	{
+		if (!Spec.IsActive() || ActiveRows.Contains(Spec.Handle)) continue;
+
+		UGameplayAbility* Ability = Spec.GetPrimaryInstance();
+		if (!Ability) continue;
+
+		const TOptional<FTimerHandle> Timer = UCPLevelTravelSubsystem::FindPotionDurationTimer(*Ability);
+		if (!Timer.IsSet()) continue;
+
+		const float Remaining = World->GetTimerManager().GetTimerRemaining(Timer.GetValue());
+		if (Remaining > 0.f)
+		{
+			AddEffectRow(*Ability, FindAbilityDuration(Ability), Remaining);
+		}
 	}
 }
 
@@ -72,13 +95,20 @@ void UCPPotionEffectTimerWidget::UnbindFromASC()
 void UCPPotionEffectTimerWidget::HandleAbilityActivated(UGameplayAbility* Ability)
 {
 	// 시작 직후 실패로 바로 종료된 GA는 표시하지 않는다.
-	if (!Ability || !Ability->IsActive() || !VB_EffectTimers || !RowWidgetClass) return;
-	if (PotionReactionAbilityTag.IsValid() && !Ability->GetAssetTags().HasTagExact(PotionReactionAbilityTag)) return;
+	if (!Ability || !Ability->IsActive()) return;
+	// 이 효과들은 활성화 직후 타이머가 설정된 다음 NativeTick에서 남은 시간을 읽는다.
+	if (UCPLevelTravelSubsystem::FindPotionDurationTimer(*Ability).IsSet()) return;
 
 	const float Duration = FindAbilityDuration(Ability);
-	if (Duration <= 0.f) return;
+	AddEffectRow(*Ability, Duration, Duration);
+}
 
-	const FGameplayAbilitySpecHandle SpecHandle = Ability->GetCurrentAbilitySpecHandle();
+void UCPPotionEffectTimerWidget::AddEffectRow(UGameplayAbility& Ability, float Duration, float Remaining)
+{
+	if (Duration <= 0.f || !VB_EffectTimers || !RowWidgetClass) return;
+	if (PotionReactionAbilityTag.IsValid() && !Ability.GetAssetTags().HasTagExact(PotionReactionAbilityTag)) return;
+
+	const FGameplayAbilitySpecHandle SpecHandle = Ability.GetCurrentAbilitySpecHandle();
 	if (TObjectPtr<UCPPotionEffectTimerRowWidget> OldRow; ActiveRows.RemoveAndCopyValue(SpecHandle, OldRow) && OldRow)
 	{
 		OldRow->RemoveFromParent();
@@ -87,10 +117,10 @@ void UCPPotionEffectTimerWidget::HandleAbilityActivated(UGameplayAbility* Abilit
 	UCPPotionEffectTimerRowWidget* Row = CreateWidget<UCPPotionEffectTimerRowWidget>(this, RowWidgetClass);
 	if (!Row) return;
 
-	const FGameplayTag PotionTag = FindPotionEffectTag(Ability);
+	const FGameplayTag PotionTag = FindPotionEffectTag(&Ability);
 	FText DisplayName = PotionTag.IsValid()
 		? FText::FromString(PotionTag.GetTagName().ToString().RightChop(FString(TEXT("Potion.Effect.")).Len()))
-		: FText::FromString(Ability->GetClass()->GetName());
+		: FText::FromString(Ability.GetClass()->GetName());
 	FLinearColor Color = FLinearColor::White;
 
 	const UCPDTSettings* DTSettings = GetDefault<UCPDTSettings>();
@@ -101,7 +131,8 @@ void UCPPotionEffectTimerWidget::HandleAbilityActivated(UGameplayAbility* Abilit
 		Color = TagDefinition->LiquidColor01;
 	}
 
-	Row->SetEffectData(DisplayName, Color, Duration, GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0);
+	const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	Row->SetEffectData(DisplayName, Color, Duration, Now - (Duration - Remaining));
 	VB_EffectTimers->AddChildToVerticalBox(Row);
 	ActiveRows.Add(SpecHandle, Row);
 }

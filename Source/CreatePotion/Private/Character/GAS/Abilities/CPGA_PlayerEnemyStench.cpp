@@ -1,6 +1,7 @@
 #include "Character/GAS/Abilities/CPGA_PlayerEnemyStench.h"
 
 #include "Kismet/GameplayStatics.h"
+#include "GameInstance/Subsystem/CPLevelTravelSubsystem.h"
 #include "Sound/SoundBase.h"
 
 #include "Character/CPHealthComponent.h"
@@ -60,13 +61,14 @@ void UCPGA_PlayerEnemyStench::ActivateAbility(const FGameplayAbilitySpecHandle H
 		CachedHealth = Character->FindComponentByClass<UCPHealthComponent>();
 		if (CachedHealth.IsValid()) CachedHealth->OnDeath.AddUniqueDynamic(this, &UCPGA_PlayerEnemyStench::HandlePlayerDeath);
 	}
-	if (AActor* Avatar = GetAvatarActorFromActorInfo())
+	const TOptional<float> RestoredDuration = UCPLevelTravelSubsystem::FindRestoredPotionDuration(*this);
+	if (AActor* Avatar = GetAvatarActorFromActorInfo(); Avatar && !RestoredDuration.IsSet())
 	{
 		if (StartSFX) UGameplayStatics::PlaySoundAtLocation(this, StartSFX, Avatar->GetActorLocation());
 	}
 	bEffectSFXStarted = true;
 
-	GetWorld()->GetTimerManager().SetTimer(DurationTimerHandle, this, &UCPGA_PlayerEnemyStench::HandleDurationExpired, DurationSeconds, false);
+	GetWorld()->GetTimerManager().SetTimer(DurationTimerHandle, this, &UCPGA_PlayerEnemyStench::HandleDurationExpired, RestoredDuration.Get(DurationSeconds), false);
 	GetWorld()->GetTimerManager().SetTimer(VisualTimerHandle, this, &UCPGA_PlayerEnemyStench::UpdateVisual, 0.1f, true);
 }
 

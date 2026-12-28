@@ -18,6 +18,8 @@ class CREATEPOTION_API UCPGA_PlayerEnemyGust : public UGameplayAbility
 	GENERATED_BODY()
 
 public:
+	FTimerHandle GetDurationTimerHandle() const { return DurationTimerHandle; }
+
 	UCPGA_PlayerEnemyGust();
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
